@@ -141,15 +141,15 @@ local function buildPrompts()
 	local map = workspace:FindFirstChild("Map")
 	local shops = map and map:FindFirstChild("Shops")
 	if not shops then return end
+	-- the Gym and Coach Cricket open by walking into their ring (ShopRings, client): no F prompt.
+	-- The anchors stay: the tutorial points its arrow at them.
 	if shops:FindFirstChild("LollipopGym") and padCenter then
-		local a = anchorAt(shops.LollipopGym, "PromptAnchor", Vector3.new(padCenter.X, padTop + 3, padCenter.Z))
-		addPrompt(a, "MenuLollipopGym", "Lollipops", "🍭 Lollipop Gym", padRadius + 4)
+		anchorAt(shops.LollipopGym, "PromptAnchor", Vector3.new(padCenter.X, padTop + 3, padCenter.Z))
 	end
 	local field = shops:FindFirstChild("CoachCricketField")
 	local cricket = field and field:FindFirstChild("CricketBody")
 	if cricket then
-		local a = anchorAt(field, "PromptAnchor", cricket.Position)
-		addPrompt(a, "MenuCoachCricket", "Train", "🦗 Coach Cricket", 14)
+		anchorAt(field, "PromptAnchor", cricket.Position)
 	end
 	local toad = map:FindFirstChild("Hub") and map.Hub:FindFirstChild("GrandpaToad_Placeholder")
 	if toad then

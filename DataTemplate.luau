@@ -24,6 +24,8 @@ return {
 	Items = { LuckyYoinks = 0, StickyHoney = 0 }, -- StickyHoney: next tugs are instant wins (Phase 6 item)
 
 	-- progress
+	BestCatchOneIn = 0, -- rarest critter ever caught, "1 in N" (Luckiest Catch leaderboard)
+	BestCatchName = "",
 	Tutorial = 0, -- last finished tutorial step (0..8)
 	TutorialProgress = 0, -- count toward the current step's goal (e.g. 3 of 5 bugs)
 	Daily = { Streak = 0, LastClaim = 0 },

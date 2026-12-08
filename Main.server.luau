@@ -158,5 +158,6 @@ require(Services:WaitForChild("GateService")).Start({ DataService = DataService 
 require(Services:WaitForChild("TrainingService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("TutorialService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("ShopService")).Start({ DataService = DataService }, remotes)
+require(Services:WaitForChild("LeaderboardService")).Start({ DataService = DataService, PondService = PondService })
 
 -- pond income, deposits and offline earnings now live in PondService (Phase 5)

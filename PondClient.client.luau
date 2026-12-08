@@ -37,6 +37,7 @@ RunService.RenderStepped:Connect(function()
 		if c and (c - cam.CFrame.Position).Magnitude < ANIMATE_WITHIN then
 			for _, m in folder:GetChildren() do
 				local r = m:GetAttribute("Radius")
+				if r then r *= pond:GetAttribute("LookScale") or 1 end -- bigger pond, wider swim (PondLooks)
 				if r and m.PrimaryPart then
 					local dir = m:GetAttribute("Dir") or 1
 					local a0 = m:GetAttribute("Angle") or 0

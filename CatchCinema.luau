@@ -144,9 +144,14 @@ local function lockCamera(getTarget)
 		local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
 		local dir = if flat.Magnitude > 0.1 then flat.Unit else root.CFrame.LookVector
 		local side = dir:Cross(Vector3.yAxis)
-		local dist = math.min((b - a).Magnitude, 40)
-		local pos = a - dir * (6 + dist * 0.18) + side * (4 + dist * 0.14) + Vector3.new(0, 3 + dist * 0.08, 0)
-		camGoal = CFrame.lookAt(pos, a:Lerp(b, 0.6))
+		local dist = math.min(flat.Magnitude, 40)
+		-- level shot from behind the shoulder at the height between you and the target, so flying bugs
+		-- above you don't tip the camera down at the ground (or up at the sky)
+		local focus = a:Lerp(b, 0.55)
+		local eyeY = math.clamp(focus.Y, a.Y, a.Y + 6) + 1.5
+		local back = a - dir * (7 + dist * 0.2) + side * (3.5 + dist * 0.12)
+		local pos = Vector3.new(back.X, eyeY, back.Z)
+		camGoal = CFrame.lookAt(pos, Vector3.new(focus.X, math.clamp(focus.Y, eyeY - 4, eyeY + 4), focus.Z))
 		local k = 1 - math.exp(-dt * 7)
 		local cf = camera.CFrame:Lerp(camGoal, k)
 		if shake > 0 then

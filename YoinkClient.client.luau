@@ -138,7 +138,8 @@ local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleas
 	return handle
 end
 
--- a local copy of a yoinked bug rides the tongue tip back into the mouth and shrinks away
+-- a local copy of a yoinked bug rides the tongue tip back into the mouth: no spinning (flower stems
+-- looked like whirling sticks), it faces you, hops a little and squashes into your mouth at the end
 local function carryBack(model: Model, handle)
 	local ok, copy = pcall(function() return model:Clone() end)
 	if not ok or not copy then return end
@@ -151,12 +152,23 @@ local function carryBack(model: Model, handle)
 	bobbers[model] = nil
 	model:PivotTo(model:GetPivot() * CFrame.new(0, -500, 0))
 	local t0 = os.clock()
+	local dur = Config.TONGUE_OUT + Config.TONGUE_BACK + 0.05
+	local startRot = copy:GetPivot().Rotation
 	local conn
 	conn = RunService.RenderStepped:Connect(function()
-		local a = (os.clock() - t0) / (Config.TONGUE_OUT + Config.TONGUE_BACK + 0.05)
+		local a = (os.clock() - t0) / dur
 		if a >= 1 or not copy.Parent then conn:Disconnect(); copy:Destroy(); return end
-		copy:PivotTo(CFrame.new(handle.Tip()) * CFrame.Angles(0, a * 12, 0))
-		pcall(function() copy:ScaleTo(math.max(1 - a * 0.8, 0.05)) end)
+		local tip = handle.Tip()
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local rot = startRot
+		if root then
+			local flat = Vector3.new(root.Position.X - tip.X, 0, root.Position.Z - tip.Z)
+			if flat.Magnitude > 0.1 then rot = CFrame.lookAt(Vector3.zero, flat.Unit).Rotation end
+		end
+		local hop = math.sin(a * math.pi) * 0.6
+		copy:PivotTo(CFrame.new(tip + Vector3.new(0, hop, 0)) * rot)
+		local squash = if a < 0.7 then 1 else 1 - (a - 0.7) / 0.3 * 0.9
+		pcall(function() copy:ScaleTo(math.max(squash, 0.05)) end)
 	end)
 end
 

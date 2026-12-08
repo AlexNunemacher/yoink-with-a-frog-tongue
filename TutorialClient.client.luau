@@ -36,14 +36,14 @@ local LINES = {
 	"Critters earn coins! Grab a lollipop at the gym, it's only 1 coin.",
 	"Stand on the pink pad to lick it and get STRONG!",
 	"Come see me in the middle of town, I have a gift for you!",
-	"Grow your tongue to 100 to open the Garden up the stairs!",
+	"Grow your tongue to 250 to open the Garden up the stairs!",
 	"You did it! The Garden is open. Hold Jump to Super Hop!",
 }
 
 ---------------------------------------------------------------- headline (Phase 10 style)
 local HEADLINES = {
 	{ "YOINK A FLY!", 1 }, { "CATCH 5 MORE BUGS!", 5 }, { "CATCH A CRITTER!", 1 }, { "PUT IT IN YOUR POND!", 1 },
-	{ "BUY A LOLLIPOP!", 1 }, { "LICK TO TRAIN!", 1 }, { "VISIT GRANDPA TOAD!", 1 }, { "REACH 100 👅 TO OPEN THE GARDEN!", 100 },
+	{ "BUY A LOLLIPOP!", 1 }, { "LICK TO TRAIN!", 1 }, { "VISIT GRANDPA TOAD!", 1 }, { "REACH 250 👅 TO OPEN THE GARDEN!", 250 },
 }
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local OUTLINE = Color3.fromRGB(18, 18, 26)
@@ -84,6 +84,10 @@ end
 local headline = bigText(68, 0)
 local subline = bigText(28, 92, Color3.fromRGB(255, 240, 200))
 subline.Size = UDim2.fromOffset(820, 80)
+-- start empty and hidden (a new TextLabel says "Label", which showed mid-screen after the tutorial)
+headline.Text, subline.Text = "", ""
+subline.TextTransparency = 1
+subline:FindFirstChildOfClass("UIStroke").Transparency = 1
 local function popHeadline()
 	local s = headline:FindFirstChild("UIScale") or Instance.new("UIScale")
 	s.Parent = headline
@@ -424,7 +428,7 @@ remotes:WaitForChild("TutorialFx").OnClientEvent:Connect(function(kind, a, b)
 		lastGift = os.clock()
 		confetti()
 		Sfx.Play("Perfect", 1, 0.6)
-		say("A gift for you: Golden Flies, +" .. tostring(a) .. " 👅! Grow your tongue to 100 to open the Garden!", 8)
+		say("A gift for you: Golden Flies, +" .. tostring(a) .. " 👅! Grow your tongue to 250 to open the Garden!", 8)
 		task.delay(4, function()
 			local pack = pg:FindFirstChild("MenuStarterPack")
 			local toggle = pack and pack:FindFirstChild("Basculer")

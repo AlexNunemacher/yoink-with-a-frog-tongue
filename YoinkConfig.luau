@@ -184,7 +184,8 @@ end
 -- how big the model looks (a Titanic x15 critter is ~3x the size, not 15x)
 function YoinkConfig.CritterScale(sizeName: string?): number
 	local s = YoinkConfig.Size(sizeName)
-	return if s then math.clamp(s.Mult ^ 0.45, 0.75, 3.4) else 1
+	-- sizes only change the model a little (Tiny 0.9x ... Titanic ~1.35x): the word and the coins say how big
+	return if s then math.clamp(s.Mult ^ 0.12, 0.9, 1.35) else 1
 end
 
 -- decorations (Phase 6): yoinked from the world, placed around your pond automatically (best first,

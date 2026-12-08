@@ -214,8 +214,10 @@ function spawnOne(area, typ)
 		-- the tutorial pond only has Ducklings; everywhere else picks from the zone's list by Weight
 		local zone = area.part:GetAttribute("Zone") or 1
 		local kind = if area.settings.Tutorial or not critterLists[zone] then "Duckling" else weightedPick(critterLists[zone]).Name
-		local m = CritterModels.Build(kind, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), { glow = true })
+		-- every wild critter is a tiny bit bigger or smaller (0.92-1.08x)
+		local m = CritterModels.Build(kind, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), { glow = true, scale = rng:NextNumber(0.92, 1.08) })
 		register(m, area, "Critter", kind)
+		CollectionService:AddTag(m, "CritterTag") -- CritterTags shows its name + rarity over it
 	end
 end
 
@@ -442,6 +444,11 @@ local function endTug(player, won)
 			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
 			d.Frogedex[kind] = true
+			-- Luckiest Catch leaderboard: the rarest thing you ever caught
+			if (catch.TotalOneIn or 0) > (d.BestCatchOneIn or 0) then
+				d.BestCatchOneIn = math.floor(catch.TotalOneIn)
+				d.BestCatchName = (if catch.Mutation then catch.Mutation .. " " else "") .. (catch.Size or "") .. " " .. kind
+			end
 			advanceTutorial(d, "Critter")
 		end)
 		if full then catch = { Full = true } end

@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local YoinkCfg = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local CritterModels = require(script.Parent:WaitForChild("CritterModels"))
+local PondLooks = require(script.Parent:WaitForChild("PondLooks")) -- upgrades you can see: bigger, fancier pond
 
 local PondService = {}
 local ponds = workspace:WaitForChild("Map"):WaitForChild("PlayerPonds")
@@ -185,8 +186,14 @@ local function rebuildCritters(pond, data)
 		local r = rng:NextNumber(4, 13)
 		local a = rng:NextNumber(0, math.pi * 2)
 		local cf = CFrame.new(c0.X + math.cos(a) * r, y, c0.Z + math.sin(a) * r)
-		local m = CritterModels.Build(c.Name, cf, { scale = YoinkCfg.CritterScale(c.Size), mutation = c.Mutation })
+		local m = CritterModels.Build(c.Name, cf, { scale = YoinkCfg.CritterScale(c.Size) * rng:NextNumber(0.94, 1.06), mutation = c.Mutation })
 		m:SetAttribute("Id", id)
+		-- name tag (CritterTags, client): name, size, rarity, mutation, coins/s
+		m:SetAttribute("Kind", c.Name)
+		m:SetAttribute("Size", c.Size)
+		m:SetAttribute("Mutation", c.Mutation)
+		m:SetAttribute("Rate", c.Rate)
+		game:GetService("CollectionService"):AddTag(m, "CritterTag")
 		m:SetAttribute("Radius", r)
 		m:SetAttribute("Angle", a)
 		m:SetAttribute("Dir", if rng:NextNumber() < 0.5 then -1 else 1)
@@ -212,7 +219,8 @@ local function rebuildDecor(pond, data)
 	local list = Econ.ActiveDecor(data)
 	for i, d in list do
 		local a = math.rad(200) + (i - 1) * (math.pi * 2 / math.max(Econ.DecorSlots(data), 1))
-		local p = Vector3.new(c0.X + math.cos(a) * 22, c0.Y + 30, c0.Z + math.sin(a) * 22)
+		local rr = 22 * PondLooks.Scale(pond) -- just outside the rim, which grows with Pond Size
+		local p = Vector3.new(c0.X + math.cos(a) * rr, c0.Y + 30, c0.Z + math.sin(a) * rr)
 		local hit = workspace:Raycast(p, Vector3.new(0, -80, 0), params)
 		local ground = hit and hit.Position or Vector3.new(p.X, c0.Y, p.Z)
 		local facing = CFrame.lookAt(ground, Vector3.new(c0.X, ground.Y, c0.Z))
@@ -226,6 +234,7 @@ local function refresh(player)
 	local pond = PondService.GetPond(player)
 	local data = DataService and DataService.Get(player)
 	if not (pond and data) then return end
+	PondLooks.Apply(pond, sizeIndex(data), data.Pond.Slots, false)
 	updateSigns(pond, data)
 	updatePrompts(pond, data)
 	updateBillboard(pond, player, data)
@@ -311,6 +320,7 @@ local function buySlots(player, pond)
 	end)
 	notice(player, ("Pond slots: %d!"):format(data.Pond.Slots))
 	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, 0, 0, "Upgrade") end
+	PondLooks.Apply(pond, sizeIndex(data), data.Pond.Slots, true) -- a new lily flower pops up
 	refresh(player)
 end
 
@@ -329,6 +339,7 @@ local function buySize(player, pond)
 	end)
 	notice(player, ("Your pond is now a %s! Up to %d slots."):format(nextSize.Name, nextSize.MaxSlots))
 	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, 0, 0, "Upgrade") end
+	PondLooks.Apply(pond, sizeIndex(data), data.Pond.Slots, true) -- it grows, the rim gets fancier, splash!
 	refresh(player)
 end
 
@@ -484,6 +495,7 @@ local function free(player)
 	if pond and pond:GetAttribute("Owner") == tostring(player.UserId) then
 		pond:SetAttribute("Owner", "")
 		setOwnerSign(pond, "Empty Pond", Color3.new(1, 1, 1))
+		PondLooks.Apply(pond, 1, Econ.Pond.START_SLOTS, false) -- back to a plain pond (trees come back)
 		updateSigns(pond, nil)
 		updateBillboard(pond, nil)
 		rebuildCritters(pond, nil)
@@ -542,7 +554,7 @@ function PondService.Start(services, remoteFolder)
 					if #data.Carried > 0 then
 						local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
 						local c = center(pond)
-						if root and Vector2.new(root.Position.X - c.X, root.Position.Z - c.Z).Magnitude < DEPOSIT_RADIUS
+						if root and Vector2.new(root.Position.X - c.X, root.Position.Z - c.Z).Magnitude < DEPOSIT_RADIUS * PondLooks.Scale(pond)
 							and math.abs(root.Position.Y - floorY(pond)) < 15 then
 							deposit(plr)
 						end
