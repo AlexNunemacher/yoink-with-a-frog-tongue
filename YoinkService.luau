@@ -170,6 +170,28 @@ local function randomPointIn(area: BasePart, low: number, high: number)
 	return area.CFrame * CFrame.new(x, y, z)
 end
 
+-- spread things out: try 10 random spots and keep the one farthest from everything already in that area
+-- (plain random points clump; this "best candidate" pick gives an even, natural-looking spread)
+local function spreadPointIn(area: BasePart, low: number, high: number)
+	local others = {}
+	local name = area:GetFullName()
+	for _, m in folder:GetChildren() do
+		if m:GetAttribute("Area") == name then table.insert(others, m:GetPivot().Position) end
+	end
+	if #others == 0 then return randomPointIn(area, low, high) end
+	local best, bestD = nil, -1
+	for _ = 1, 10 do
+		local cf = randomPointIn(area, low, high)
+		local d = math.huge
+		for _, p in others do
+			local dx, dz = p.X - cf.X, p.Z - cf.Z
+			d = math.min(d, dx * dx + dz * dz)
+		end
+		if d > bestD then best, bestD = cf, d end
+	end
+	return best
+end
+
 local function groundBelow(pos: Vector3)
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { folder }
@@ -199,16 +221,16 @@ function spawnOne(area, typ)
 		elseif not area.settings.Tutorial then
 			kind = weightedPick(bugList).Name
 		end
-		local cf = randomPointIn(area.part, 3, math.min(area.part.Size.Y - 1, 9))
+		local cf = spreadPointIn(area.part, 3, math.min(area.part.Size.Y - 1, 9))
 		local m = makeBug(kind, CFrame.new(cf.Position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 		register(m, area, "Bug", kind)
 	elseif typ == "Item" then
-		local cf = randomPointIn(area.part, 3, math.min(area.part.Size.Y - 1, 7))
+		local cf = spreadPointIn(area.part, 3, math.min(area.part.Size.Y - 1, 7))
 		local kind = weightedPick(itemList).Name
 		local m = CritterModels.BuildItem(kind, CFrame.new(cf.Position), Config.Items[kind].Color)
 		register(m, area, "Item", kind)
 	else
-		local cf = randomPointIn(area.part, 1, 2)
+		local cf = spreadPointIn(area.part, 1, 2)
 		local ground = groundBelow(cf.Position)
 		local pos = if ground then ground + Vector3.new(0, 0.95, 0) else cf.Position
 		-- the tutorial pond only has Ducklings; everywhere else picks from the zone's list by Weight
@@ -407,7 +429,8 @@ local function endTug(player, won)
 	if won and m.Parent and s.typ == "Bug" then
 		local gain, caught = catchBug(player, m, false)
 		local b = Config.Bugs[caught]
-		catch = { Type = "Bug", Gain = gain, Kind = caught, Name = b.Display or caught, Rarity = b.Rarity }
+		catch = { Type = "Bug", Gain = gain, Kind = caught, Name = b.Display or caught, Rarity = b.Rarity, Emoji = b.Emoji,
+			OneIn = b.OneIn }
 	elseif won and m.Parent and s.typ == "Item" then
 		local text, color = useItem(player, s.kind)
 		local info = Config.Items[s.kind]

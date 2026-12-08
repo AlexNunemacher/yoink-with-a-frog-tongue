@@ -59,6 +59,26 @@ do
 	local infoValue = actions.Info:FindFirstChild("Valeur")
 	local sellAll = fen.Entete:FindFirstChild("ToutVendre")
 	local capacity = fen.Capacite:FindFirstChild("Texte")
+	-- the dark stats pill grows to fit Belly · Pond · Decor (it was a fixed 200 px and cut them off)
+	do
+		local pill = fen.Capacite
+		pill.AnchorPoint = Vector2.new(0.5, pill.AnchorPoint.Y)
+		pill.Position = UDim2.new(0.5, 0, pill.Position.Y.Scale, pill.Position.Y.Offset)
+		pill.AutomaticSize = Enum.AutomaticSize.X
+		pill.Size = UDim2.new(0, 0, 0, pill.Size.Y.Offset)
+		if not pill:FindFirstChildOfClass("UIPadding") then
+			local pad = Instance.new("UIPadding")
+			pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 16), UDim.new(0, 16)
+			pad.Parent = pill
+		end
+		if capacity then
+			capacity.AutomaticSize = Enum.AutomaticSize.X
+			capacity.Size = UDim2.new(0, 0, 1, 0)
+			capacity.Position = UDim2.new(0, 0, capacity.Position.Y.Scale, capacity.Position.Y.Offset)
+			capacity.AnchorPoint = Vector2.new(0, capacity.AnchorPoint.Y)
+			capacity.TextWrapped = false
+		end
+	end
 	local template = grid:FindFirstChild("Case_1"):Clone()
 	local emojiTemplate = template:FindFirstChild("Emoji")
 	for _, c in grid:GetChildren() do

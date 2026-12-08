@@ -23,11 +23,12 @@ EconomyConfig.Zones = {
 	{ Name = "Lily Marsh", Gate = 0, BugGain = 1, CritterRate = 1, Strength = 1 },
 	-- gates x2.5 on 2026-12-08: bugs now give 1-20 tongue each (avg ~2.5), so the old gates came too fast
 	{ Name = "Garden", Gate = 250, BugGain = 3, CritterRate = 4, Strength = 30 },
-	{ Name = "Farm", Gate = 4_000, BugGain = 10, CritterRate = 16, Strength = 300 },
-	{ Name = "Jungle", Gate = 40_000, BugGain = 30, CritterRate = 65, Strength = 3_000 },
-	{ Name = "Safari", Gate = 500_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
-	{ Name = "Arctic", Gate = 7_500_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
-	{ Name = "Zone 7", Gate = 100_000_000, BugGain = 800, CritterRate = 4_200, Strength = 3_000_000 },
+	-- gates (2026-12-08 v2): Garden 250 -> Farm 750 (x3), then ~x7-8 per zone
+	{ Name = "Farm", Gate = 750, BugGain = 10, CritterRate = 16, Strength = 300 },
+	{ Name = "Jungle", Gate = 6_000, BugGain = 30, CritterRate = 65, Strength = 3_000 },
+	{ Name = "Safari", Gate = 50_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
+	{ Name = "Arctic", Gate = 400_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
+	{ Name = "Zone 7", Gate = 3_000_000, BugGain = 800, CritterRate = 4_200, Strength = 3_000_000 },
 }
 EconomyConfig.RarityRate = { Common = 1, Uncommon = 2, Rare = 4, Epic = 10, Legendary = 30, Mythic = 100 }
 EconomyConfig.RarityPull = { Common = 1, Uncommon = 1.15, Rare = 1.3, Epic = 1.5, Legendary = 1.75, Mythic = 2 }
@@ -41,9 +42,9 @@ end
 EconomyConfig.Evolutions = {
 	{ Name = "Tadpole", Tongue = 0, Coins = 0, TongueMult = 1, CoinMult = 1, Unlocks = { "Yoink" } },
 	{ Name = "Frog", Tongue = 250, Coins = 0, TongueMult = 1, CoinMult = 1, Unlocks = { "Super Hop" } }, -- free, at the Garden gate
-	{ Name = "Bullfrog", Tongue = 40_000, Coins = 60_000, TongueMult = 1.5, CoinMult = 1.5, Unlocks = { "Double Jump", "Belly Flop" } },
-	{ Name = "King Frog", Tongue = 4_000_000, Coins = 30_000_000, TongueMult = 2.5, CoinMult = 2.25, Unlocks = { "Lily Dash" } },
-	{ Name = "Cosmic Frog", Tongue = 150_000_000, Coins = 2_000_000_000, TongueMult = 4, CoinMult = 3.5, Unlocks = { "Super Yoink" } },
+	{ Name = "Bullfrog", Tongue = 6_000, Coins = 60_000, TongueMult = 1.5, CoinMult = 1.5, Unlocks = { "Double Jump", "Belly Flop" } },
+	{ Name = "King Frog", Tongue = 400_000, Coins = 30_000_000, TongueMult = 2.5, CoinMult = 2.25, Unlocks = { "Lily Dash" } },
+	{ Name = "Cosmic Frog", Tongue = 10_000_000, Coins = 2_000_000_000, TongueMult = 4, CoinMult = 3.5, Unlocks = { "Super Yoink" } },
 }
 
 ---------------------------------------------------------------- pond (Phase 5)

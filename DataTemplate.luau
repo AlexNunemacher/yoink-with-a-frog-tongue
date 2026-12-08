@@ -32,6 +32,7 @@ return {
 	FirstJoin = 0, -- os.time() of the first session (Starter Pack 72h timer)
 	Codes = {}, -- [CODE] = true once redeemed
 	Purchases = {}, -- [ShopConfig product key] = times bought (Phase 9)
+	FreeChestClaimed = false, -- favorited the game and opened the hub's Free Chest (once)
 	Gamepasses = {}, -- [ShopConfig pass key] = true (Phase 9: real passes + perks from bundles)
 	Receipts = {}, -- last Robux receipt ids already granted (so a retry never gives twice)
 	Skin = "", -- tongue skin: "" | "Rainbow" | "Golden" (Big Frog Bundle)

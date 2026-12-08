@@ -82,6 +82,15 @@ ShopConfig.Products = {
 	Coins2 = { Name = "Coin Sack", Robux = 99, Id = 0, Contents = { { Kind = "CoinPack", Pack = 2 } } },
 	Coins3 = { Name = "Coin Chest", Robux = 399, Id = 0, Contents = { { Kind = "CoinPack", Pack = 3 } } },
 }
+-- Free Chest in the hub: favorite the game once to open it (FreeChestClient + ShopService ClaimFree).
+-- Strong for a new player: 3 guaranteed-Rare-or-better catches, a decor with a pond buff, 15 min x2 luck, coins.
+ShopConfig.FreeChest = {
+	{ Kind = "Lucky", N = 3 },
+	{ Kind = "Crate", N = 1 },
+	{ Kind = "Luck", Seconds = 900 },
+	{ Kind = "CoinPack", Pack = 1 },
+}
+
 ShopConfig.LuckyOrder = { "Lucky1", "Lucky3", "Lucky10", "Lucky25" }
 ShopConfig.CoinOrder = { "Coins1", "Coins2", "Coins3" }
 

@@ -36,6 +36,11 @@ Every script in the Studio place, where it lives, and what it does. New ones use
 | MovementConfig | Module | `ReplicatedStorage` (copy: `Scripts/MovementConfig.luau`) | [[Frog Abilities]] | Super Hop, trampoline and zone-lock numbers; zone areas for the gate check |
 | GateService | Module | `ServerScriptService.Services` (copy: `Scripts/GateService.luau`) | [[Map Design]] | Every 0.5 s sends players inside a locked zone (tongue < `RequiredLength`) back to the gate with a `Notice` |
 | FrogSounds | Module | `ReplicatedStorage` (copy: `Scripts/FrogSounds.luau`) | [[Catch Mechanic]] | Gameplay sound effects (free Creator Store audio): Thwip, Slurp, Pop, Perfect, Catch, Fail, Grab, Swoosh, Boing, Unlock |
+| ShopRings | LocalScript | `StarterPlayerScripts` (copy: `Scripts/ShopRings.client.luau`) | [[Shops]] | Opens a shop menu when you stand in its ground ring (`ShopRing` tag; Menu / Center / Radius attributes), closes it when you leave, turns the ring's dashes |
+| ShopCards | LocalScript | `StarterPlayerScripts` (copy: `Scripts/ShopCards.client.luau`) | [[Shops]] | Restyles the shop menus into side-scrolling rarity cards |
+| CritterTags | LocalScript | `StarterPlayerScripts` (copy: `Scripts/CritterTags.client.luau`) | [[Zones and Rarity]] | Name / size / rarity / coins-per-second tag over every `CritterTag` model |
+| LeaderboardService | Module | `ServerScriptService.Services` (copy: `Scripts/LeaderboardService.luau`) | [[Shops]] | 3 hub boards from OrderedDataStores (Tongue, coins/s, rarest catch), every 2 min |
+| PondLooks | Module | `ServerScriptService.Services` (copy: `Scripts/PondLooks.luau`) | [[Pen and Passive Income]] | Makes Pond Size / Slot upgrades visible: grows the pond, fancier rim, lanterns, fountain, lily flowers, splash |
 | ~~MockData~~ | — | deleted (copy kept: `Scripts/MockData.luau`) | [[UI and HUD]] | Phase 1 fake data, replaced by ClientData in Phase 2 |
 | StudUI / StudMotion / CheckUIIcons | Module | `ReplicatedStorage` | [[UI and HUD]] | Stud UI Clean Roblox kit (MIT): UI builders, motion, 1,022 icons |
 | StudKit.Build | Module | `ServerStorage.StudKit` | [[Map Design]] | Edit-time map builders (studded floors, cliffs, pines, rocks, palette) |

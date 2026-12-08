@@ -151,6 +151,33 @@ local function grant(player, key: string, receiptId: string?)
 	remotes.ShopFx:FireClient(player, key, lines)
 	return lines
 end
+-- GIFT (Phase 9): the buyer picked another player in this server (Remotes.GiftTarget) before buying.
+-- The receipt is saved on the BUYER (no double gifts); the items go to the friend.
+local pendingGift = {} -- buyer -> { target = Player, until = os.clock() deadline }
+local function giftTargetOf(buyer)
+	local g = pendingGift[buyer]
+	if g and g.target.Parent and os.clock() < g.untilT and DataService.Get(g.target) then return g.target end
+	return nil
+end
+local function grantGift(buyer, target, key: string, receiptId: string?)
+	local p = Shop.Products[key]
+	DataService.Update(buyer, function(d)
+		if receiptId then
+			table.insert(d.Receipts, receiptId)
+			while #d.Receipts > MAX_RECEIPTS do table.remove(d.Receipts, 1) end
+		end
+	end)
+	local lines = {}
+	for _, line in p.Contents do giveLine(target, line, lines) end
+	setSkin(target, DataService.Get(target))
+	table.insert(lines, 1, "🎁 A gift from " .. buyer.DisplayName .. "!")
+	remotes.ShopFx:FireClient(target, key, lines)
+	notice(buyer, "🎁 You gifted " .. p.Name .. " to " .. target.DisplayName .. "!")
+	pendingGift[buyer] = nil
+	return lines
+end
+ShopService.GiftTargetOf = giftTargetOf
+
 local function givePass(player, key: string)
 	DataService.Update(player, function(d) d.Gamepasses[key] = true end)
 	setSkin(player, DataService.Get(player))
@@ -168,6 +195,10 @@ local function onBuy(player, key)
 	if not d then return false, "Still loading..." end
 	local pass, product = Shop.Passes[key], Shop.Products[key]
 	if not (pass or product) then return false, "" end
+	local giftTo = giftTargetOf(player)
+	if giftTo and (pass or product.Once) then
+		return false, "That one can't be gifted. Pick a jar, crate, Lucky Yoinks or coins!"
+	end
 	if pass then
 		if Shop.HasPass(d, key) then return false, "You already own this!" end
 		if pass.Id > 0 then
@@ -185,6 +216,10 @@ local function onBuy(player, key)
 		end
 	end
 	if RunService:IsStudio() then
+		if giftTo then
+			grantGift(player, giftTo, key, nil)
+			return true, "TEST gift in Studio (no Robux): " .. product.Name .. " to " .. giftTo.DisplayName
+		end
 		if pass then givePass(player, key) else grant(player, key, nil) end
 		return true, "TEST purchase in Studio (no Robux): " .. (pass or product).Name
 	end
@@ -202,7 +237,14 @@ local function processReceipt(info)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	if table.find(d.Receipts, info.PurchaseId) then return Enum.ProductPurchaseDecision.PurchaseGranted end
-	local ok, err = pcall(grant, player, key, info.PurchaseId)
+	local giftTo = giftTargetOf(player)
+	local ok, err
+	if giftTo and not Shop.Products[key].Once then
+		ok, err = pcall(grantGift, player, giftTo, key, info.PurchaseId)
+		if ok and not DataService.IsMemoryMode() then DataService.SaveNow(giftTo) end
+	else
+		ok, err = pcall(grant, player, key, info.PurchaseId)
+	end
 	if not ok then
 		warn("[ShopService] granting " .. key .. " failed: " .. tostring(err))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
@@ -232,6 +274,35 @@ function ShopService.Start(services, remoteFolder)
 	remotes = remoteFolder
 	YoinkService = require(ServerScriptService.Services:WaitForChild("YoinkService"))
 	remotes:WaitForChild("Buy").OnServerInvoke = onBuy
+
+	-- GIFT: pick who your next purchase goes to (nil = yourself). Lasts 2 minutes.
+	local giftRemote = remotes:FindFirstChild("GiftTarget") or Instance.new("RemoteFunction")
+	giftRemote.Name = "GiftTarget"
+	giftRemote.Parent = remotes
+	giftRemote.OnServerInvoke = function(player, userId)
+		if type(userId) ~= "number" then pendingGift[player] = nil; return true end
+		local target = Players:GetPlayerByUserId(userId)
+		if not target or target == player then return false, "Pick another player in this server." end
+		pendingGift[player] = { target = target, untilT = os.clock() + 120 }
+		return true, target.DisplayName
+	end
+	Players.PlayerRemoving:Connect(function(plr) pendingGift[plr] = nil end)
+
+	-- Free Chest: once per player, after favoriting the game (checked on the client with
+	-- AvatarEditorService; the server can't read favorites, and it's a one-time free gift)
+	local claim = remotes:FindFirstChild("ClaimFree") or Instance.new("RemoteFunction")
+	claim.Name = "ClaimFree"
+	claim.Parent = remotes
+	claim.OnServerInvoke = function(player)
+		local d = DataService.Get(player)
+		if not d then return false, "Still loading..." end
+		if d.FreeChestClaimed then return false, "You already opened the Free Chest!" end
+		DataService.Update(player, function(x) x.FreeChestClaimed = true end)
+		local lines = {}
+		for _, line in Shop.FreeChest do giveLine(player, line, lines) end
+		remotes.ShopFx:FireClient(player, "FreeChest", lines)
+		return true
+	end
 	remotes:WaitForChild("ShopFx")
 
 	MarketplaceService.ProcessReceipt = processReceipt

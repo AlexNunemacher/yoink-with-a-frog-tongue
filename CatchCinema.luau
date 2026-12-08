@@ -282,20 +282,48 @@ local function rays(color: Color3)
 	return holder
 end
 
--- white swoosh streaks around the dice
-local function swoosh()
+-- a soft glow with sparkles circling it (replaced the grey swoosh streaks, which looked like spinning sticks)
+local function sparkles(color: Color3)
 	local holder = frame(stage, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52),
 		Size = UDim2.fromOffset(10, 10), ZIndex = 3 })
-	for i = 1, 5 do
-		local arc = frame(holder, { BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.35, AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(160 + i * 30, 10 - i), Rotation = i * 72, ZIndex = 3 })
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(1, 0)
-		c.Parent = arc
-		local g = Instance.new("UIGradient")
-		g.Transparency = NumberSequence.new(1, 0)
-		g.Parent = arc
+	local glow = frame(holder, { BackgroundColor3 = color, BackgroundTransparency = 0.55, AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(330, 330), ZIndex = 2 })
+	local gc = Instance.new("UICorner")
+	gc.CornerRadius = UDim.new(1, 0)
+	gc.Parent = glow
+	local gg = Instance.new("UIGradient")
+	gg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(0.5, 0.75), NumberSequenceKeypoint.new(1, 1) })
+	gg.Rotation = 90
+	gg.Parent = glow
+	local stars = {}
+	for i = 1, 8 do
+		-- a little diamond sparkle (a rotated square; text glyphs like ✦ don't render in every font)
+		local sz = if i % 2 == 0 then 14 else 22
+		local s = frame(holder, { BackgroundColor3 = if i % 3 == 0 then Color3.fromRGB(255, 230, 120) else Color3.new(1, 1, 1),
+			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(sz, sz), ZIndex = 3 })
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.fromRGB(255, 255, 255)
+		st.Transparency = 0.4
+		st.Thickness = 3
+		st.Parent = s
+		table.insert(stars, s)
 	end
+	local t0 = os.clock()
+	task.spawn(function()
+		while holder.Parent do
+			local t = os.clock() - t0
+			local pulse = 1 + math.sin(t * 6) * 0.06
+			glow.Size = UDim2.fromOffset(330 * pulse, 330 * pulse)
+			for i, s in stars do
+				local a = t * 1.6 + i / #stars * math.pi * 2
+				local r = 150 + math.sin(t * 3 + i) * 14
+				s.Position = UDim2.fromOffset(5 + math.cos(a) * r, 5 + math.sin(a) * r * 0.85)
+				s.Rotation = 45 + t * 90
+				s.BackgroundTransparency = 0.05 + (math.sin(t * 8 + i * 1.7) + 1) * 0.2
+			end
+			task.wait()
+		end
+	end)
 	return holder
 end
 
@@ -335,15 +363,14 @@ local function hatch(catch)
 	local luck = tonumber(catch.Luck) or 1
 	local header = pop("🍀 Luck x" .. (if luck == math.floor(luck) then tostring(luck) else string.format("%.1f", luck)) .. " 🍀", 64,
 		if luck >= 3 then Color3.fromRGB(255, 210, 60) else LUCK_GREEN, 0.2)
-	local sw = swoosh()
+	local sw = sparkles(if luck >= 3 then Color3.fromRGB(255, 210, 60) else LUCK_GREEN)
 	local dice = text(stage, 150, nil, { Position = UDim2.fromScale(0.5, 0.52), Text = "🎲", ZIndex = 4 })
-	local faces = { "⚀", "⚁", "⚂", "⚃", "⚄", "⚅" }
 	local t0 = os.clock()
 	while os.clock() - t0 < 1.3 do
 		local p = (os.clock() - t0) / 1.3
-		dice.Rotation = p * 900
-		sw.Rotation = -p * 1400
-		if math.random() < 0.25 then dice.Text = faces[math.random(6)] end
+		-- the dice bounces and wobbles (no more spinning blur)
+		dice.Rotation = math.sin(p * math.pi * 6) * 22 * (1 - p)
+		dice.Position = UDim2.fromScale(0.5, 0.52 - math.abs(math.sin(p * math.pi * 3)) * 0.05 * (1 - p))
 		task.wait()
 	end
 	dice.Text = "🎲"
@@ -443,8 +470,34 @@ local function quickWin(catch)
 	luckLabel.Visible, tierLabel.Visible = false, false
 	stageScale.Scale = screenScale()
 	if catch.Type == "Bug" then
-		pop("+" .. tostring(catch.Gain or 1) .. " 👅", 96, Color3.fromRGB(255, 120, 170), 0.42)
-		pop((catch.Name or "Bug") .. '  ·  <font color="' .. hex(rarityColor(catch.Rarity)) .. '">' .. (catch.Rarity or "Common") .. "</font>", 36, nil, 0.53, 0.05)
+		-- roll: the bug bobs in a glow while the tongue number spins, slows down and lands
+		local gain = math.max(1, math.floor(tonumber(catch.Gain) or 1))
+		local glowColor = rarityColor(catch.Rarity)
+		local sp = sparkles(glowColor)
+		sp.Position = UDim2.fromScale(0.5, 0.36)
+		local bug = text(stage, 110, nil, { Position = UDim2.fromScale(0.5, 0.36), Text = catch.Emoji or "🐞", ZIndex = 4 })
+		local name = '<font color="' .. hex(glowColor) .. '">' .. string.upper(catch.Rarity or "Common") .. "</font>  " .. string.upper(catch.Name or "Bug")
+		if catch.OneIn and catch.OneIn > 1 then name ..= "  ·  " .. oneInText(catch.OneIn) end
+		pop(name, 38, nil, 0.5, 0.05)
+		local num = text(stage, 104, Color3.fromRGB(255, 120, 170), { Position = UDim2.fromScale(0.5, 0.62), Text = "+1 👅", ZIndex = 4 })
+		local numScale = Instance.new("UIScale")
+		numScale.Parent = num
+		local hi = math.max(gain * 2, 5)
+		local t0, dur, nextTick = os.clock(), 1.0, 0
+		while os.clock() - t0 < dur do
+			local p = (os.clock() - t0) / dur
+			bug.Position = UDim2.fromScale(0.5, 0.36 - math.abs(math.sin(p * math.pi * 4)) * 0.025)
+			if os.clock() >= nextTick then
+				nextTick = os.clock() + 0.04 + p * p * 0.18
+				num.Text = "+" .. math.random(1, hi) .. " 👅"
+				Sfx.Play("Pop", 1.3 + p * 0.5, 0.2)
+			end
+			task.wait()
+		end
+		num.Text = "+" .. gain .. " 👅"
+		numScale.Scale = 1.5
+		TweenService:Create(numScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		Sfx.Play("Perfect", 1.2, 0.5)
 		task.wait(0.9)
 	else
 		local line = ITEM_LINES[catch.Kind] or ""
