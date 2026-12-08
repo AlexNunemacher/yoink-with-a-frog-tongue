@@ -17,3 +17,5 @@ The live copy runs in Roblox Studio; these files are the backup and history. Aft
 | `MockData.luau` | Phase 1 only, no longer in the game |
 
 Details for each script: `Scripts Index.md`.
+
+To push changes: `git add -A`, `git commit -m "..."`, then `git -c credential.helper=manager push`.
