@@ -1,0 +1,146 @@
+--[[
+	Main (ServerScriptService, Script)
+	Starts the services, owns the remotes, and keeps leaderstats in step with player data.
+	Rule: the server owns every value. Clients only *ask* (SetSetting, RedeemCode) and the server checks.
+
+	Remotes (ReplicatedStorage.Remotes, created here):
+	  GetData     RemoteFunction  client -> server : snapshot (yields until the player's data loads)
+	  DataChanged RemoteEvent     server -> client : snapshot after every change
+	  SetSetting  RemoteEvent     client -> server : (key: string, value: boolean)
+	  RedeemCode  RemoteFunction  client -> server : (code: string) -> (ok: boolean, message: string)
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Services = ServerScriptService:WaitForChild("Services")
+local DataService = require(Services:WaitForChild("DataService"))
+local PondService = require(Services:WaitForChild("PondService"))
+local Template = require(Services.DataService:WaitForChild("Template"))
+
+-- remotes ---------------------------------------------------------------
+local remotes = ReplicatedStorage:FindFirstChild("Remotes") or Instance.new("Folder")
+remotes.Name = "Remotes"
+remotes.Parent = ReplicatedStorage
+local function remote(class, name)
+	local r = remotes:FindFirstChild(name) or Instance.new(class)
+	r.Name = name
+	r.Parent = remotes
+	return r
+end
+local GetData = remote("RemoteFunction", "GetData")
+local DataChanged = remote("RemoteEvent", "DataChanged")
+local SetSetting = remote("RemoteEvent", "SetSetting")
+local RedeemCode = remote("RemoteFunction", "RedeemCode")
+
+-- codes live on the server only (clients can't see the list)
+local CODES = {
+	RIBBIT = { Text = "+500 coins", Give = function(d) d.Coins += 500 end },
+	YOINK = { Text = "+1 Lucky Yoink", Give = function(d) d.Items.LuckyYoinks += 1 end },
+}
+
+-- simple per-player cooldown so remotes can't be spammed
+local last = {}
+local function allowed(player, name, gap)
+	last[player] = last[player] or {}
+	local t = os.clock()
+	if t - (last[player][name] or 0) < gap then return false end
+	last[player][name] = t
+	return true
+end
+
+-- what the client sees: the saved data plus a few derived numbers
+local function incomeOf(data)
+	local sum = 0
+	for _, c in data.Pond.Critters do sum += (tonumber(c.Rate) or 0) end
+	return sum
+end
+local function snapshot(data)
+	return {
+		Coins = data.Coins,
+		Tongue = data.Tongue,
+		Strength = data.Strength,
+		Evolution = data.Evolution,
+		Stats = data.Stats,
+		Carried = data.Carried,
+		Pond = data.Pond,
+		Frogedex = data.Frogedex,
+		Items = data.Items,
+		Tutorial = data.Tutorial,
+		Daily = data.Daily,
+		FirstJoin = data.FirstJoin,
+		Settings = data.Settings,
+		CoinsPerSecond = incomeOf(data),
+		ServerTime = os.time(),
+	}
+end
+
+-- leaderstats -------------------------------------------------------------
+local function makeLeaderstats(player)
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	local tongue = Instance.new("IntValue"); tongue.Name = "Tongue"; tongue.Parent = ls
+	local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Parent = ls
+	ls.Parent = player
+end
+local function updateLeaderstats(player, data)
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then return end
+	ls.Tongue.Value = math.floor(data.Tongue)
+	ls.Coins.Value = math.floor(math.min(data.Coins, 2 ^ 53))
+end
+
+DataService.Changed.Event:Connect(function(player, data)
+	updateLeaderstats(player, data)
+	if player.Parent then DataChanged:FireClient(player, snapshot(data)) end
+end)
+
+Players.PlayerAdded:Connect(makeLeaderstats)
+for _, plr in Players:GetPlayers() do if not plr:FindFirstChild("leaderstats") then makeLeaderstats(plr) end end
+Players.PlayerRemoving:Connect(function(plr) last[plr] = nil end)
+
+-- remote handlers -----------------------------------------------------------
+GetData.OnServerInvoke = function(player)
+	local data = DataService.WaitFor(player)
+	return data and snapshot(data)
+end
+
+SetSetting.OnServerEvent:Connect(function(player, key, value)
+	if not allowed(player, "SetSetting", 0.2) then return end
+	if type(key) ~= "string" or type(value) ~= "boolean" then return end
+	if Template.Settings[key] == nil then return end -- only known settings
+	DataService.Update(player, function(d) d.Settings[key] = value end)
+end)
+
+RedeemCode.OnServerInvoke = function(player, code)
+	if not allowed(player, "RedeemCode", 1) then return false, "Slow down!" end
+	if type(code) ~= "string" or #code > 30 then return false, "That code doesn't exist (or expired)." end
+	code = string.upper((code:gsub("%s", "")))
+	local entry = CODES[code]
+	local data = DataService.Get(player)
+	if not entry or not data then return false, "That code doesn't exist (or expired)." end
+	if data.Codes[code] then return false, "You already used that code!" end
+	DataService.Update(player, function(d)
+		d.Codes[code] = true
+		entry.Give(d)
+	end)
+	return true, "Redeemed: " .. entry.Text
+end
+
+-- start --------------------------------------------------------------------
+PondService.Start()
+DataService.Start()
+
+-- pond income tick (real critters arrive in Phase 5; with an empty pond this does nothing)
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for _, plr in Players:GetPlayers() do
+			local data = DataService.Get(plr)
+			if data then
+				local income = incomeOf(data)
+				if income > 0 then DataService.Update(plr, function(d) d.Coins += income end) end
+			end
+		end
+	end
+end)

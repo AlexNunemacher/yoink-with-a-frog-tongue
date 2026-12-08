@@ -1,0 +1,39 @@
+--[[
+	DataTemplate (ServerScriptService.Services.DataService.Template, ModuleScript)
+	The shape of one player's saved data. New fields added here are filled in for old saves
+	automatically (DataService reconciles on load). Never rename a field without a migration.
+]]
+return {
+	Version = 1,
+
+	-- currencies / growth
+	Coins = 0,
+	Tongue = 0, -- tongue length in studs (+1 per bug)
+	Strength = 1, -- Lollipop Gym level
+	Evolution = "Frog",
+	Stats = { TongueSpeed = 1, Stickiness = 1, JumpPower = 1, HopSpeed = 1, BellySize = 1 },
+
+	-- critters: { Id, Name, Rarity, Mutation?, Size?, Rate, Favorite? }
+	Carried = {},
+	Pond = { Slots = 8, Size = "Lily", Critters = {}, Decor = {}, Upgrades = {} },
+	Frogedex = {}, -- [critterName] = true
+	Items = { LuckyYoinks = 0 },
+
+	-- progress
+	Tutorial = 0, -- last finished tutorial step (0..8)
+	Daily = { Streak = 0, LastClaim = 0 },
+	FirstJoin = 0, -- os.time() of the first session (Starter Pack 72h timer)
+	Codes = {}, -- [CODE] = true once redeemed
+	Purchases = {}, -- [productId] = count (Phase 9)
+	Gamepasses = {}, -- [passName] = true (Phase 9)
+
+	Settings = {
+		Musique = true,
+		Sons = true,
+		ModeRaid = false,
+		GraphismesBas = false,
+		PasserCommuns = false,
+		AutresLangues = true,
+		PasserTuto = false,
+	},
+}

@@ -1,0 +1,213 @@
+--[[
+	DataService (ServerScriptService.Services.DataService, ModuleScript)
+	Loads, saves and session-locks every player's data. The server is the only writer.
+
+	Record saved per player (key "Player_<UserId>"):
+	  { Data = <DataTemplate shape>, Lock = { Job = JobId, Time = os.time() } | nil }
+
+	Session lock: a server claims the key on load and refreshes Lock.Time on every autosave.
+	Another server will not load the key while the lock is younger than LOCK_EXPIRE
+	(this stops two servers saving over each other when a player server-hops fast).
+	A crashed server's lock simply expires.
+
+	API:
+	  DataService.Get(player) -> data table (nil until loaded)
+	  DataService.WaitFor(player) -> data table (yields until loaded, nil if the player left)
+	  DataService.Update(player, fn(data)) -> applies a change, then replicates it
+	  DataService.Changed: BindableEvent (player, data)
+]]
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Template = require(script:WaitForChild("Template"))
+
+local STORE_NAME = "PlayerData_v1"
+local AUTOSAVE_EVERY = 60 -- seconds; also refreshes the lock
+local LOCK_EXPIRE = 300 -- a lock older than this is treated as abandoned
+local LOAD_RETRIES = 8 -- ~40 s of waiting for another server to let go
+local JOB = if game.JobId ~= "" then game.JobId else "Studio"
+
+local DataService = {}
+DataService.Changed = Instance.new("BindableEvent")
+
+local store
+local memoryMode = false
+do
+	local ok, result = pcall(function() return DataStoreService:GetDataStore(STORE_NAME) end)
+	if ok then store = result else
+		memoryMode = true
+		warn("[DataService] DataStores unavailable, using memory only (nothing saves): " .. tostring(result))
+	end
+end
+
+local profiles = {} -- [player] = { Data = table, Key = string, Released = bool }
+local loaded = {} -- [player] = BindableEvent fired when the profile is ready
+
+local function deepCopy(t)
+	local c = {}
+	for k, v in t do c[k] = if type(v) == "table" then deepCopy(v) else v end
+	return c
+end
+
+-- fill in fields that exist in the template but not in an older save
+local function reconcile(data, template)
+	for k, v in template do
+		if data[k] == nil then
+			data[k] = if type(v) == "table" then deepCopy(v) else v
+		elseif type(v) == "table" and type(data[k]) == "table" and next(v) ~= nil then
+			reconcile(data[k], v)
+		end
+	end
+end
+
+local function withRetries(fn)
+	local delay = 1
+	for attempt = 1, 4 do
+		local ok, a, b = pcall(fn)
+		if ok then return true, a, b end
+		warn(("[DataService] DataStore call failed (try %d): %s"):format(attempt, tostring(a)))
+		if attempt < 4 then task.wait(delay); delay *= 2 end
+	end
+	return false
+end
+
+-- returns data or nil + reason ("locked" | "error")
+local function loadKey(key)
+	if memoryMode then return deepCopy(Template) end
+	for _ = 1, LOAD_RETRIES do
+		local lockedByOther = false
+		local ok, record = withRetries(function()
+			return store:UpdateAsync(key, function(old)
+				old = old or { Data = deepCopy(Template) }
+				local lock = old.Lock
+				if lock and lock.Job ~= JOB and os.time() - (lock.Time or 0) < LOCK_EXPIRE then
+					lockedByOther = true
+					return nil -- don't write: someone else owns this session
+				end
+				old.Lock = { Job = JOB, Time = os.time() }
+				return old
+			end)
+		end)
+		if not ok then return nil, "error" end
+		if not lockedByOther and record then
+			local data = record.Data or deepCopy(Template)
+			reconcile(data, Template)
+			return data
+		end
+		task.wait(5)
+	end
+	return nil, "locked"
+end
+
+local function saveKey(key, data, release)
+	if memoryMode then return true end
+	return (withRetries(function()
+		return store:UpdateAsync(key, function(old)
+			old = old or {}
+			-- never overwrite a session another server has since claimed
+			if old.Lock and old.Lock.Job ~= JOB and os.time() - (old.Lock.Time or 0) < LOCK_EXPIRE then
+				return nil
+			end
+			old.Data = data
+			old.Lock = if release then nil else { Job = JOB, Time = os.time() }
+			return old
+		end)
+	end))
+end
+
+local function replicate(player, data)
+	DataService.Changed:Fire(player, data)
+end
+
+function DataService.Get(player)
+	local p = profiles[player]
+	return p and p.Data
+end
+
+function DataService.WaitFor(player)
+	if profiles[player] then return profiles[player].Data end
+	local ev = loaded[player]
+	if not ev then return nil end
+	ev.Event:Wait()
+	return profiles[player] and profiles[player].Data
+end
+
+function DataService.Update(player, fn)
+	local p = profiles[player]
+	if not p then return false end
+	fn(p.Data)
+	replicate(player, p.Data)
+	return true
+end
+
+function DataService.IsMemoryMode()
+	return memoryMode
+end
+
+local function onJoin(player)
+	loaded[player] = Instance.new("BindableEvent")
+	local key = "Player_" .. player.UserId
+	local data, reason = loadKey(key)
+	if not player.Parent then
+		-- left while loading: let go of the lock we may have taken
+		if data then saveKey(key, data, true) end
+		return
+	end
+	if not data then
+		player:Kick(if reason == "locked"
+			then "Your pond is still saving on another server. Please rejoin in a minute!"
+			else "Couldn't load your data (Roblox servers are busy). Please rejoin!")
+		return
+	end
+	if data.FirstJoin == 0 then data.FirstJoin = os.time() end
+	profiles[player] = { Data = data, Key = key }
+	loaded[player]:Fire()
+	replicate(player, data)
+end
+
+local function onLeave(player)
+	local p = profiles[player]
+	profiles[player] = nil
+	if loaded[player] then loaded[player]:Destroy(); loaded[player] = nil end
+	if p and not p.Released then
+		p.Released = true
+		saveKey(p.Key, p.Data, true)
+	end
+end
+
+function DataService.Start()
+	Players.PlayerAdded:Connect(onJoin)
+	Players.PlayerRemoving:Connect(onLeave)
+	for _, plr in Players:GetPlayers() do task.spawn(onJoin, plr) end
+
+	task.spawn(function()
+		while true do
+			task.wait(AUTOSAVE_EVERY)
+			for plr, p in profiles do
+				if not p.Released then saveKey(p.Key, p.Data, false) end
+				task.wait(0.5) -- spread writes out
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		local pending = 0
+		for plr, p in profiles do
+			if not p.Released then
+				p.Released = true
+				pending += 1
+				task.spawn(function() saveKey(p.Key, p.Data, true); pending -= 1 end)
+			end
+		end
+		local t0 = os.clock()
+		while pending > 0 and os.clock() - t0 < 25 do task.wait(0.2) end
+	end)
+
+	if memoryMode then warn("[DataService] memory mode") end
+	if RunService:IsStudio() and not memoryMode then
+		print("[DataService] Studio: saving to the real DataStore '" .. STORE_NAME .. "'")
+	end
+end
+
+return DataService

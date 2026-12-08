@@ -1,0 +1,316 @@
+--[[
+	UIController (StarterPlayerScripts, LocalScript)
+	Wires every Stud UI ScreenGui to StudMotion and fills it from the player's real data (ClientData).
+	Phase 2: MockData is gone; values come from the server (DataService -> Remotes.DataChanged).
+
+	Studio-only test keys (never active in a live server):
+	  Z = catch reveal   X = reward banner   C = tutorial dialogue   V = tug meter   N = perfect ring   M = raid alert
+	  (R/T/G/L are avoided: Roblox uses them in its own menus.)
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
+local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
+local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+-- ScreenGuis copy in after this script starts: wait for every one
+for _, g in game:GetService("StarterGui"):GetChildren() do
+	if g:IsA("ScreenGui") then pg:WaitForChild(g.Name) end
+end
+
+local STARTER_PACK_HOURS = 72
+local DAILY_COOLDOWN = 20 * 3600 -- a new lily pad every 20 h (forgiving for kids' schedules)
+local FLY_STORM_EVERY = 4 * 3600
+
+-- tutorial objectives (UI Spec §8); index = last finished step + 1
+local OBJECTIVES = {
+	{ "YOINK A BUG!", 1 }, { "YOINK 5 MORE!", 5 }, { "CATCH A CRITTER!", 1 }, { "PLACE IT IN YOUR POND!", 1 },
+	{ "BUY A LOLLIPOP!", 1 }, { "LICK TO TRAIN!", 1 }, { "VISIT GRANDPA TOAD", 1 }, { "REACH 100 👅 TO OPEN THE GARDEN", 100 },
+}
+
+local function fmt(n: number): string
+	local s = tostring(math.floor(n))
+	local k
+	repeat s, k = s:gsub("^(-?%d+)(%d%d%d)", "%1,%2") until k == 0
+	return s
+end
+local function setText(label: Instance?, text: string)
+	if label and (label:IsA("TextLabel") or label:IsA("TextButton")) then label.Text = text end
+end
+local function pillText(pill: Instance?, rich: string)
+	if not pill then return end
+	local t = pill:FindFirstChildWhichIsA("TextLabel", true)
+	if t then t.Text = rich end
+end
+
+---------------------------------------------------------------- screen scaling for the HUD
+for _, gui in pg:GetChildren() do
+	if gui:IsA("ScreenGui") and not gui.Name:match("^Menu") then
+		for _, d in gui:GetDescendants() do
+			if d:IsA("UIScale") and d.Name == "WindowScale" and d:GetAttribute("HudSize") then
+				Motion.BindResponsive(d, d:GetAttribute("HudSize"))
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------- menus
+local menus = {}
+for _, gui in pg:GetChildren() do
+	if gui:IsA("ScreenGui") and gui.Name:match("^Menu") and gui:FindFirstChild("Fenetre") then
+		local fenetre = gui.Fenetre
+		local sons = gui:FindFirstChild("Sons")
+		local sounds = sons and Motion.CreateSounds(sons)
+		menus[gui.Name] = Motion.Window(gui, fenetre)
+		Motion.SpinSunbursts(fenetre, 20)
+		local icon = fenetre.Entete:FindFirstChild("Icone")
+		if icon then Motion.Sway(icon, 3, 1.6) end
+		for _, d in fenetre:GetDescendants() do
+			if d:IsA("ImageButton") and d:FindFirstChild("ButtonScale") and d.Name ~= "Fermer" then
+				Motion.BindButton(d, if d:FindFirstChild("Face") then 1.05 else 1.06, sounds)
+			end
+		end
+		-- Robux buttons: placeholder until Phase 9 hooks MarketplaceService
+		for _, d in fenetre:GetDescendants() do
+			if d:IsA("GuiButton") and d:GetAttribute("Robux") then
+				d.Activated:Connect(function()
+					Motion.Float(d, "Robux purchase: Phase 9", UI.Colors.FloatError)
+				end)
+			end
+		end
+	end
+end
+local function open(name: string)
+	local m = menus[name]
+	if m then m.Toggle() end
+end
+
+---------------------------------------------------------------- HUD buttons
+local hudSounds
+do
+	local sons = pg.HudLeft:FindFirstChild("Sons")
+	hudSounds = sons and Motion.CreateSounds(sons)
+end
+local function bindHud(btn: Instance?, menuName: string)
+	if btn and btn:IsA("GuiButton") then
+		Motion.BindButton(btn, 1.06, hudSounds, function() open(menuName) end)
+	end
+end
+local left = pg.HudLeft.Panneau
+bindHud(left:FindFirstChild("DailyStreak"), "MenuDaily")
+bindHud(left:FindFirstChild("Shop"), "MenuShop")
+bindHud(left:FindFirstChild("Frogedex"), "MenuFrogedex")
+bindHud(left:FindFirstChild("Evolve"), "MenuEvolve")
+local right = pg.HudRight.Panneau
+bindHud(right:FindFirstChild("Critters"), "MenuCritters")
+bindHud(right:FindFirstChild("StarterPack"), "MenuStarterPack")
+bindHud(right:FindFirstChild("Settings"), "MenuSettings")
+bindHud(pg.HudStats:FindFirstChild("BoutonPlus", true), "MenuShop")
+
+-- buttons inside menus that open other menus
+local shop = pg.MenuShop.Fenetre
+local gift = shop.Entete:FindFirstChild("Gift")
+if gift then gift.Activated:Connect(function() open("MenuGift") end) end
+for _, n in { "BugJar", "DecorCrate" } do
+	local card = shop.Corps.Liste:FindFirstChild(n)
+	local odds = card and card:FindFirstChild("Odds")
+	if odds then odds.Activated:Connect(function() open("MenuOdds") end) end
+end
+local later = pg.MenuStarterPack.Fenetre.Corps:FindFirstChild("PlusTardBouton")
+if later then later.Activated:Connect(function() menus.MenuStarterPack.Close() end) end
+local codesRow = pg.MenuSettings.Fenetre.Corps.Liste:FindFirstChild("Ligne_Codes")
+if codesRow and codesRow:FindFirstChild("OuvrirCodes") then
+	codesRow.OuvrirCodes.Activated:Connect(function() open("MenuCodes") end)
+end
+
+-- mobile-only YOINK button
+local mobile = pg:FindFirstChild("HudMobile")
+if mobile then
+	mobile.Enabled = UserInputService.TouchEnabled
+	local chain = mobile:FindFirstChild("Chain", true)
+	if chain then chain.Visible = false end
+end
+
+-- boosts / pickups rows only show when something is active (none until Phase 6 items)
+local stats = pg.HudStats.Hud
+for _, n in { "Boosts", "Ramassages" } do
+	local row = stats:FindFirstChild(n)
+	if row then row.Visible = false end
+end
+
+---------------------------------------------------------------- settings toggles
+local toggles = {}
+for _, row in pg.MenuSettings.Fenetre.Corps.Liste:GetChildren() do
+	local t = row:FindFirstChild("Bascule")
+	if t and t:GetAttribute("Reglage") then table.insert(toggles, t) end
+end
+local function paintToggles(snap)
+	for _, t in toggles do
+		local on = snap.Settings[t:GetAttribute("Reglage")] == true
+		UI.Recolor(t, if on then "green" else "red")
+		UI.SetButtonText(t, if on then "ON" else "OFF")
+	end
+end
+for _, t in toggles do
+	t.Activated:Connect(function()
+		local key = t:GetAttribute("Reglage")
+		local snap = ClientData.Get()
+		ClientData.SetSetting(key, not snap.Settings[key])
+		paintToggles(snap)
+	end)
+end
+
+---------------------------------------------------------------- frogedex rarity filter
+do
+	local fen = pg.MenuFrogedex.Fenetre
+	local tabs, base = {}, {}
+	for _, b in fen.Onglets:GetChildren() do
+		if b:IsA("ImageButton") then table.insert(tabs, b); table.insert(base, b.Position) end
+	end
+	local function choose(tab)
+		Motion.SelectTab(tabs, tab, 6, base)
+		local r = tab:GetAttribute("Rarete")
+		for _, c in fen.Corps.Grille:GetChildren() do
+			if c:IsA("GuiObject") and c:GetAttribute("Rarete") then
+				c.Visible = r == "All" or c:GetAttribute("Rarete") == r
+			end
+		end
+	end
+	for _, b in tabs do b.Activated:Connect(function() choose(b) end) end
+	if fen.Onglets:FindFirstChild("Onglet_All") then choose(fen.Onglets.Onglet_All) end
+end
+
+---------------------------------------------------------------- codes (checked by the server)
+local function bindCodeBox(box: Instance?, button: Instance?, result: Instance?)
+	if not (box and button and result) then return end
+	local busy = false
+	button.Activated:Connect(function()
+		if busy then return end
+		busy = true
+		local ok, msg = ClientData.RedeemCode(box.Text)
+		result.TextColor3 = if ok then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 110, 110)
+		result.Text = msg or ""
+		if not ok then Motion.Shake(button) end
+		busy = false
+	end)
+end
+do
+	local c = pg.MenuCodes.Fenetre.Corps
+	bindCodeBox(c.Champ.Saisie, c.Valider, c.Resultat)
+end
+
+---------------------------------------------------------------- HUD values from real data
+local obj = pg.HudObjective.Banniere
+local function refresh(snap)
+	setText(stats.Tongue.Ligne.Valeur, fmt(snap.Tongue))
+	setText(stats.Coins.Ligne.Valeur, fmt(snap.Coins))
+	setText(stats.Coins.Ligne.Taux, "+" .. fmt(snap.CoinsPerSecond or 0) .. "/s")
+	local step = OBJECTIVES[(snap.Tutorial or 0) + 1]
+	pg.HudObjective.Enabled = step ~= nil
+	if step then
+		setText(obj.Objectif, step[1])
+		setText(obj.Progression:FindFirstChild("Valeur", true), "0 / " .. step[2])
+	end
+	-- hotbar: slot 1 = tongue, then carried critters
+	local hot = pg.Hotbar.Barre
+	for i = 2, 5 do
+		local slot = hot:FindFirstChild("Case_" .. i)
+		local c = snap.Carried[i - 1]
+		if slot then
+			slot.Visible = c ~= nil
+			if c then setText(slot:FindFirstChild("Nom"), c.Name) end
+		end
+	end
+	paintToggles(snap)
+end
+ClientData.Changed:Connect(refresh)
+task.spawn(function() refresh(ClientData.Get()) end)
+
+-- timers: Starter Pack (72 h from first join), next daily lily pad, Fly Storm
+local starterBtn = right:FindFirstChild("StarterPack")
+local starterPill = right:FindFirstChild("Minuteur")
+local eventTime = pg.HudEvent:FindFirstChild("Temps", true)
+local dailyBadge = left:FindFirstChild("DailyStreak") and left.DailyStreak:FindFirstChild("Nouveau", true)
+-- the Fly Storm board in the world shows the same countdown on both faces
+local boardTimes = {}
+do
+	local board = workspace:WaitForChild("Map"):WaitForChild("Shops"):WaitForChild("EventBoard"):WaitForChild("Board")
+	for _, d in board:GetDescendants() do
+		if d:IsA("TextLabel") and d.Name == "Temps" then table.insert(boardTimes, d) end
+	end
+end
+task.spawn(function()
+	local snap = ClientData.Get()
+	while true do
+		snap = ClientData.Get()
+		local now = ClientData.ServerNow()
+		local packLeft = snap.FirstJoin + STARTER_PACK_HOURS * 3600 - now
+		if starterBtn then starterBtn.Visible = packLeft > 0 end
+		if starterPill then starterPill.Visible = packLeft > 0 end
+		pillText(starterPill, Motion.Duration(packLeft))
+		pillText(pg.MenuStarterPack.Fenetre:FindFirstChild("Minuteur"),
+			'Ends in <font color="#FFD23F">' .. Motion.Duration(packLeft) .. "</font>")
+		local dailyLeft = (snap.Daily.LastClaim or 0) + DAILY_COOLDOWN - now
+		if dailyBadge then dailyBadge.Visible = dailyLeft <= 0 end
+		pillText(pg.MenuDaily.Fenetre:FindFirstChild("Minuteur"), if dailyLeft <= 0
+			then '<font color="#7CFF6B">A new lily pad is ready!</font>'
+			else 'Next pad in <font color="#FFD23F">' .. Motion.Duration(dailyLeft) .. "</font>")
+		local stormIn = "in " .. Motion.Duration(FLY_STORM_EVERY - now % FLY_STORM_EVERY)
+		if eventTime then eventTime.Text = stormIn end
+		for _, t in boardTimes do t.Text = stormIn end
+		task.wait(1)
+	end
+end)
+
+---------------------------------------------------------------- overlays (Studio test keys)
+local reveal = pg:WaitForChild("CatchReveal").Revelation
+local function playReveal(perfect: boolean?)
+	local c = reveal.Centre
+	c.Parfait.Visible = perfect == true
+	reveal.Visible = true
+	local hidden = {} -- the HUD hides during the cinematic (UI Spec §5)
+	for _, g in pg:GetChildren() do
+		if g:IsA("ScreenGui") and g.Enabled and (g.Name:match("^Hud") or g.Name == "Hotbar") then
+			g.Enabled = false
+			table.insert(hidden, g)
+		end
+	end
+	local sc = c.WindowScale
+	sc.Scale = 0.4
+	TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = Motion.ScreenScale() }):Play()
+	local sun = c:FindFirstChild("Soleil", true)
+	if sun then Motion.Spin(sun, 30) end
+	local conn
+	conn = reveal.Toucher.Activated:Connect(function()
+		conn:Disconnect()
+		reveal.Visible = false
+		for _, g in hidden do g.Enabled = true end
+	end)
+end
+
+local banner = pg:WaitForChild("RewardBanner").Banniere
+local tuto = pg:WaitForChild("Tutorial")
+local tug = pg:WaitForChild("TugMeter")
+local alerts = pg:FindFirstChild("HudAlerts")
+
+if RunService:IsStudio() then
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		local k = input.KeyCode
+		if k == Enum.KeyCode.Z then playReveal(math.random() < 0.5)
+		elseif k == Enum.KeyCode.X then task.spawn(Motion.ShowBanner, banner, 3.2)
+		elseif k == Enum.KeyCode.C then tuto.Dialogue.Visible = not tuto.Dialogue.Visible
+		elseif k == Enum.KeyCode.V then tug.Tir.Visible = not tug.Tir.Visible
+		elseif k == Enum.KeyCode.N then tug.Anneau.Visible = not tug.Anneau.Visible
+		elseif k == Enum.KeyCode.M and alerts then
+			local raid = alerts:FindFirstChild("Raid", true)
+			if raid then raid.Visible = not raid.Visible end
+		end
+	end)
+end
