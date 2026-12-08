@@ -1,0 +1,149 @@
+--[[
+	TutorialService (ServerScriptService.Services.TutorialService, ModuleScript)
+	Phase 8: runs the 8 tutorial steps on real events and logs the onboarding funnel.
+	data.Tutorial = number of finished steps (0..8). The steps themselves are finished where they happen:
+	  1-3 YoinkService (bugs, critter) · 4 PondService (deposit) · 5-6 TrainingService (lollipop, lick)
+	  7 here: talk to Grandpa Toad (his F prompt) -> gift of +25 👅 (TutorialFx "Gift"; the client
+	    shows confetti, then the Starter Pack)
+	  8 here: tongue reaches 100 (TutorialProgress follows the tongue so the banner fills up)
+	Also here:
+	  - Tadpoles become Frogs for free at 100 👅 (Super Hop), with confetti (TutorialFx "Frog")
+	  - the "Skip tutorial" setting (PasserTuto) finishes the tutorial
+	  - analytics: AnalyticsService onboarding funnel, step 1 = joined, step n+1 = step n finished
+	    (Studio playtests aren't recorded; check the Creator Dashboard after publishing)
+	  - Studio only: ServerStorage.DevSetData (BindableEvent: player, {field = value}) for testing
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local AnalyticsService = game:GetService("AnalyticsService")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+
+local TutorialService = {}
+local DataService, remotes
+
+TutorialService.FINAL = 8
+TutorialService.GIFT_TONGUE = 25 -- Grandpa Toad's Golden Fly gift (step 7)
+TutorialService.GARDEN_TONGUE = 100 -- step 8 goal (the Garden gate)
+local STEP_NAMES = {
+	"Yoink a bug", "Yoink 5 more", "Catch a critter", "Place it in your pond",
+	"Buy a lollipop", "Lick to train", "Visit Grandpa Toad", "Reach 100 tongue",
+}
+
+---------------------------------------------------------------- analytics (onboarding funnel)
+local logged = {} -- [player] = highest finished step already logged this session
+local function logStep(player, step: number, name: string)
+	local ok, err = pcall(AnalyticsService.LogOnboardingFunnelStepEvent, AnalyticsService, player, step, name)
+	if not ok then warn("[TutorialService] analytics: " .. tostring(err)) end
+end
+local function logProgress(player, d)
+	local done = math.clamp(d.Tutorial or 0, 0, TutorialService.FINAL)
+	local from = logged[player]
+	if from == nil then
+		logStep(player, 1, "Joined")
+		from = 0
+	end
+	for s = from + 1, done do
+		logStep(player, s + 1, "Done: " .. STEP_NAMES[s])
+	end
+	logged[player] = math.max(from, done)
+end
+
+---------------------------------------------------------------- checks after every data change
+local busy = {}
+local function check(player)
+	if busy[player] or not player.Parent then return end
+	local d = DataService.Get(player)
+	if not d then return end
+	busy[player] = true
+	logProgress(player, d)
+
+	-- "Skip tutorial" in Settings
+	if d.Settings and d.Settings.PasserTuto and d.Tutorial < TutorialService.FINAL then
+		DataService.Update(player, function(dd)
+			dd.Tutorial = TutorialService.FINAL
+			dd.TutorialProgress = 0
+		end)
+	end
+
+	-- step 8: the banner follows your tongue up to 100
+	if d.Tutorial == TutorialService.FINAL - 1 then
+		local goal = TutorialService.GARDEN_TONGUE
+		if d.Tongue >= goal then
+			DataService.Update(player, function(dd)
+				dd.Tutorial = TutorialService.FINAL
+				dd.TutorialProgress = 0
+			end)
+		elseif d.TutorialProgress ~= math.floor(d.Tongue) then
+			DataService.Update(player, function(dd) dd.TutorialProgress = math.floor(dd.Tongue) end)
+		end
+	end
+
+	-- free evolutions (Frog at 100 👅): happen on their own
+	local nextEvo = Econ.Evolutions[Econ.EvolutionIndex(d.Evolution) + 1]
+	if nextEvo and nextEvo.Coins == 0 and d.Tongue >= nextEvo.Tongue then
+		DataService.Update(player, function(dd) dd.Evolution = nextEvo.Name end)
+		remotes.TutorialFx:FireClient(player, "Frog", nextEvo.Name, nextEvo.Unlocks)
+	end
+	busy[player] = nil
+end
+
+---------------------------------------------------------------- step 7: talk to Grandpa Toad
+local function onToad(player)
+	local d = DataService.Get(player)
+	if not d or d.Tutorial ~= TutorialService.FINAL - 2 then return end
+	DataService.Update(player, function(dd)
+		dd.Tutorial = TutorialService.FINAL - 1
+		dd.TutorialProgress = math.floor(dd.Tongue + TutorialService.GIFT_TONGUE)
+		dd.Tongue += TutorialService.GIFT_TONGUE
+	end)
+	remotes.TutorialFx:FireClient(player, "Gift", TutorialService.GIFT_TONGUE)
+end
+
+---------------------------------------------------------------- start
+function TutorialService.Start(services, remoteFolder)
+	DataService = services.DataService
+	remotes = remoteFolder
+	remotes:WaitForChild("TutorialFx")
+
+	DataService.Changed.Event:Connect(function(player)
+		task.defer(check, player)
+	end)
+	Players.PlayerRemoving:Connect(function(plr)
+		logged[plr] = nil
+		busy[plr] = nil
+	end)
+
+	-- Grandpa Toad's prompt is made by TrainingService (started before this)
+	local toad = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Hub") and workspace.Map.Hub:FindFirstChild("GrandpaToad_Placeholder")
+	local anchor = toad and toad:WaitForChild("PromptAnchor", 10)
+	local prompt = anchor and anchor:FindFirstChild("TrainPrompt")
+	if prompt then
+		prompt.Triggered:Connect(onToad)
+	else
+		warn("[TutorialService] Grandpa Toad's prompt not found: tutorial step 7 can't finish")
+	end
+
+	-- Studio-only test hook: set saved fields on a player
+	if RunService:IsStudio() then
+		local dev = ServerStorage:FindFirstChild("DevSetData") or Instance.new("BindableEvent")
+		dev.Name = "DevSetData"
+		dev.Parent = ServerStorage
+		dev.Event:Connect(function(player, fields)
+			if typeof(player) ~= "Instance" or type(fields) ~= "table" then return end
+			DataService.Update(player, function(dd)
+				for k, v in fields do
+					if k == "Stats" or k == "Settings" then
+						for k2, v2 in v do dd[k][k2] = v2 end
+					else
+						dd[k] = v
+					end
+				end
+			end)
+		end)
+	end
+end
+
+return TutorialService

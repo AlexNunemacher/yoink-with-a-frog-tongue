@@ -48,6 +48,8 @@ remote("RemoteFunction", "CritterAction") -- client -> server: ("ToPond"|"Sell"|
 -- Phase 7: training (handled by TrainingService)
 remote("RemoteFunction", "Train") -- client -> server: ("Lollipop", i) | ("Stat", name) | ("Evolve") -> ok, message
 remote("RemoteEvent", "TrainFx") -- server -> client: (power) after each lick at the Lollipop Gym
+-- Phase 8: tutorial (handled by TutorialService)
+remote("RemoteEvent", "TutorialFx") -- server -> client: ("Gift", tongue) | ("Frog", evolutionName, unlocks)
 
 -- codes live on the server only (clients can't see the list)
 local CODES = {
@@ -146,5 +148,6 @@ DataService.Start()
 require(Services:WaitForChild("YoinkService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("GateService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("TrainingService")).Start({ DataService = DataService }, remotes)
+require(Services:WaitForChild("TutorialService")).Start({ DataService = DataService }, remotes)
 
 -- pond income, deposits and offline earnings now live in PondService (Phase 5)

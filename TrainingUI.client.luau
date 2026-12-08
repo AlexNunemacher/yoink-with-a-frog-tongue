@@ -249,6 +249,8 @@ task.spawn(function() refresh(ClientData.Get()) end)
 ---------------------------------------------------------------- F prompts open the menus
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
 	local menu = prompt:GetAttribute("Menu")
+	-- tutorial step 7: talking to Grandpa Toad gives the gift instead (TutorialService / TutorialClient)
+	if menu == "MenuEvolve" and (ClientData.Get().Tutorial or 0) == 6 then return end
 	local gui = menu and pg:FindFirstChild(menu)
 	local toggle = gui and gui:FindFirstChild("Basculer")
 	if toggle then toggle:Fire(true) end
