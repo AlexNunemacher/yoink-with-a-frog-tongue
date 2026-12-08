@@ -50,13 +50,38 @@ local function pillText(pill: Instance?, rich: string)
 end
 
 ---------------------------------------------------------------- screen scaling for the HUD
+-- phones/tablets: HUD a bit bigger (fingers need ~44 px targets) and moved off the thumbstick / Jump button
+local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local TOUCH_BOOST = 1.3
+local camera = workspace.CurrentCamera
 for _, gui in pg:GetChildren() do
 	if gui:IsA("ScreenGui") and not gui.Name:match("^Menu") then
 		for _, d in gui:GetDescendants() do
 			if d:IsA("UIScale") and d.Name == "WindowScale" and d:GetAttribute("HudSize") then
-				Motion.BindResponsive(d, d:GetAttribute("HudSize"))
+				local size = d:GetAttribute("HudSize")
+				local function apply()
+					local screen = Motion.ScreenScale()
+					-- the boost is for phones only; tablets are already big enough
+					d.Scale = size * screen * (if TOUCH and screen < 0.8 then TOUCH_BOOST else 1)
+				end
+				apply()
+				camera:GetPropertyChangedSignal("ViewportSize"):Connect(apply)
 			end
 		end
+	end
+end
+if TOUCH then
+	-- Tongue / Coins: top-left under Roblox's buttons (the thumbstick owns bottom-left)
+	local statsHud = pg.HudStats:FindFirstChild("Hud")
+	if statsHud then
+		statsHud.AnchorPoint = Vector2.new(0, 0)
+		statsHud.Position = UDim2.new(0, 8, 0, 48)
+	end
+	-- Fly Storm timer: top-right (Jump owns bottom-right)
+	local event = pg.HudEvent:FindFirstChild("Evenement")
+	if event then
+		event.AnchorPoint = Vector2.new(1, 0)
+		event.Position = UDim2.new(1, -10, 0, 10)
 	end
 end
 

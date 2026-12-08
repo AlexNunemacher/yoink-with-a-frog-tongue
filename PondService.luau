@@ -20,6 +20,9 @@ local function setSign(pond, text, color)
 	if label then
 		label.Text = text
 		label.TextColor3 = color
+		-- empty ponds show no sign at all (less clutter); owned ponds show the owner's name
+		local bb = label:FindFirstAncestorWhichIsA("BillboardGui")
+		if bb then bb.Enabled = text ~= "Empty Pond" end
 	end
 end
 
