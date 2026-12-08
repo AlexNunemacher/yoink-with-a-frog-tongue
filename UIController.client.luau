@@ -214,8 +214,13 @@ local function refresh(snap)
 	local step = OBJECTIVES[(snap.Tutorial or 0) + 1]
 	pg.HudObjective.Enabled = step ~= nil
 	if step then
+		local done = math.min(snap.TutorialProgress or 0, step[2])
 		setText(obj.Objectif, step[1])
-		setText(obj.Progression:FindFirstChild("Valeur", true), "0 / " .. step[2])
+		setText(obj.Progression:FindFirstChild("Valeur", true), done .. " / " .. step[2])
+		local bar = obj.Progression:FindFirstChild("Remplissage")
+		if bar then
+			TweenService:Create(bar, TweenInfo.new(0.25, Enum.EasingStyle.Quad), { Size = UDim2.new(math.max(done / step[2], 0.001), 0, bar.Size.Y.Scale, bar.Size.Y.Offset) }):Play()
+		end
 	end
 	-- hotbar: slot 1 = tongue, then carried critters
 	local hot = pg.Hotbar.Barre
@@ -270,9 +275,23 @@ end)
 
 ---------------------------------------------------------------- overlays (Studio test keys)
 local reveal = pg:WaitForChild("CatchReveal").Revelation
-local function playReveal(perfect: boolean?)
+local function hex(c: Color3): string
+	return string.format("#%02X%02X%02X", c.R * 255, c.G * 255, c.B * 255)
+end
+-- catch: the table YoinkService rolls (Name, Emoji, Rarity, Mutation, OneIn, Size, Rate, Perfect)
+local function playReveal(catch)
 	local c = reveal.Centre
-	c.Parfait.Visible = perfect == true
+	c.Parfait.Visible = catch.Perfect == true
+	setText(c.Emoji, catch.Emoji or "🐥")
+	setText(c.Nom, string.upper((if catch.Mutation then catch.Mutation .. " " else "") .. catch.Name))
+	setText(c.Taille, string.upper(catch.Size or ""))
+	setText(c.Chance, if catch.OneIn then "1 in " .. catch.OneIn else "")
+	local rar = UI.Rarities[catch.Rarity]
+	local rarColor = if rar and rar.color then hex(rar.color) else "#FFFFFF"
+	c.Details.RichText = true
+	c.Details.Text = '<font color="' .. rarColor .. '">' .. (catch.Rarity or "Common") .. "</font>"
+		.. (if catch.Mutation then '  ·  <font color="' .. (catch.MutationColor or "#FFD23F") .. '">' .. catch.Mutation .. "</font>" else "")
+	setText(c.Revenu:FindFirstChild("Valeur"), "+" .. tostring(catch.Rate) .. "/s")
 	reveal.Visible = true
 	local hidden = {} -- the HUD hides during the cinematic (UI Spec §5)
 	for _, g in pg:GetChildren() do
@@ -294,6 +313,14 @@ local function playReveal(perfect: boolean?)
 	end)
 end
 
+-- real catches (Phase 3): the server sends the rolled critter when a tug is won
+ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TugEnd").OnClientEvent:Connect(function(won, catch)
+	if won and type(catch) == "table" and not catch.Full then
+		task.wait(0.2) -- let the tongue snap back first
+		playReveal(catch)
+	end
+end)
+
 local banner = pg:WaitForChild("RewardBanner").Banniere
 local tuto = pg:WaitForChild("Tutorial")
 local tug = pg:WaitForChild("TugMeter")
@@ -303,7 +330,9 @@ if RunService:IsStudio() then
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then return end
 		local k = input.KeyCode
-		if k == Enum.KeyCode.Z then playReveal(math.random() < 0.5)
+		if k == Enum.KeyCode.Z then
+			playReveal({ Name = "Duckling", Emoji = "🐥", Rarity = "Common", Size = "Large", Rate = 1.5,
+				Mutation = "Golden", OneIn = 30, Perfect = math.random() < 0.5 })
 		elseif k == Enum.KeyCode.X then task.spawn(Motion.ShowBanner, banner, 3.2)
 		elseif k == Enum.KeyCode.C then tuto.Dialogue.Visible = not tuto.Dialogue.Visible
 		elseif k == Enum.KeyCode.V then tug.Tir.Visible = not tug.Tir.Visible

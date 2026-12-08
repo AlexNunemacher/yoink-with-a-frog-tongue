@@ -21,6 +21,7 @@ return {
 
 	-- progress
 	Tutorial = 0, -- last finished tutorial step (0..8)
+	TutorialProgress = 0, -- count toward the current step's goal (e.g. 3 of 5 bugs)
 	Daily = { Streak = 0, LastClaim = 0 },
 	FirstJoin = 0, -- os.time() of the first session (Starter Pack 72h timer)
 	Codes = {}, -- [CODE] = true once redeemed

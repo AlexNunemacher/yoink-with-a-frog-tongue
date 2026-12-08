@@ -32,6 +32,12 @@ local GetData = remote("RemoteFunction", "GetData")
 local DataChanged = remote("RemoteEvent", "DataChanged")
 local SetSetting = remote("RemoteEvent", "SetSetting")
 local RedeemCode = remote("RemoteFunction", "RedeemCode")
+-- Phase 3: yoink + tug-of-war (handled by YoinkService)
+remote("RemoteFunction", "Yoink")
+remote("RemoteEvent", "TugTap")
+remote("RemoteEvent", "TugUpdate")
+remote("RemoteEvent", "TugEnd")
+remote("RemoteEvent", "YoinkFx")
 
 -- codes live on the server only (clients can't see the list)
 local CODES = {
@@ -67,6 +73,7 @@ local function snapshot(data)
 		Frogedex = data.Frogedex,
 		Items = data.Items,
 		Tutorial = data.Tutorial,
+		TutorialProgress = data.TutorialProgress,
 		Daily = data.Daily,
 		FirstJoin = data.FirstJoin,
 		Settings = data.Settings,
@@ -130,6 +137,7 @@ end
 -- start --------------------------------------------------------------------
 PondService.Start()
 DataService.Start()
+require(Services:WaitForChild("YoinkService")).Start({ DataService = DataService }, remotes)
 
 -- pond income tick (real critters arrive in Phase 5; with an empty pond this does nothing)
 task.spawn(function()
