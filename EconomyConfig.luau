@@ -102,10 +102,24 @@ function EconomyConfig.DecorBonus(data, buff: string): number
 	return sum
 end
 -- coins/s of a whole pond: critter rates x evolution x (1 + decor coin bonus)
+-- gamepass perks saved in data.Gamepasses (ShopService fills it from real passes and from bundles)
+local function hasPass(data, pass: string): boolean
+	return data.Gamepasses ~= nil and data.Gamepasses[pass] == true
+end
+EconomyConfig.HasPass = hasPass
 function EconomyConfig.Income(data): number
 	local sum = 0
 	for _, c in data.Pond.Critters do sum += (tonumber(c.Rate) or 0) end
 	return sum * EconomyConfig.CoinMult(data.Evolution) * (1 + EconomyConfig.DecorBonus(data, "Coins"))
+		* (if hasPass(data, "x2Coins") then 2 else 1)
+end
+-- critters you can carry: Belly Size stat + Big Belly pass (+3)
+function EconomyConfig.BellyOf(data): number
+	return EconomyConfig.StatValue(data, "BellySize") + (if hasPass(data, "BigBelly") then 3 else 0)
+end
+-- pond slots you can fill: bought slots + VIP Pond pass (+10)
+function EconomyConfig.PondSlots(data): number
+	return (data.Pond and data.Pond.Slots or 0) + (if hasPass(data, "VIPPond") then 10 else 0)
 end
 function EconomyConfig.SlotUpgradeCost(slotsNow: number): number
 	local p = EconomyConfig.Pond

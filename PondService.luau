@@ -105,7 +105,7 @@ local function updateSigns(pond, data)
 		local line2 = if slots >= P.MAX_SLOTS then "MAX"
 			elseif slots >= cap then '<font color="#FFB0B0">Bigger pond needed</font>'
 			else '+2 for <font color="#FFD23F">' .. Econ.Short(Econ.SlotUpgradeCost(slots)) .. " coins</font>"
-		slotsLabel.Text = ("Slots %d/%d<br/>%s"):format(#data.Pond.Critters, slots, line2)
+		slotsLabel.Text = ("Slots %d/%d<br/>%s"):format(#data.Pond.Critters, Econ.PondSlots(data), line2)
 	end
 	if sizeLabel then
 		local nextSize = P.Sizes[sizeIndex(data) + 1]
@@ -245,7 +245,7 @@ local function deposit(player)
 		-- best critters first, so they get the free slots / win the swaps
 		table.sort(d.Carried, function(a, b) return (a.Rate or 0) > (b.Rate or 0) end)
 		for _, c in d.Carried do
-			if #pondList < d.Pond.Slots then
+			if #pondList < Econ.PondSlots(d) then
 				table.insert(pondList, c)
 				added += 1
 			else

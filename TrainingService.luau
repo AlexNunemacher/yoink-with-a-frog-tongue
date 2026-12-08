@@ -185,11 +185,12 @@ function TrainingService.Start(services, remotes)
 				local d = DataService.Get(plr)
 				local lolly = d and Econ.Lollipops[d.Lollipops or 0]
 				if lolly and onPad(plr) then
+					local power = lolly.Power * (if Econ.HasPass(d, "x2Strength") then 2 else 1) -- x2 Strength Training pass
 					DataService.Update(plr, function(dd)
-						dd.Strength = (dd.Strength or 1) + lolly.Power
+						dd.Strength = (dd.Strength or 1) + power
 						tutorialStep(dd, 6)
 					end)
-					TrainFx:FireClient(plr, lolly.Power)
+					TrainFx:FireClient(plr, power)
 				end
 			end
 		end

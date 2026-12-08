@@ -1,0 +1,149 @@
+--[[
+	ShopConfig (ReplicatedStorage.ShopConfig, ModuleScript)
+	Phase 9: every Robux item. Shared by ShopService (server: grants) and ShopUI (client: prices, odds).
+
+	IDs: Id = 0 until the product / pass is created on the Creator Dashboard (Monetization).
+	  - In Studio, an Id of 0 gives the item for free as a TEST purchase (so everything can be tested).
+	  - In a live game, an Id of 0 shows "Coming soon!" instead of a prompt.
+	  Paste the real IDs here when they exist (see the vault note Systems/Gamepasses.md).
+
+	Honest value rule (kids' game: no fake "was" prices):
+	  A bundle's crossed-out number is ShopConfig.Worth(): what its contents cost if bought separately in
+	  THIS shop, and the UI says "separately". The % is computed from it. Exclusive items aren't counted.
+	  Timers are real (Starter Pack: 72 h from your first join, enforced by the server).
+]]
+local ShopConfig = {}
+
+-- gamepasses (bought once, forever). Order = the Pass_1..7 cards in the shop.
+ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "BigBelly", "x2Strength" }
+ShopConfig.Passes = {
+	x2Coins = { Name = "x2 Coins", Robux = 149, Id = 0, Blurb = "Your pond earns double coins, forever." },
+	x2Tongue = { Name = "x2 Tongue Length", Robux = 149, Id = 0, Blurb = "Every bug gives double tongue." },
+	AutoYoink = { Name = "Auto-Yoink", Robux = 199, Id = 0, Blurb = "Yoinks the bugs near you for you." },
+	VIPPond = { Name = "VIP Pond", Robux = 249, Id = 0, Blurb = "+10 pond slots, forever." },
+	RainbowTongue = { Name = "Rainbow Tongue", Robux = 99, Id = 0, Blurb = "A shiny rainbow tongue skin." },
+	BigBelly = { Name = "Big Belly", Robux = 99, Id = 0, Blurb = "Carry 3 more critters at once." },
+	x2Strength = { Name = "x2 Strength Training", Robux = 149, Id = 0, Blurb = "Every lollipop lick counts twice." },
+}
+ShopConfig.VIP_SLOTS = 10
+ShopConfig.BIG_BELLY = 3
+ShopConfig.AUTO_YOINK_EVERY = 1.2 -- seconds between Auto-Yoink grabs (the Magnet Moth item is faster)
+
+-- what a product gives: a list of { Kind, ... }
+--   Lucky N        Lucky Yoinks (your next N critter catches are at least Rare, x3 mutation luck)
+--   Jar Jar N      open N jars (critters go to your belly, even if it's full)
+--   Crate N        open N Decor Crates
+--   Pass Pass      a gamepass perk, saved in your data (from a bundle)
+--   CoinPack Pack  a coin pack (EconomyConfig.Shop.CoinPacks[Pack]: minutes of your income)
+--   Lollipop Index unlock that lollipop (and the ones before it) at the Lollipop Gym
+--   Luck Seconds   x2 mutation luck for you
+--   Swarm Seconds  the whole server gets x2 tongue from bugs
+--   Skin Skin      an exclusive tongue skin
+ShopConfig.Products = {
+	-- ⭐ featured offers (once per player)
+	StarterPondPack = {
+		Name = "Starter Pond Pack!", Robux = 49, Id = 0, Once = true, Hours = 72,
+		Contents = {
+			{ Kind = "Pass", Pass = "RainbowTongue" },
+			{ Kind = "Lucky", N = 5 },
+			{ Kind = "Jar", Jar = "RainbowJar", N = 1 },
+			{ Kind = "CoinPack", Pack = 2 },
+			{ Kind = "Lollipop", Index = 3 }, -- Jawbreaker: 50x the first lolly's power
+		},
+	},
+	BigFrogBundle = {
+		Name = "Big Frog Bundle!", Robux = 299, Id = 0, Once = true, AfterTutorial = true,
+		Contents = {
+			{ Kind = "Pass", Pass = "x2Coins" },
+			{ Kind = "Lucky", N = 25 },
+			{ Kind = "CoinPack", Pack = 3 },
+			{ Kind = "Skin", Skin = "Golden" },
+			{ Kind = "Lollipop", Index = 4 }, -- Mega Sucker
+		},
+	},
+	-- Lucky Yoinks
+	Lucky1 = { Name = "+1 Lucky Yoink", Robux = 14, Id = 0, Contents = { { Kind = "Lucky", N = 1 } } },
+	Lucky3 = { Name = "+3 Lucky Yoinks", Robux = 39, Id = 0, Contents = { { Kind = "Lucky", N = 3 } } },
+	Lucky10 = { Name = "+10 Lucky Yoinks", Robux = 119, Id = 0, Contents = { { Kind = "Lucky", N = 10 } } },
+	Lucky25 = { Name = "+25 Lucky Yoinks", Robux = 269, Id = 0, Contents = { { Kind = "Lucky", N = 25 } } },
+	-- Mystery Jars / Decor Crates
+	BugJar_x1 = { Name = "Bug Jar", Robux = 79, Id = 0, Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
+	BugJar_x3 = { Name = "3 Bug Jars", Robux = 199, Id = 0, Contents = { { Kind = "Jar", Jar = "BugJar", N = 3 } } },
+	BugJar_x10 = { Name = "10 Bug Jars", Robux = 599, Id = 0, Contents = { { Kind = "Jar", Jar = "BugJar", N = 10 } } },
+	RainbowJar = { Name = "Rainbow Jar", Robux = 149, Id = 0, Contents = { { Kind = "Jar", Jar = "RainbowJar", N = 1 } } },
+	DecorCrate_x1 = { Name = "Decor Crate", Robux = 59, Id = 0, Contents = { { Kind = "Crate", N = 1 } } },
+	DecorCrate_x3 = { Name = "3 Decor Crates", Robux = 149, Id = 0, Contents = { { Kind = "Crate", N = 3 } } },
+	DecorCrate_x10 = { Name = "10 Decor Crates", Robux = 449, Id = 0, Contents = { { Kind = "Crate", N = 10 } } },
+	-- boosts
+	Luck15 = { Name = "x2 Luck (15 min)", Robux = 49, Id = 0, Contents = { { Kind = "Luck", Seconds = 900 } } },
+	FlySwarm = { Name = "Fly Swarm", Robux = 99, Id = 0, Contents = { { Kind = "Swarm", Seconds = 900 } } },
+	-- coins (minutes of your income: they stay useful as you grow)
+	Coins1 = { Name = "Coin Pouch", Robux = 25, Id = 0, Contents = { { Kind = "CoinPack", Pack = 1 } } },
+	Coins2 = { Name = "Coin Sack", Robux = 99, Id = 0, Contents = { { Kind = "CoinPack", Pack = 2 } } },
+	Coins3 = { Name = "Coin Chest", Robux = 399, Id = 0, Contents = { { Kind = "CoinPack", Pack = 3 } } },
+}
+ShopConfig.LuckyOrder = { "Lucky1", "Lucky3", "Lucky10", "Lucky25" }
+ShopConfig.CoinOrder = { "Coins1", "Coins2", "Coins3" }
+
+-- jars: rarity odds (%), shown in the ODDS menu. The critter comes from the best zone you've opened.
+ShopConfig.Jars = {
+	BugJar = { Name = "Bug Jar", Odds = { { "Uncommon", 50 }, { "Rare", 30 }, { "Epic", 15 }, { "Legendary", 5 } } },
+	RainbowJar = { Name = "Rainbow Jar", Mutation = "Rainbow", -- always Rainbow: x10 coins
+		Odds = { { "Rare", 60 }, { "Epic", 30 }, { "Legendary", 10 } } },
+}
+-- Decor Crate odds (%), by decor name in YoinkConfig.Decor
+ShopConfig.CrateOdds = { { "LilyLamp", 40 }, { "GardenGnome", 30 }, { "MushroomRing", 18 }, { "FrogFountain", 9 }, { "ToadStatue", 3 } }
+
+ShopConfig.SWARM_MULT = 2
+ShopConfig.LUCKY_MUTATION_LUCK = 3
+
+---------------------------------------------------------------- honest value
+-- cheapest way to get N Lucky Yoinks from the Lucky packs
+local function luckyPrice(n: number): number
+	local best = {}
+	best[0] = 0
+	for i = 1, n do
+		best[i] = math.huge
+		for _, key in ShopConfig.LuckyOrder do
+			local p = ShopConfig.Products[key]
+			local k = p.Contents[1].N
+			best[i] = math.min(best[i], best[math.max(i - k, 0)] + p.Robux)
+		end
+	end
+	return best[n]
+end
+-- Robux price of one content line if bought on its own here (0 = not sold alone: exclusive / coins-only)
+function ShopConfig.LineWorth(line): number
+	if line.Kind == "Pass" then return ShopConfig.Passes[line.Pass].Robux end
+	if line.Kind == "Lucky" then return luckyPrice(line.N) end
+	if line.Kind == "Jar" and line.Jar == "RainbowJar" then return ShopConfig.Products.RainbowJar.Robux * line.N end
+	if line.Kind == "Jar" and line.Jar == "BugJar" then return ShopConfig.Products.BugJar_x1.Robux * line.N end
+	if line.Kind == "CoinPack" then return ShopConfig.Products[ShopConfig.CoinOrder[line.Pack]].Robux end
+	return 0
+end
+function ShopConfig.Worth(key: string): number
+	local sum = 0
+	for _, line in ShopConfig.Products[key].Contents do sum += ShopConfig.LineWorth(line) end
+	return sum
+end
+function ShopConfig.SavePercent(key: string): number
+	local worth = ShopConfig.Worth(key)
+	if worth <= 0 then return 0 end
+	return math.floor((1 - ShopConfig.Products[key].Robux / worth) * 100)
+end
+
+-- which featured offer a player sees right now (nil = none). now = os.time() / server time
+function ShopConfig.Featured(data, now: number): string?
+	local bought = data.Purchases or {}
+	local s = ShopConfig.Products.StarterPondPack
+	if not bought.StarterPondPack and (data.FirstJoin or 0) > 0 and now < data.FirstJoin + s.Hours * 3600 then
+		return "StarterPondPack"
+	end
+	if not bought.BigFrogBundle and (data.Tutorial or 0) >= 8 then return "BigFrogBundle" end
+	return nil
+end
+function ShopConfig.HasPass(data, pass: string): boolean
+	return data.Gamepasses ~= nil and data.Gamepasses[pass] == true
+end
+
+return ShopConfig

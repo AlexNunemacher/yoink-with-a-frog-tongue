@@ -101,14 +101,7 @@ for _, gui in pg:GetChildren() do
 				Motion.BindButton(d, if d:FindFirstChild("Face") then 1.05 else 1.06, sounds)
 			end
 		end
-		-- Robux buttons: placeholder until Phase 9 hooks MarketplaceService
-		for _, d in fenetre:GetDescendants() do
-			if d:IsA("GuiButton") and d:GetAttribute("Robux") then
-				d.Activated:Connect(function()
-					Motion.Float(d, "Robux purchase: Phase 9", UI.Colors.FloatError)
-				end)
-			end
-		end
+		-- Robux buttons are wired by ShopUI (Phase 9)
 	end
 end
 local function open(name: string)
@@ -281,6 +274,7 @@ task.spawn(function()
 		snap = ClientData.Get()
 		local now = ClientData.ServerNow()
 		local packLeft = snap.FirstJoin + STARTER_PACK_HOURS * 3600 - now
+		if snap.Purchases and snap.Purchases.StarterPondPack then packLeft = 0 end -- bought: the button goes away
 		if starterBtn then starterBtn.Visible = packLeft > 0 end
 		if starterPill then starterPill.Visible = packLeft > 0 end
 		pillText(starterPill, Motion.Duration(packLeft))

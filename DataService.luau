@@ -141,6 +141,13 @@ function DataService.Update(player, fn)
 	return true
 end
 
+-- save right now (Robux purchases: the receipt is only marked done once this succeeds)
+function DataService.SaveNow(player): boolean
+	local p = profiles[player]
+	if not p or p.Released then return false end
+	return saveKey(p.Key, p.Data, false) == true
+end
+
 function DataService.IsMemoryMode()
 	return memoryMode
 end

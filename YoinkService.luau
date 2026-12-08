@@ -24,6 +24,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local CritterModels = require(script.Parent:WaitForChild("CritterModels"))
 
 local YoinkService = {}
@@ -258,6 +259,7 @@ end
 
 -- item buffs (not saved: they last seconds). [player] = { luck = clock, speed = clock, magnet = clock }
 local buffs = {}
+local lastAuto = {} -- [player] = os.clock() of the last Auto-Yoink grab
 local function buffOf(player)
 	buffs[player] = buffs[player] or {}
 	return buffs[player]
@@ -355,17 +357,37 @@ local function endTug(player, won)
 	if won and m.Parent then
 		local zone = m:GetAttribute("Zone") or 1
 		local full, lucky = false, false
+		local usedLucky
 		DataService.Update(player, function(d)
-			if #d.Carried >= Econ.StatValue(d, "BellySize") then full = true; return end
+			if #d.Carried >= Econ.BellyOf(d) then full = true; return end
 			local kind
 			kind, lucky = applyPity(d, s.kind, zone)
-			catch = rollCatch(kind, s.perfect, zone, luckMult(player, d), Econ.DecorBonus(d, "Size"))
+			-- a Lucky Yoink (Robux shop): at least Rare, and mutations x3 as likely
+			local luck = luckMult(player, d)
+			if (d.Items.LuckyYoinks or 0) > 0 then
+				d.Items.LuckyYoinks -= 1
+				usedLucky = d.Items.LuckyYoinks
+				luck *= Shop.LUCKY_MUTATION_LUCK
+				if rarityRank[Config.Critters[kind].Rarity] < rarityRank.Rare then
+					local options = {}
+					for name, c in Config.Critters do
+						if c.Zone == zone and c.Rarity == "Rare" then table.insert(options, name) end
+					end
+					if #options > 0 then kind = options[rng:NextInteger(1, #options)] end
+				end
+			end
+			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size"))
 			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
 			d.Frogedex[kind] = true
 			advanceTutorial(d, "Critter")
 		end)
 		if full then catch = { Full = true } end
+		if usedLucky and catch then
+			task.delay(1.5, function()
+				if player.Parent then remotes.Notice:FireClient(player, "🍀 Lucky Yoink used! (" .. usedLucky .. " left)") end
+			end)
+		end
 		if lucky and catch then
 			task.delay(1.5, function()
 				if player.Parent then remotes.Notice:FireClient(player, "LUCKY! A " .. catch.Rarity .. " " .. catch.Name .. " was hiding in there!") end
@@ -393,7 +415,12 @@ local function catchBug(player, target, auto)
 	bugsSinceGolden[player] = if kind == "GoldenFly" then 0 else since
 	local gain = Config.Bugs[kind].Gain * Econ.BugGain(target:GetAttribute("Zone") or 1)
 	local d0 = DataService.Get(player)
-	if d0 then gain = math.floor(gain * Econ.TongueMult(d0.Evolution) + 0.5) end -- Bullfrog x1.5 ...
+	if d0 then
+		gain *= Econ.TongueMult(d0.Evolution) -- Bullfrog x1.5 ...
+		if Econ.HasPass(d0, "x2Tongue") then gain *= 2 end
+		if (workspace:GetAttribute("SwarmUntil") or 0) > workspace:GetServerTimeNow() then gain *= Shop.SWARM_MULT end -- Fly Swarm
+		gain = math.floor(gain + 0.5)
+	end
 	DataService.Update(player, function(d)
 		d.Tongue += gain
 		advanceTutorial(d, "Bug")
@@ -480,6 +507,30 @@ local function catchDecor(player, kind, zone)
 	PondService = PondService or require(script.Parent:WaitForChild("PondService"))
 	if PondService.Refresh then task.spawn(PondService.Refresh, player) end
 	return info.Emoji .. " " .. full .. "!", RARITY_COLOR[info.Rarity] or Color3.new(1, 1, 1)
+end
+
+---------------------------------------------------------------- for ShopService (Robux items)
+function YoinkService.Extend(player, key: string, seconds: number)
+	extend(player, key, seconds)
+end
+function YoinkService.GiveDecor(player, name: string, zone: number?)
+	return catchDecor(player, name, zone or 1)
+end
+-- a rolled critter (not given yet). forceMutation = "Rainbow" for the Rainbow Jar
+function YoinkService.MakeCritter(player, kind: string, zone: number, forceMutation: string?)
+	local d = DataService.Get(player)
+	local c = rollCatch(kind, false, zone, if d then luckMult(player, d) else 1, if d then Econ.DecorBonus(d, "Size") else 0)
+	if forceMutation then
+		for _, mu in Config.Mutations do
+			if mu.Name == forceMutation then
+				local sizeMult = 1
+				for _, s in Config.Sizes do if s.Name == c.Size then sizeMult = s.Mult end end
+				c.Mutation, c.MutationColor, c.OneIn = mu.Name, mu.Color, mu.OneIn
+				c.Rate = Econ.CritterRate(zone, c.Rarity, sizeMult, mu.Mult)
+			end
+		end
+	end
+	return c
 end
 
 local function onYoink(player, target, stamp)
@@ -582,6 +633,7 @@ function YoinkService.Start(services, remoteFolder)
 		lastYoink[plr] = nil
 		bugsSinceGolden[plr] = nil
 		buffs[plr] = nil
+		lastAuto[plr] = nil
 	end)
 
 	-- walk speed + jump from Coach Cricket stats and Speedy Fly (re-applied after respawns and upgrades),
@@ -602,8 +654,13 @@ function YoinkService.Start(services, remoteFolder)
 					hum.JumpHeight = jh
 					hum.JumpPower = math.sqrt(2 * workspace.Gravity * jh)
 				end
-				if not buffs[plr] then continue end
-				if root and active(plr, "magnet") and not tugs[plr] then
+				-- Auto-Yoink pass: like a Magnet Moth that never runs out (a bit slower)
+				local pdata = DataService.Get(plr)
+				local auto = pdata ~= nil and Econ.HasPass(pdata, "AutoYoink")
+					and os.clock() - (lastAuto[plr] or 0) >= Shop.AUTO_YOINK_EVERY
+				if not buffs[plr] and not auto then continue end
+				if root and (active(plr, "magnet") or auto) and not tugs[plr] then
+					if auto and not active(plr, "magnet") then lastAuto[plr] = os.clock() end
 					local data = DataService.Get(plr)
 					local reach = if data then Econ.ReachOf(data) else 0
 					local best, bd
@@ -615,7 +672,7 @@ function YoinkService.Start(services, remoteFolder)
 					end
 					if best then catchBug(plr, best, true) end
 				end
-				if not (active(plr, "speed") or active(plr, "magnet") or active(plr, "luck")) then buffs[plr] = nil end
+				if buffs[plr] and not (active(plr, "speed") or active(plr, "magnet") or active(plr, "luck")) then buffs[plr] = nil end
 			end
 		end
 	end)

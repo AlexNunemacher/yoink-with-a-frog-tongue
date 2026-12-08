@@ -1,0 +1,482 @@
+--[[
+	ShopUI (StarterPlayer.StarterPlayerScripts, LocalScript)
+	Phase 9: wires every Robux button to ShopService (Remotes.Buy) and fills the shop from ShopConfig.
+	  - ⭐ featured card (shop) + Starter Pack popup: the current offer (Starter Pond Pack for 72 h, then
+	    the Big Frog Bundle after the tutorial). "separately <s>414</s>" and "SAVE 88%" are computed from
+	    real shop prices (ShopConfig.Worth), never made up.
+	  - gamepasses show OWNED once you have them; coin packs show how many coins YOU would get.
+	  - ODDS: Bug Jar / Decor Crate odds come from ShopConfig (the same table the server rolls).
+	  - after a purchase: a "You got" panel lists exactly what was given (Remotes.ShopFx).
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
+local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
+local YC = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Buy = remotes:WaitForChild("Buy")
+
+local GOOD = Color3.fromRGB(124, 255, 107)
+local BAD = Color3.fromRGB(255, 110, 110)
+local GOLD = Color3.fromRGB(255, 210, 63)
+local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
+local ICON = {
+	Tongue = "rbxassetid://85629782587939", Lucky = "rbxassetid://83040598127035",
+	Jar = "rbxassetid://72547337167841", Coins = "rbxassetid://81781760189273",
+}
+
+local shopList = pg:WaitForChild("MenuShop"):WaitForChild("Fenetre"):WaitForChild("Corps"):WaitForChild("Liste")
+local packWin = pg:WaitForChild("MenuStarterPack"):WaitForChild("Fenetre")
+local oddsWin = pg:WaitForChild("MenuOdds"):WaitForChild("Fenetre")
+
+local function setText(label: Instance?, text: string)
+	if label and (label:IsA("TextLabel") or label:IsA("TextButton")) then
+		label.RichText = true
+		label.Text = text
+	end
+end
+local function setButton(btn: Instance?, text: string)
+	if not btn then return end
+	if UI.SetButtonText then pcall(UI.SetButtonText, btn, text) end
+	setText(btn:FindFirstChild("Texte"), text)
+end
+local function rarityColor(r: string?): Color3
+	local rar = UI.Rarities and UI.Rarities[r or "Common"]
+	return rar and rar.color or Color3.new(1, 1, 1)
+end
+
+---------------------------------------------------------------- toast + "you got" panel
+local gui = Instance.new("ScreenGui")
+gui.Name = "ShopToast"
+gui.DisplayOrder = 70
+gui.IgnoreGuiInset = true
+gui.ResetOnSpawn = false
+gui.Parent = pg
+local toast = Instance.new("TextLabel")
+toast.AnchorPoint = Vector2.new(0.5, 0.5)
+toast.Position = UDim2.fromScale(0.5, 0.86)
+toast.Size = UDim2.new(0.8, 0, 0, 34)
+toast.BackgroundTransparency = 1
+toast.FontFace = FONT
+toast.TextSize = 28
+toast.TextTransparency = 1
+local toastStroke = Instance.new("UIStroke")
+toastStroke.Thickness = 3
+toastStroke.Color = Color3.fromRGB(25, 15, 35)
+toastStroke.Transparency = 1
+toastStroke.Parent = toast
+toast.Parent = gui
+local toastToken = 0
+local function showToast(msg: string, color: Color3)
+	toastToken += 1
+	local my = toastToken
+	gui.Enabled = true -- opening a menu hides other ScreenGuis (StudMotion)
+	toast.Text = msg
+	toast.TextColor3 = color
+	toast.TextTransparency, toastStroke.Transparency = 0, 0
+	task.delay(2.6, function()
+		if my ~= toastToken then return end
+		TweenService:Create(toast, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+		TweenService:Create(toastStroke, TweenInfo.new(0.4), { Transparency = 1 }):Play()
+	end)
+end
+
+local panel = Instance.new("TextButton") -- tap to close
+panel.Name = "YouGot"
+panel.AutoButtonColor = false
+panel.Text = ""
+panel.AnchorPoint = Vector2.new(0.5, 0.5)
+panel.Position = UDim2.fromScale(0.5, 0.45)
+panel.Size = UDim2.fromOffset(460, 120)
+panel.BackgroundColor3 = Color3.fromRGB(30, 20, 45)
+panel.BackgroundTransparency = 0.1
+panel.Visible = false
+panel.Parent = gui
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 18)
+local panelStroke = Instance.new("UIStroke")
+panelStroke.Thickness = 4
+panelStroke.Color = GOLD
+panelStroke.Parent = panel
+local panelScale = Instance.new("UIScale")
+panelScale.Parent = panel
+local panelText = Instance.new("TextLabel")
+panelText.BackgroundTransparency = 1
+panelText.Size = UDim2.new(1, -30, 1, -20)
+panelText.Position = UDim2.fromOffset(15, 10)
+panelText.FontFace = FONT
+panelText.TextSize = 24
+panelText.TextColor3 = Color3.new(1, 1, 1)
+panelText.RichText = true
+panelText.TextWrapped = true
+panelText.TextYAlignment = Enum.TextYAlignment.Top
+panelText.Parent = panel
+local panelToken = 0
+local function showGot(lines: { string })
+	panelToken += 1
+	local my = panelToken
+	gui.Enabled = true
+	panelText.Text = '<font color="#FFD23F" size="30">THANK YOU! You got:</font>\n' .. table.concat(lines, "\n")
+	panel.Size = UDim2.fromOffset(460, 70 + 30 * #lines)
+	panel.Visible = true
+	panelScale.Scale = 0.6
+	TweenService:Create(panelScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	Sfx.Play("Perfect", 1, 0.6)
+	task.delay(6 + #lines * 0.6, function()
+		if my == panelToken then panel.Visible = false end
+	end)
+end
+panel.Activated:Connect(function() panel.Visible = false end)
+remotes:WaitForChild("ShopFx").OnClientEvent:Connect(function(_key, lines)
+	if type(lines) == "table" then showGot(lines) end
+end)
+
+---------------------------------------------------------------- buying
+local busy = false
+local function buy(key: string?)
+	if not key or busy then return end
+	busy = true
+	local ok, okServer, msg = pcall(function() return Buy:InvokeServer(key) end)
+	busy = false
+	if not ok then okServer, msg = false, "Couldn't reach the server, try again." end
+	if msg == "prompt" or type(msg) ~= "string" or msg == "" then return end
+	showToast(msg, if okServer then GOOD else BAD)
+	if not okServer then Sfx.Play("Fail") end
+end
+local function bind(btn: Instance?, keyOf: () -> string?)
+	if btn and btn:IsA("GuiButton") then
+		btn.Activated:Connect(function() buy(keyOf()) end)
+	end
+end
+
+---------------------------------------------------------------- featured offer (shop card + popup)
+local current = ClientData.Get()
+local function featured(): string?
+	return Shop.Featured(current, ClientData.ServerNow())
+end
+
+-- what one content line looks like in a card: name, tag, worth text, icon, emoji, tint
+local function lineLook(line)
+	if line.Kind == "Pass" then
+		local p = Shop.Passes[line.Pass]
+		if line.Pass == "RainbowTongue" then return "Rainbow Tongue", "SKIN", nil, ICON.Tongue end
+		return p.Name, "PASS", nil, ICON.Coins
+	elseif line.Kind == "Lucky" then
+		return "Lucky Yoinks", "x" .. line.N, nil, ICON.Lucky
+	elseif line.Kind == "Jar" then
+		local jar = Shop.Jars[line.Jar]
+		return jar.Name, "x" .. line.N, nil, ICON.Jar
+	elseif line.Kind == "CoinPack" then
+		local coins = Econ.CoinPackAmount(Econ.Shop.CoinPacks[line.Pack], current.CoinsPerSecond or 0)
+		return Econ.Short(coins) .. " Coins", Econ.Short(coins), nil, ICON.Coins
+	elseif line.Kind == "Lollipop" then
+		local l = Econ.Lollipops[line.Index]
+		return l.Name, "LOLLY", '<font color="#7CFF6B">' .. Econ.Short(l.Power) .. "x</font> power", nil, "🍭"
+	elseif line.Kind == "Skin" then
+		return line.Skin .. " Tongue", "EXCLUSIVE", '<font color="#FFD23F">exclusive</font>', ICON.Tongue, nil, GOLD
+	end
+	return "?", "", nil, nil
+end
+
+-- lay n cases out over the space the original 4 used (cloning one if there are more items)
+local function layoutCases(container: Instance, prefix: string, n: number): { GuiObject }
+	local cases = {}
+	for _, c in container:GetChildren() do
+		if c:IsA("GuiObject") and c.Name:sub(1, #prefix) == prefix then table.insert(cases, c) end
+	end
+	for _, c in cases do
+		if not c:GetAttribute("OrigX") then
+			c:SetAttribute("OrigX", c.Position.X.Offset)
+			c:SetAttribute("OrigW", c.Size.X.Offset)
+			c:SetAttribute("OrigH", c.Size.Y.Offset)
+		end
+	end
+	table.sort(cases, function(a, b) return a:GetAttribute("OrigX") < b:GetAttribute("OrigX") end)
+	local first, last = cases[1], cases[#cases]
+	local x0, w0, h0 = first:GetAttribute("OrigX"), first:GetAttribute("OrigW"), first:GetAttribute("OrigH")
+	local total = last:GetAttribute("OrigX") - x0 + w0 -- the width the original cards cover
+	while #cases < n do
+		local c = last:Clone()
+		c.Name = prefix .. "Extra" .. #cases
+		c:SetAttribute("OrigX", last:GetAttribute("OrigX") + 1)
+		c.Parent = container
+		table.insert(cases, c)
+	end
+	-- n cards share that width (a little gap between them), shrinking only when needed
+	local scale = math.min(1, total / (n * w0 * 1.06))
+	local w = w0 * scale
+	local step = if n > 1 then (total - w) / (n - 1) else 0
+	for i, c in cases do
+		c.Visible = i <= n
+		c.Size = UDim2.fromOffset(w, h0 * scale)
+		c.Position = UDim2.new(c.Position.X.Scale, x0 + (i - 1) * step, c.Position.Y.Scale, c.Position.Y.Offset)
+	end
+	return cases
+end
+
+local function fillCase(c: Instance, line, withWorth: boolean)
+	local name, tag, worthText, icon, emoji, tint = lineLook(line)
+	setText(c:FindFirstChild("Nom"), name)
+	if c:FindFirstChild("Quantite") then
+		setText(c.Quantite, tag)
+		setText(c:FindFirstChild("Etiquette"), "")
+	else
+		setText(c:FindFirstChild("Etiquette"), tag)
+	end
+	local ic = c:FindFirstChild("Icone")
+	if ic then
+		ic.Visible = icon ~= nil
+		if icon then ic.Image = icon end
+		ic.ImageColor3 = tint or Color3.new(1, 1, 1)
+	end
+	local em = c:FindFirstChild("Emoji")
+	if emoji and not em and ic then
+		em = Instance.new("TextLabel")
+		em.Name = "Emoji"
+		em.BackgroundTransparency = 1
+		em.AnchorPoint, em.Position, em.Size = ic.AnchorPoint, ic.Position, ic.Size
+		em.TextScaled = true
+		em.ZIndex = ic.ZIndex
+		em.Parent = c
+	end
+	if em then
+		em.Visible = emoji ~= nil
+		em.Text = emoji or ""
+	end
+	if withWorth then
+		local w = Shop.LineWorth(line)
+		setText(c:FindFirstChild("Valeur"), worthText or (if w > 0 then '<font color="#FFE678">worth</font> ' .. w else ""))
+	end
+end
+
+local function fillOffer(win: Instance, key: string, isPopup: boolean)
+	local p = Shop.Products[key]
+	local worth, save = Shop.Worth(key), Shop.SavePercent(key)
+	local holder = if isPopup then win.Corps.Pack else win
+	local cases = layoutCases(holder, "Case_", #p.Contents)
+	for i, line in p.Contents do fillCase(cases[i], line, isPopup) end
+	setText((if isPopup then win.Entete else win):FindFirstChild("Titre"), p.Name)
+	local corps = if isPopup then win.Corps else win
+	local old = corps:FindFirstChild("AncienPrix")
+	if old then
+		old.TextScaled = true
+		if not isPopup then old.Size = UDim2.fromOffset(170, 26) end -- room for "separately 414" on one line
+		setText(old, "separately <s>" .. worth .. "</s>")
+	end
+	setText(win:FindFirstChild("Sticker"), "SAVE " .. save .. "%!")
+	setButton(corps:FindFirstChild("AchatRobux"), (if isPopup then "BUY " else "") .. p.Robux)
+	if isPopup then
+		setText(win.Corps.Pack:FindFirstChild("Sous"), if key == "StarterPondPack"
+			then "New frogs only! One time offer"
+			else "One time offer for Garden frogs!")
+	end
+end
+
+local featuredCard = shopList:WaitForChild("StarterPack")
+bind(featuredCard:FindFirstChild("AchatRobux"), featured)
+bind(packWin.Corps:FindFirstChild("AchatRobux"), function() return featured() or "StarterPondPack" end)
+
+---------------------------------------------------------------- other cards
+local luckyRow = shopList:WaitForChild("LuckyYoinks")
+for i, key in Shop.LuckyOrder do
+	local card = luckyRow:FindFirstChild("Pack_" .. i)
+	if card then
+		setButton(card:FindFirstChild("AchatRobux"), tostring(Shop.Products[key].Robux))
+		bind(card:FindFirstChild("AchatRobux"), function() return key end)
+	end
+end
+local passRow = shopList:WaitForChild("Gamepasses")
+for i, key in Shop.PassOrder do
+	local card = passRow:FindFirstChild("Pass_" .. i)
+	if card then
+		local p = Shop.Passes[key]
+		setText(card:FindFirstChild("Nom"), p.Name)
+		setText(card:FindFirstChild("Description"), p.Blurb)
+		bind(card:FindFirstChild("AchatRobux"), function() return key end)
+	end
+end
+for _, cardName in { "BugJar", "DecorCrate" } do
+	local card = shopList:FindFirstChild(cardName)
+	if card then
+		for _, sz in { "x1", "x3", "x10" } do
+			local key = cardName .. "_" .. sz
+			local btn = card:FindFirstChild("Achat_" .. sz)
+			if btn and Shop.Products[key] then
+				setButton(btn, tostring(Shop.Products[key].Robux))
+				bind(btn, function() return key end)
+			end
+		end
+	end
+end
+local boosts = shopList:WaitForChild("Boosts")
+for i, key in { "Luck15", "FlySwarm", "RainbowJar" } do
+	local card = boosts:FindFirstChild("Boost_" .. i)
+	if card then
+		setButton(card:FindFirstChild("AchatRobux"), tostring(Shop.Products[key].Robux))
+		bind(card:FindFirstChild("AchatRobux"), function() return key end)
+	end
+end
+local coinRow = shopList:WaitForChild("Coins")
+for i, key in Shop.CoinOrder do
+	local card = coinRow:FindFirstChild("Pack_" .. i)
+	if card then
+		setButton(card:FindFirstChild("AchatRobux"), tostring(Shop.Products[key].Robux))
+		bind(card:FindFirstChild("AchatRobux"), function() return key end)
+	end
+end
+
+---------------------------------------------------------------- odds (same tables the server rolls)
+local function jarRows(jarKey: string)
+	local zone = 1
+	for i, z in Econ.Zones do
+		if (current.Tongue or 0) >= z.Gate then
+			for _, c in YC.Critters do if c.Zone == i then zone = i; break end end
+		end
+	end
+	local rows = {}
+	for _, o in Shop.Jars[jarKey].Odds do
+		local names, emoji = {}, "🐸"
+		for name, c in YC.Critters do
+			if c.Zone == zone and c.Rarity == o[1] then table.insert(names, name); emoji = c.Emoji end
+		end
+		table.sort(names)
+		table.insert(rows, { Name = table.concat(names, " / "), Rarity = o[1], Pct = o[2], Emoji = emoji })
+	end
+	return rows, Econ.Zones[zone].Name
+end
+local function crateRows()
+	local rows = {}
+	for _, o in Shop.CrateOdds do
+		local d = YC.Decor[o[1]]
+		table.insert(rows, { Name = d.Display, Rarity = d.Rarity, Pct = o[2], Emoji = d.Emoji })
+	end
+	return rows
+end
+local function pct(n: number): string
+	return (if n % 1 == 0 then tostring(n) else string.format("%.1f", n)) .. "%"
+end
+local function fillOdds(kind: string)
+	local rows, zoneName
+	if kind == "DecorCrate" then rows = crateRows() else rows, zoneName = jarRows("BugJar") end
+	setText(oddsWin.Entete:FindFirstChild("Titre"), if kind == "DecorCrate" then "Decor Crate Odds" else "Bug Jar Odds")
+	for i = 1, 5 do
+		local c = oddsWin.Corps.Chances:FindFirstChild("Case_" .. i)
+		local r = rows[i]
+		if c then
+			c.Visible = r ~= nil
+			if r then
+				setText(c:FindFirstChild("Nom"), r.Name)
+				setText(c:FindFirstChild("Etiquette"), pct(r.Pct))
+				setText(c:FindFirstChild("Emoji"), r.Emoji)
+				setText(c:FindFirstChild("Rarete"), r.Rarity)
+				if c:FindFirstChild("Rarete") then c.Rarete.TextColor3 = rarityColor(r.Rarity) end
+			end
+		end
+	end
+	setText(oddsWin.Corps:FindFirstChild("Note"), if kind == "DecorCrate"
+		then "Exact odds. Luck boosts can also make it <font color=\"#FFD23F\">Golden</font> or <font color=\"#FF7BE0\">Rainbow</font>."
+		else "Exact odds. Critters come from the best zone you've opened (" .. tostring(zoneName) .. "). Luck boosts only raise Golden / Rainbow chances.")
+end
+-- the shop cards show the same rows
+local function fillCard(cardName: string)
+	local card = shopList:FindFirstChild(cardName)
+	if not card then return end
+	local rows = if cardName == "DecorCrate" then crateRows() else (jarRows("BugJar"))
+	local cases = {}
+	for _, c in card:GetChildren() do
+		if c:IsA("GuiObject") and c.Name:sub(1, 5) == "Case_" then table.insert(cases, c) end
+	end
+	table.sort(cases, function(a, b) return a.Position.X.Offset < b.Position.X.Offset end)
+	for i, c in cases do
+		local r = rows[i]
+		c.Visible = r ~= nil
+		local chance = card:FindFirstChild("Chance_" .. i)
+		if chance then chance.Visible = r ~= nil end
+		if r then
+			setText(c:FindFirstChild("Nom"), r.Name)
+			setText(c:FindFirstChild("Etiquette"), r.Rarity)
+			if c:FindFirstChild("Etiquette") then c.Etiquette.TextColor3 = rarityColor(r.Rarity) end
+			setText(chance, pct(r.Pct))
+			local ic = c:FindFirstChild("Icone")
+			local em = c:FindFirstChild("Emoji")
+			if not em and ic then
+				em = Instance.new("TextLabel")
+				em.Name = "Emoji"
+				em.BackgroundTransparency = 1
+				em.AnchorPoint, em.Position, em.Size = ic.AnchorPoint, ic.Position, ic.Size
+				em.TextScaled = true
+				em.ZIndex = ic.ZIndex + 1
+				em.Parent = c
+				ic.Visible = false
+			end
+			if em then em.Text = r.Emoji end
+		end
+	end
+end
+for _, cardName in { "BugJar", "DecorCrate" } do
+	local card = shopList:FindFirstChild(cardName)
+	local odds = card and card:FindFirstChild("Odds")
+	if odds then odds.Activated:Connect(function() fillOdds(cardName) end) end
+end
+
+---------------------------------------------------------------- refresh from data
+local function refresh(snap)
+	current = snap
+	-- featured offer
+	local key = featured()
+	featuredCard.Visible = key ~= nil
+	if key then
+		fillOffer(featuredCard, key, false)
+		local timer = featuredCard:FindFirstChild("Minuteur")
+		if timer then timer.Visible = key == "StarterPondPack" end
+	end
+	fillOffer(packWin, key or "StarterPondPack", true)
+	-- passes: OWNED
+	for i, pkey in Shop.PassOrder do
+		local card = passRow:FindFirstChild("Pass_" .. i)
+		local btn = card and card:FindFirstChild("AchatRobux")
+		if btn then
+			local owned = Shop.HasPass(snap, pkey)
+			setButton(btn, if owned then "OWNED" else tostring(Shop.Passes[pkey].Robux))
+			local ic = btn:FindFirstChild("Icone")
+			if ic then ic.Visible = not owned end
+			pcall(UI.Recolor, btn, if owned then "green" else (btn:GetAttribute("Theme") or "purple"))
+		end
+	end
+	-- coin packs: how many coins YOU get
+	for i, ckey in Shop.CoinOrder do
+		local card = coinRow:FindFirstChild("Pack_" .. i)
+		local pack = Econ.Shop.CoinPacks[Shop.Products[ckey].Contents[1].Pack]
+		if card then setText(card:FindFirstChild("Montant"), Econ.Short(Econ.CoinPackAmount(pack, snap.CoinsPerSecond or 0)) .. " Coins") end
+	end
+	-- Lucky Yoinks you have
+	local title = shopList:FindFirstChild("Titre_Lucky Yoinks")
+	setText(title and title:FindFirstChild("Texte"), "Lucky Yoinks  (you have " .. ((snap.Items and snap.Items.LuckyYoinks) or 0) .. ")")
+	fillCard("BugJar")
+	fillCard("DecorCrate")
+end
+ClientData.Changed:Connect(refresh)
+refresh(ClientData.Get())
+
+-- the featured card's timer, and the offer switching when the 72 h end
+task.spawn(function()
+	local shown = featured()
+	while true do
+		task.wait(1)
+		local key = featured()
+		if key ~= shown then shown = key; refresh(current) end
+		if key == "StarterPondPack" then
+			local left = (current.FirstJoin or 0) + Shop.Products.StarterPondPack.Hours * 3600 - ClientData.ServerNow()
+			local timer = featuredCard:FindFirstChild("Minuteur")
+			local h, m, s = math.floor(left / 3600), math.floor(left % 3600 / 60), math.floor(left % 60)
+			setText(timer and timer:FindFirstChild("Texte"), ('Ends in <font color="#FFD23F">%d:%02d:%02d</font>'):format(h, m, s))
+		end
+	end
+end)

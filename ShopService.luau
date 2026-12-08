@@ -1,0 +1,251 @@
+--[[
+	ShopService (ServerScriptService.Services.ShopService, ModuleScript)
+	Phase 9: Robux purchases. Everything a player can buy is in ReplicatedStorage.ShopConfig.
+
+	  Buy (RemoteFunction) client -> server: (key) -> ok, message
+	    key = a product key (ShopConfig.Products) or a pass key (ShopConfig.Passes).
+	    The server checks it's allowed (owned already? offer still running?), then opens Roblox's own
+	    buy window. With Id = 0: Studio gives it as a free TEST purchase; a live game says "Coming soon!".
+	  ShopFx (RemoteEvent) server -> client: (key, lines) after a purchase is given (the client shows it)
+
+	Developer products go through MarketplaceService.ProcessReceipt:
+	  - the receipt id is saved in data.Receipts in the same change that gives the items, so a retry
+	    never gives twice
+	  - the data is saved right away (DataService.SaveNow) before telling Roblox it's done
+	Gamepasses: checked on join (UserOwnsGamePassAsync) and after buying; saved in data.Gamepasses,
+	which bundles also fill (the Big Frog Bundle gives x2 Coins).
+	Tongue skin: player attribute TongueSkin ("Golden" > "Rainbow" > ""), read by YoinkClient.
+]]
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+
+local ShopService = {}
+local DataService, remotes, YoinkService
+local rng = Random.new()
+local MAX_RECEIPTS = 50
+
+local byProductId, byPassId = {}, {}
+for key, p in Shop.Products do if p.Id > 0 then byProductId[p.Id] = key end end
+for key, p in Shop.Passes do if p.Id > 0 then byPassId[p.Id] = key end end
+
+local function notice(player, text)
+	if remotes:FindFirstChild("Notice") then remotes.Notice:FireClient(player, text) end
+end
+
+---------------------------------------------------------------- opening jars and crates
+-- the best zone you've opened that has critters
+local function bestZone(d): number
+	local best = 1
+	for i, z in Econ.Zones do
+		if (d.Tongue or 0) >= z.Gate then
+			for _, c in Config.Critters do
+				if c.Zone == i then best = i; break end
+			end
+		end
+	end
+	return best
+end
+ShopService.BestZone = bestZone
+
+local function pick(list) -- { { value, percent }, ... }
+	local total = 0
+	for _, e in list do total += e[2] end
+	local r = rng:NextNumber() * total
+	for _, e in list do
+		r -= e[2]
+		if r <= 0 then return e[1] end
+	end
+	return list[#list][1]
+end
+
+local function openJar(player, jarKey: string)
+	local jar = Shop.Jars[jarKey]
+	local d = DataService.Get(player)
+	local zone = bestZone(d)
+	local rarity = pick(jar.Odds)
+	local options = {}
+	for name, c in Config.Critters do
+		if c.Zone == zone and c.Rarity == rarity then table.insert(options, name) end
+	end
+	if #options == 0 then
+		for name, c in Config.Critters do if c.Zone == zone then table.insert(options, name) end end
+	end
+	local kind = options[rng:NextInteger(1, #options)]
+	local c = YoinkService.MakeCritter(player, kind, zone, jar.Mutation)
+	-- jar critters always fit: they go in your belly even when it's full (walk them to your pond)
+	DataService.Update(player, function(dd)
+		table.insert(dd.Carried, c)
+		dd.Frogedex[kind] = true
+	end)
+	return (c.Mutation and (c.Mutation .. " ") or "") .. c.Rarity .. " " .. c.Name .. " " .. (c.Emoji or "")
+end
+
+---------------------------------------------------------------- giving things
+local function setSkin(player, d)
+	local skin = if d.Skin ~= "" then d.Skin elseif Shop.HasPass(d, "RainbowTongue") then "Rainbow" else ""
+	if player:GetAttribute("TongueSkin") ~= skin then player:SetAttribute("TongueSkin", skin) end
+end
+
+local function giveLine(player, line, lines)
+	if line.Kind == "Pass" then
+		DataService.Update(player, function(d) d.Gamepasses[line.Pass] = true end)
+		table.insert(lines, "✅ " .. Shop.Passes[line.Pass].Name .. " (forever!)")
+	elseif line.Kind == "Lucky" then
+		DataService.Update(player, function(d) d.Items.LuckyYoinks = (d.Items.LuckyYoinks or 0) + line.N end)
+		table.insert(lines, "🍀 +" .. line.N .. " Lucky Yoink" .. (if line.N > 1 then "s" else ""))
+	elseif line.Kind == "Jar" then
+		for _ = 1, line.N do table.insert(lines, "🫙 " .. openJar(player, line.Jar)) end
+	elseif line.Kind == "Crate" then
+		local zone = bestZone(DataService.Get(player))
+		for _ = 1, line.N do
+			local text = YoinkService.GiveDecor(player, pick(Shop.CrateOdds), zone)
+			table.insert(lines, "📦 " .. tostring(text))
+		end
+	elseif line.Kind == "CoinPack" then
+		local coins = Econ.CoinPackAmount(Econ.Shop.CoinPacks[line.Pack], Econ.Income(DataService.Get(player)))
+		DataService.Update(player, function(d) d.Coins += coins end)
+		table.insert(lines, "🪙 +" .. Econ.Short(coins) .. " coins")
+	elseif line.Kind == "Lollipop" then
+		local lolly = Econ.Lollipops[line.Index]
+		DataService.Update(player, function(d)
+			d.Lollipops = math.max(d.Lollipops or 0, line.Index)
+			if d.Tutorial == 4 then d.Tutorial = 5; d.TutorialProgress = 0 end -- "BUY A LOLLIPOP!" counts
+		end)
+		table.insert(lines, "🍭 " .. lolly.Name .. ": +" .. Econ.Short(lolly.Power) .. " 💪 per lick")
+	elseif line.Kind == "Luck" then
+		YoinkService.Extend(player, "luck", line.Seconds)
+		table.insert(lines, "🍀 x2 Luck for " .. math.floor(line.Seconds / 60) .. " minutes")
+	elseif line.Kind == "Swarm" then
+		local now = workspace:GetServerTimeNow()
+		workspace:SetAttribute("SwarmUntil", math.max(workspace:GetAttribute("SwarmUntil") or 0, now) + line.Seconds)
+		for _, plr in Players:GetPlayers() do
+			notice(plr, "🪰 " .. player.DisplayName .. " started a FLY SWARM! x2 tongue from bugs for everyone!")
+		end
+		table.insert(lines, "🪰 Fly Swarm: x2 tongue for the whole server (" .. math.floor(line.Seconds / 60) .. " min)")
+	elseif line.Kind == "Skin" then
+		DataService.Update(player, function(d) d.Skin = line.Skin end)
+		table.insert(lines, "✨ " .. line.Skin .. " Tongue skin")
+	end
+end
+
+-- give a product: returns the lines to show. receiptId is saved in the same change (no double gifts)
+local function grant(player, key: string, receiptId: string?)
+	local p = Shop.Products[key]
+	DataService.Update(player, function(d)
+		d.Purchases[key] = (d.Purchases[key] or 0) + 1
+		if receiptId then
+			table.insert(d.Receipts, receiptId)
+			while #d.Receipts > MAX_RECEIPTS do table.remove(d.Receipts, 1) end
+		end
+	end)
+	local lines = {}
+	for _, line in p.Contents do giveLine(player, line, lines) end
+	setSkin(player, DataService.Get(player))
+	remotes.ShopFx:FireClient(player, key, lines)
+	return lines
+end
+local function givePass(player, key: string)
+	DataService.Update(player, function(d) d.Gamepasses[key] = true end)
+	setSkin(player, DataService.Get(player))
+	remotes.ShopFx:FireClient(player, key, { "✅ " .. Shop.Passes[key].Name .. " (forever!)" })
+end
+
+---------------------------------------------------------------- buying
+local lastBuy = {}
+local function onBuy(player, key)
+	if type(key) ~= "string" then return false, "" end
+	local t = os.clock()
+	if t - (lastBuy[player] or 0) < 0.6 then return false, "" end
+	lastBuy[player] = t
+	local d = DataService.Get(player)
+	if not d then return false, "Still loading..." end
+	local pass, product = Shop.Passes[key], Shop.Products[key]
+	if not (pass or product) then return false, "" end
+	if pass then
+		if Shop.HasPass(d, key) then return false, "You already own this!" end
+		if pass.Id > 0 then
+			MarketplaceService:PromptGamePassPurchase(player, pass.Id)
+			return true, "prompt"
+		end
+	else
+		if product.Once then
+			if d.Purchases[key] then return false, "You already got this one!" end
+			if Shop.Featured(d, os.time()) ~= key then return false, "This offer isn't available right now." end
+		end
+		if product.Id > 0 then
+			MarketplaceService:PromptProductPurchase(player, product.Id)
+			return true, "prompt"
+		end
+	end
+	if RunService:IsStudio() then
+		if pass then givePass(player, key) else grant(player, key, nil) end
+		return true, "TEST purchase in Studio (no Robux): " .. (pass or product).Name
+	end
+	return false, "Coming soon!"
+end
+
+local function processReceipt(info)
+	local player = Players:GetPlayerByUserId(info.PlayerId)
+	if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	local d = DataService.WaitFor(player)
+	if not d then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	local key = byProductId[info.ProductId]
+	if not key then
+		warn("[ShopService] unknown product id " .. tostring(info.ProductId))
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	if table.find(d.Receipts, info.PurchaseId) then return Enum.ProductPurchaseDecision.PurchaseGranted end
+	local ok, err = pcall(grant, player, key, info.PurchaseId)
+	if not ok then
+		warn("[ShopService] granting " .. key .. " failed: " .. tostring(err))
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	if not DataService.IsMemoryMode() and not DataService.SaveNow(player) then
+		-- given in this server already; Roblox will retry later and the saved receipt id stops a second gift
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+local function checkPasses(player)
+	local d = DataService.WaitFor(player)
+	if not d then return end
+	for key, pass in Shop.Passes do
+		if pass.Id > 0 and not d.Gamepasses[key] then
+			local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, pass.Id)
+			if ok and owns then DataService.Update(player, function(dd) dd.Gamepasses[key] = true end) end
+		end
+	end
+	setSkin(player, DataService.Get(player) or d)
+end
+
+---------------------------------------------------------------- start
+function ShopService.Start(services, remoteFolder)
+	DataService = services.DataService
+	remotes = remoteFolder
+	YoinkService = require(ServerScriptService.Services:WaitForChild("YoinkService"))
+	remotes:WaitForChild("Buy").OnServerInvoke = onBuy
+	remotes:WaitForChild("ShopFx")
+
+	MarketplaceService.ProcessReceipt = processReceipt
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+		local key = byPassId[passId]
+		if purchased and key then givePass(player, key) end
+	end)
+
+	Players.PlayerAdded:Connect(function(plr) task.spawn(checkPasses, plr) end)
+	for _, plr in Players:GetPlayers() do task.spawn(checkPasses, plr) end
+	Players.PlayerRemoving:Connect(function(plr) lastBuy[plr] = nil end)
+	DataService.Changed.Event:Connect(function(player, d)
+		if player.Parent then setSkin(player, d) end
+	end)
+end
+
+return ShopService

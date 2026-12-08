@@ -85,8 +85,11 @@ local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleas
 	local tongue = Instance.new("Part")
 	tongue.Name = "Tongue"
 	tongue.Anchored, tongue.CanCollide, tongue.CanQuery, tongue.CanTouch, tongue.CastShadow = true, false, false, false, false
-	tongue.Color = PINK
-	tongue.Material = Enum.Material.SmoothPlastic
+	-- tongue skins (Robux shop): Rainbow Tongue pass / Golden (Big Frog Bundle), set by the server
+	local owner = Players:GetPlayerFromCharacter(char)
+	local skin = owner and owner:GetAttribute("TongueSkin") or ""
+	tongue.Color = if skin == "Golden" then Color3.fromRGB(255, 205, 50) else PINK
+	tongue.Material = if skin == "Golden" then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	tongue.Size = Vector3.new(0.38, 0.38, 0.1)
 	local tip = tongue:Clone()
 	tip.Name = "TongueTip"
@@ -123,6 +126,10 @@ local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleas
 		tongue.Size = Vector3.new(0.38, 0.38, len)
 		tongue.CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -len / 2)
 		tip.CFrame = CFrame.new(to)
+		if skin == "Rainbow" then
+			tongue.Color = Color3.fromHSV((now * 0.8) % 1, 0.75, 1)
+			tip.Color = Color3.fromHSV((now * 0.8 + 0.15) % 1, 0.75, 1)
+		end
 	end)
 	return handle
 end

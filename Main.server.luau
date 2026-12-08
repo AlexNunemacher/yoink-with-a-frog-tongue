@@ -50,6 +50,9 @@ remote("RemoteFunction", "Train") -- client -> server: ("Lollipop", i) | ("Stat"
 remote("RemoteEvent", "TrainFx") -- server -> client: (power) after each lick at the Lollipop Gym
 -- Phase 8: tutorial (handled by TutorialService)
 remote("RemoteEvent", "TutorialFx") -- server -> client: ("Gift", tongue) | ("Frog", evolutionName, unlocks)
+-- Phase 9: Robux shop (handled by ShopService)
+remote("RemoteFunction", "Buy") -- client -> server: (productOrPassKey) -> ok, message ("prompt" = Roblox's buy window opened)
+remote("RemoteEvent", "ShopFx") -- server -> client: (key, results) after a purchase is granted
 
 -- codes live on the server only (clients can't see the list)
 local CODES = {
@@ -85,6 +88,9 @@ local function snapshot(data)
 		Daily = data.Daily,
 		FirstJoin = data.FirstJoin,
 		Settings = data.Settings,
+		Gamepasses = data.Gamepasses,
+		Purchases = data.Purchases,
+		Skin = data.Skin,
 		CoinsPerSecond = PondService.IncomeOf(data),
 		ServerTime = os.time(),
 	}
@@ -149,5 +155,6 @@ require(Services:WaitForChild("YoinkService")).Start({ DataService = DataService
 require(Services:WaitForChild("GateService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("TrainingService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("TutorialService")).Start({ DataService = DataService }, remotes)
+require(Services:WaitForChild("ShopService")).Start({ DataService = DataService }, remotes)
 
 -- pond income, deposits and offline earnings now live in PondService (Phase 5)

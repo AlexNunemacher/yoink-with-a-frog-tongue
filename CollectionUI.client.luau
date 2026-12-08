@@ -150,7 +150,7 @@ do
 			capacity.RichText = true
 			local decor = (snap.Pond and snap.Pond.Decor) or {}
 			capacity.Text = ('Belly <font color="#FFD23F">%d / %d</font>   ·   Pond <font color="#7CFF6B">%d / %d</font>   ·   Decor <font color="#FF9BD0">%d / %d</font>')
-				:format(#carried, Econ.StatValue(snap, "BellySize"), #pond, snap.Pond and snap.Pond.Slots or 0,
+				:format(#carried, Econ.BellyOf(snap), #pond, snap.Pond and Econ.PondSlots(snap) or 0,
 					math.min(#decor, snap.Pond and Econ.DecorSlots(snap) or 0), snap.Pond and Econ.DecorSlots(snap) or 0)
 		end
 		showSelection()
