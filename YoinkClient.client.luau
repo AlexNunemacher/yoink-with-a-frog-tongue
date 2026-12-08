@@ -25,6 +25,7 @@ local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Move = require(ReplicatedStorage:WaitForChild("MovementConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local YoinkRemote = remotes:WaitForChild("Yoink")
 local TugTap = remotes:WaitForChild("TugTap")
@@ -511,9 +512,24 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 	-- a real catch plays the reveal (UIController listens to TugEnd too)
 end)
 
+-- hold to pull (all ages): holding any tug button taps at HOLD_TAP_RATE; mashing still works (server caps 14/s)
+local held = {} -- [KeyCode | UserInputType | touch InputObject] = true
+local lastTap = 0
+local function isTugInput(input)
+	local k, typ = input.KeyCode, input.UserInputType
+	return typ == Enum.UserInputType.MouseButton1 or typ == Enum.UserInputType.Touch
+		or k == Enum.KeyCode.Space or k == Enum.KeyCode.ButtonA or k == Enum.KeyCode.ButtonR2 or k == Enum.KeyCode.E
+end
+local function holdKey(input)
+	if input.UserInputType == Enum.UserInputType.Touch then return input end
+	if input.KeyCode ~= Enum.KeyCode.Unknown then return input.KeyCode end
+	return input.UserInputType
+end
+
 local tapCount = 0
 local function tugTap()
 	TugTap:FireServer()
+	lastTap = os.clock()
 	tapCount += 1
 	Sfx.Play("Pop", 1.3 + (tapCount % 4) * 0.08, 0.6)
 	-- little squash on the bar so each tap feels like it did something
@@ -521,8 +537,17 @@ local function tugTap()
 	TweenService:Create(tir.Barre, TweenInfo.new(0.12, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(420, 40) }):Play()
 end
 
+UserInputService.InputEnded:Connect(function(input)
+	if isTugInput(input) then held[holdKey(input)] = nil end
+end)
+UserInputService.WindowFocusReleased:Connect(function() table.clear(held) end)
+RunService.Heartbeat:Connect(function()
+	if tugging and next(held) and os.clock() - lastTap >= 1 / Econ.HOLD_TAP_RATE then tugTap() end
+end)
+
 UserInputService.InputBegan:Connect(function(input, processed)
 	local k, typ = input.KeyCode, input.UserInputType
+	if isTugInput(input) then held[holdKey(input)] = true end
 	-- a quick Jump tap can fall between frames, so catch it here too (the jump binding marks it processed)
 	if swing and (k == Enum.KeyCode.Space or k == Enum.KeyCode.ButtonA) and os.clock() - swing.started > 0.15 then
 		endSwing(true)

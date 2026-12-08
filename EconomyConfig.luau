@@ -1,0 +1,135 @@
+--[[
+	EconomyConfig (ReplicatedStorage.EconomyConfig, ModuleScript, shared)
+	THE balance sheet. Every progression number lives here so the curve can be tuned in one place.
+	Design + simulation: vault note "Balance and Progression".
+
+	Targets (average player, no Robux; casual players ~40% slower):
+	  ~4-6 min   Garden (100 👅) + evolve to Frog + swing. Reach 12 -> ~30 studs. "I got way better."
+	  ~15 min    Zone 3       ~40 min  Zone 4 + Bullfrog       ~1h45  Zone 5
+	  ~4h        King Frog    ~5h30    Zone 6 ...  each gap ~2.3-2.6x the last: gradually harder.
+	Rules:
+	  - Gains grow ~x3 per zone, costs/gates grow ~x7-13 per zone -> time per step keeps rising.
+	  - Every upgrade's FIRST levels are big and cheap; later levels shrink (diminishing returns).
+	  - Nothing needs fast fingers: holding the button pulls at HOLD_TAP_RATE; Perfect Yoink is a bonus.
+	  - You never lose progress (no reset on evolve, failed tugs cost nothing).
+]]
+local EconomyConfig = {}
+
+---------------------------------------------------------------- zones
+-- Gate = tongue needed. BugGain = tongue per normal bug there (Golden x5).
+-- CritterRate = coins/s of a Common critter there (Uncommon x2, Rare x4, Epic x10, Legendary x30).
+-- Strength = the Strength a player usually has on arrival (tug difficulty is tuned to it).
+EconomyConfig.Zones = {
+	{ Name = "Lily Marsh", Gate = 0, BugGain = 1, CritterRate = 1, Strength = 1 },
+	{ Name = "Garden", Gate = 100, BugGain = 3, CritterRate = 4, Strength = 30 },
+	{ Name = "Farm", Gate = 1_500, BugGain = 10, CritterRate = 16, Strength = 300 },
+	{ Name = "Jungle", Gate = 15_000, BugGain = 30, CritterRate = 65, Strength = 3_000 },
+	{ Name = "Safari", Gate = 200_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
+	{ Name = "Arctic", Gate = 3_000_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
+	{ Name = "Zone 7", Gate = 40_000_000, BugGain = 800, CritterRate = 4_200, Strength = 3_000_000 },
+}
+EconomyConfig.RarityRate = { Common = 1, Uncommon = 2, Rare = 4, Epic = 10, Legendary = 30, Mythic = 100 }
+EconomyConfig.RarityPull = { Common = 1, Uncommon = 1.15, Rare = 1.3, Epic = 1.5, Legendary = 1.75, Mythic = 2 }
+
+function EconomyConfig.BugGain(zone: number): number
+	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
+	return z.BugGain
+end
+
+---------------------------------------------------------------- evolution (no reset: it costs coins, keeps everything)
+EconomyConfig.Evolutions = {
+	{ Name = "Tadpole", Tongue = 0, Coins = 0, TongueMult = 1, CoinMult = 1, Unlocks = { "Yoink" } },
+	{ Name = "Frog", Tongue = 100, Coins = 0, TongueMult = 1, CoinMult = 1, Unlocks = { "Swing", "Super Hop" } }, -- free, at the Garden gate
+	{ Name = "Bullfrog", Tongue = 15_000, Coins = 60_000, TongueMult = 1.5, CoinMult = 1.5, Unlocks = { "Double Jump", "Belly Flop" } },
+	{ Name = "King Frog", Tongue = 1_500_000, Coins = 30_000_000, TongueMult = 2.5, CoinMult = 2.25, Unlocks = { "Lily Dash" } },
+	{ Name = "Cosmic Frog", Tongue = 60_000_000, Coins = 2_000_000_000, TongueMult = 4, CoinMult = 3.5, Unlocks = { "Super Yoink" } },
+}
+
+---------------------------------------------------------------- pond (Phase 5)
+EconomyConfig.Pond = {
+	START_SLOTS = 6,
+	SLOTS_PER_UPGRADE = 2,
+	MAX_SLOTS = 30,
+	FIRST_SLOT_COST = 150, -- then x3 each time: 150, 450, 1.35K, 4K, 12K ...
+	SLOT_COST_GROWTH = 3,
+	MUTATION_AVG_BONUS = 1.13, -- only for the simulator: average income boost from sizes/mutations
+	OFFLINE_SHARE = 0.25, -- offline you earn 25% of your income...
+	OFFLINE_CAP_HOURS = 2, -- ...for up to 2 hours (upgrade later). A natural stopping point.
+}
+function EconomyConfig.SlotUpgradeCost(slotsNow: number): number
+	local p = EconomyConfig.Pond
+	local bought = (slotsNow - p.START_SLOTS) / p.SLOTS_PER_UPGRADE
+	return math.floor(p.FIRST_SLOT_COST * p.SLOT_COST_GROWTH ^ bought)
+end
+
+---------------------------------------------------------------- Coach Cricket stats (Phase 7)
+-- cost(level) = Base * Growth^level. Effects approach Max fast at first, then slowly (0.88^level).
+local function curve(level, start, max) return start + (max - start) * (1 - 0.88 ^ level) end
+EconomyConfig.Stats = {
+	HopSpeed = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 16, 30) end, Unit = "walk speed" },
+	JumpPower = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 7.2, 15) end, Unit = "jump height" },
+	TongueSpeed = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 0.35, 0.19) end, Unit = "s cooldown" },
+	Stickiness = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 0, 14) end, Unit = "+ swing range" },
+	BellySize = { Base = 60, Growth = 1.75, MaxLevel = 16, Effect = function(l) return 4 + math.floor(l / 2) end, Unit = "critters carried" },
+}
+function EconomyConfig.StatCost(stat: string, level: number): number
+	local s = EconomyConfig.Stats[stat]
+	return math.floor(s.Base * s.Growth ^ level)
+end
+
+---------------------------------------------------------------- Lollipop Gym strength + tug-of-war (Phase 7)
+-- Lollipops: buy once, then each lick gives Power strength. ~x10 power per tier, ~x12 price.
+EconomyConfig.Lollipops = {
+	{ Name = "Lil' Lolly", Cost = 1, Power = 1 },
+	{ Name = "Swirl Pop", Cost = 150, Power = 6 },
+	{ Name = "Jawbreaker", Cost = 2_000, Power = 50 },
+	{ Name = "Mega Sucker", Cost = 25_000, Power = 450 },
+	{ Name = "Rainbow Whirl", Cost = 300_000, Power = 4_000 },
+	{ Name = "Cosmic Candy", Cost = 4_000_000, Power = 35_000 },
+}
+EconomyConfig.LICKS_PER_SECOND = 2
+-- tug: each tap adds TapPower(strength); critters pull back Pull(zone, rarity) per second.
+EconomyConfig.HOLD_TAP_RATE = 6 -- holding the button taps this fast (all ages); mashing can go up to 14/s
+function EconomyConfig.TapPower(strength: number): number
+	return 0.075 * (1 + 0.35 * math.log(math.max(strength, 1)))
+end
+-- tuned so HOLDING wins a Common in ~3 s at the zone's usual strength (start 0.35 -> 1.0).
+-- Real holding lands ~5.5 taps/s after frame timing, hence the 0.30 margin. Floor 0.16 keeps the
+-- very first tutorial duckling (Strength 1) a real tug instead of an instant win.
+function EconomyConfig.Pull(zone: number, rarity: string?): number
+	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
+	local base = math.max(EconomyConfig.HOLD_TAP_RATE * EconomyConfig.TapPower(z.Strength) - 0.30, 0.16)
+	return base * (EconomyConfig.RarityPull[rarity or "Common"] or 1)
+end
+-- way stronger than needed: the critter just pops off (old zones feel easy = you got better)
+EconomyConfig.INSTANT_WIN_RATIO = 3
+
+---------------------------------------------------------------- luck and pity (Phase 6)
+-- after this many catches without one, the next catch is at least that rarity
+EconomyConfig.Pity = { Rare = 15, Epic = 60, Legendary = 300 }
+EconomyConfig.FIRST_GOLDEN_FLY_BY = 30 -- a Golden Fly is guaranteed at least every 30 bugs (so the first comes by ~2-3 min)
+
+---------------------------------------------------------------- shops: always worth it unless you're super far along
+EconomyConfig.Shop = {
+	-- Robux coin packs give minutes of YOUR income (so they stay good as you grow), with a floor for
+	-- new players and a ceiling at about Zone 5 income, so only super-progressed players outgrow them.
+	CoinPacks = {
+		{ Robux = 25, Minutes = 20, Min = 1_000 },
+		{ Robux = 99, Minutes = 120, Min = 6_000 },
+		{ Robux = 399, Minutes = 600, Min = 40_000 },
+	},
+	COIN_PACK_INCOME_CAP = 30_000, -- coins/s used at most when sizing a pack
+	-- Ladybug Lucy's wagon (coins): price = a few minutes of your income, effect is strong
+	WagonPriceMinutes = { Lure = 2, LuckSnack = 4, GoldenBait = 8 },
+	WAGON_MIN_PRICE = 25,
+}
+function EconomyConfig.CoinPackAmount(pack, incomePerSecond: number): number
+	local income = math.min(incomePerSecond, EconomyConfig.Shop.COIN_PACK_INCOME_CAP)
+	return math.max(pack.Min, math.floor(income * 60 * pack.Minutes))
+end
+function EconomyConfig.WagonPrice(item: string, incomePerSecond: number): number
+	local minutes = EconomyConfig.Shop.WagonPriceMinutes[item] or 3
+	return math.max(EconomyConfig.Shop.WAGON_MIN_PRICE, math.floor(incomePerSecond * 60 * minutes))
+end
+
+return EconomyConfig

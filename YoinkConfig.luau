@@ -6,9 +6,9 @@
 local YoinkConfig = {}
 
 -- how far the tongue reaches, in studs, for a given tongue length (the +1-per-bug stat)
--- 0 -> 12 studs, 25 -> 22, 100 -> 32, 400 -> 52, capped at 70
+-- log curve that keeps growing slowly forever: 0 -> 12 studs, 100 -> 28, 1K -> 40, 10K -> 51, 100K -> 63, cap 75
 function YoinkConfig.Reach(tongue: number): number
-	return math.min(12 + math.sqrt(math.max(tongue, 0)) * 2, 70)
+	return math.min(12 + 5 * math.log(1 + math.max(tongue, 0) / 4), 75)
 end
 YoinkConfig.REACH_LAG_MARGIN = 6 -- extra studs the server allows for lag
 
@@ -32,6 +32,7 @@ YoinkConfig.Critters = {
 -- tug-of-war
 YoinkConfig.TUG_START = 0.35 -- starting progress (0..1)
 YoinkConfig.TUG_START_PERFECT = 0.6
+-- (tug tap power and critter pull now come from EconomyConfig.TapPower / EconomyConfig.Pull)
 YoinkConfig.TUG_TAP = 0.075 -- progress per tap at Strength 1
 YoinkConfig.TUG_TAP_PER_STRENGTH = 0.01
 YoinkConfig.TUG_MAX_TAPS_PER_SECOND = 14 -- the server ignores faster taps (autoclickers)

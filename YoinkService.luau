@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 
 local YoinkService = {}
 local DataService
@@ -112,6 +113,7 @@ local function register(m, area, typ, kind)
 	m:SetAttribute("Kind", kind)
 	m:SetAttribute("Base", m:GetPivot())
 	m:SetAttribute("Area", area.part:GetFullName())
+	m:SetAttribute("Zone", area.part:GetAttribute("Zone") or 1) -- sets bug value and critter strength
 	m:SetAttribute("Id", HttpService:GenerateGUID(false))
 	CollectionService:AddTag(m, "Yoinkable")
 	m.Parent = folder
@@ -163,6 +165,7 @@ end
 
 ---------------------------------------------------------------- yoink checks
 local lastYoink = {} -- [player] = os.clock()
+local bugsSinceGolden = {} -- [player] = bugs since the last Golden Fly (pity)
 local tugs = {} -- [player] = session
 
 local function characterRoot(player)
@@ -256,7 +259,11 @@ local function onYoink(player, target, stamp)
 	local kind = target:GetAttribute("Kind")
 	if typ == "Bug" then
 		target:SetAttribute("Busy", true)
-		local gain = Config.Bugs[kind].Gain
+		-- pity: after FIRST_GOLDEN_FLY_BY bugs without a Golden Fly, the next fly counts as golden
+		local since = (bugsSinceGolden[player] or 0) + 1
+		if kind ~= "GoldenFly" and since >= Econ.FIRST_GOLDEN_FLY_BY then kind = "GoldenFly" end
+		bugsSinceGolden[player] = if kind == "GoldenFly" then 0 else since
+		local gain = Config.Bugs[kind].Gain * Econ.BugGain(target:GetAttribute("Zone") or 1)
 		DataService.Update(player, function(d)
 			d.Tongue += gain
 			advanceTutorial(d, "Bug")
@@ -276,7 +283,13 @@ local function onYoink(player, target, stamp)
 		end
 	end
 	target:SetAttribute("Busy", true)
+	local pull = Econ.Pull(target:GetAttribute("Zone") or 1, Config.Critters[kind].Rarity)
+	local tap = Econ.TapPower(data.Strength or 1)
 	local session = {
+		pull = pull,
+		tap = tap,
+		-- way stronger than this critter: it just pops off in about a second
+		instant = Econ.HOLD_TAP_RATE * tap >= pull * Econ.INSTANT_WIN_RATIO,
 		target = target,
 		kind = kind,
 		perfect = perfect,
@@ -304,9 +317,7 @@ local function onTap(player)
 	if #recent >= Config.TUG_MAX_TAPS_PER_SECOND then s.taps = recent; return end
 	table.insert(recent, now)
 	s.taps = recent
-	local data = DataService.Get(player)
-	local strength = data and data.Strength or 1
-	s.progress += Config.TUG_TAP + Config.TUG_TAP_PER_STRENGTH * (strength - 1)
+	s.progress += s.tap
 end
 
 function YoinkService.Start(services, remoteFolder)
@@ -320,6 +331,7 @@ function YoinkService.Start(services, remoteFolder)
 		tugs[plr] = nil
 		if s and s.target.Parent then s.target:SetAttribute("Busy", nil) end
 		lastYoink[plr] = nil
+		bugsSinceGolden[plr] = nil
 	end)
 
 	-- tug loop: critters pull back; send progress ~10x a second
@@ -327,7 +339,7 @@ function YoinkService.Start(services, remoteFolder)
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt
 		for plr, s in tugs do
-			s.progress -= Config.Critters[s.kind].Pull * dt
+			if s.instant then s.progress += dt else s.progress -= s.pull * dt end
 			if s.progress >= 1 then
 				endTug(plr, true)
 			elseif s.progress <= 0 or os.clock() - s.started > Config.TUG_TIMEOUT or not s.target.Parent or not characterRoot(plr) then
