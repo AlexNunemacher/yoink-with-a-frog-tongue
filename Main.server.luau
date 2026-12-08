@@ -38,6 +38,16 @@ remote("RemoteEvent", "TugTap")
 remote("RemoteEvent", "TugUpdate")
 remote("RemoteEvent", "TugEnd")
 remote("RemoteEvent", "YoinkFx")
+-- Phase 4: movement
+local SwingFx = remote("RemoteEvent", "SwingFx") -- client -> server -> other clients: show my swing tongue
+remote("RemoteEvent", "Notice") -- server -> client: short message over your head
+
+-- relay swing tongues so other players see them (only a SwingPoint knob, or nil to let go)
+local CollectionService = game:GetService("CollectionService")
+SwingFx.OnServerEvent:Connect(function(player, knob)
+	if knob ~= nil and not (typeof(knob) == "Instance" and CollectionService:HasTag(knob, "SwingPoint")) then return end
+	SwingFx:FireAllClients(player, knob)
+end)
 
 -- codes live on the server only (clients can't see the list)
 local CODES = {
@@ -138,6 +148,7 @@ end
 PondService.Start()
 DataService.Start()
 require(Services:WaitForChild("YoinkService")).Start({ DataService = DataService }, remotes)
+require(Services:WaitForChild("GateService")).Start({ DataService = DataService }, remotes)
 
 -- pond income tick (real critters arrive in Phase 5; with an empty pond this does nothing)
 task.spawn(function()

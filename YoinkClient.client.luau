@@ -6,7 +6,13 @@
 	  - draws the tongue (yours instantly, other players' from YoinkFx)
 	  - tug-of-war: tap / click / Space / A to pull, meter from TugUpdate
 	  - floating "+1 👅" text, bug and critter bobbing
-	Inputs: left click, E, gamepad R2, the mobile YOINK button.
+	  - sounds (FrogSounds); the slurp climbs in pitch on quick combos; the bug rides the tongue back
+	Phase 4: TONGUE SWING.
+	  - SwingPoint knobs are targets too, inside MovementConfig.SwingRange(tongue).
+	  - Yoink a knob: the tongue sticks and you swing (rope + upright align, humanoid in Physics state).
+	  - Move keys / stick / thumbstick pump the swing. Jump or Yoink again lets go with a boost.
+	  - Yoink another knob while swinging: let go and grab it straight away (chain swings).
+	Inputs: left click, E, gamepad R2, the mobile YOINK button. Let go: Jump (any device) or Yoink.
 ]]
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -16,6 +22,8 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+local Move = require(ReplicatedStorage:WaitForChild("MovementConfig"))
+local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local YoinkRemote = remotes:WaitForChild("Yoink")
@@ -23,6 +31,7 @@ local TugTap = remotes:WaitForChild("TugTap")
 local TugUpdate = remotes:WaitForChild("TugUpdate")
 local TugEnd = remotes:WaitForChild("TugEnd")
 local YoinkFx = remotes:WaitForChild("YoinkFx")
+local SwingFx = remotes:WaitForChild("SwingFx")
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -35,6 +44,8 @@ local ring, ringStroke, cibleStroke = anneau.Retrecit, anneau.Retrecit.Contour, 
 local PINK = Color3.fromRGB(255, 110, 160)
 local GREEN = Color3.fromRGB(124, 255, 107)
 local WHITE = Color3.new(1, 1, 1)
+
+local bobbers = {} -- Yoinkable models -> random seed (filled in the bobbing section)
 
 ---------------------------------------------------------------- helpers
 local function mouthCFrame(char: Model?)
@@ -73,7 +84,7 @@ local function popText(worldPos: Vector3, text: string, color: Color3)
 end
 
 ---------------------------------------------------------------- the tongue
--- returns a handle with :Release() that retracts it; follows the mouth while it's out
+-- returns a handle: :Release() retracts it, :Tip() is where the tip is now; follows the mouth while it's out
 local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleased: boolean)
 	local tongue = Instance.new("Part")
 	tongue.Name = "Tongue"
@@ -90,8 +101,10 @@ local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleas
 
 	local t0 = os.clock()
 	local releasedAt = if holdUntilReleased then nil else t0 + Config.TONGUE_OUT + 0.03
+	local tipPos = (mouthCFrame(char) or CFrame.new()).Position
 	local handle = {}
 	function handle.Release() if not releasedAt then releasedAt = os.clock() end end
+	function handle.Tip() return tipPos end
 
 	local conn
 	conn = RunService.RenderStepped:Connect(function()
@@ -109,6 +122,7 @@ local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleas
 		end
 		local from = mouth.Position
 		local to = from:Lerp(getTarget(), reach)
+		tipPos = to
 		local len = math.max((to - from).Magnitude, 0.1)
 		tongue.Size = Vector3.new(0.38, 0.38, len)
 		tongue.CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -len / 2)
@@ -117,8 +131,29 @@ local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleas
 	return handle
 end
 
+-- a local copy of a yoinked bug rides the tongue tip back into the mouth and shrinks away
+local function carryBack(model: Model, handle)
+	local ok, copy = pcall(function() return model:Clone() end)
+	if not ok or not copy then return end
+	CollectionService:RemoveTag(copy, "Yoinkable")
+	for _, d in copy:GetDescendants() do
+		if d:IsA("BasePart") then d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch = true, false, false, false end
+	end
+	copy.Parent = workspace
+	-- hide the real one locally until the server removes it (and stop bobbing it back into view)
+	bobbers[model] = nil
+	model:PivotTo(model:GetPivot() * CFrame.new(0, -500, 0))
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local a = (os.clock() - t0) / (Config.TONGUE_OUT + Config.TONGUE_BACK + 0.05)
+		if a >= 1 or not copy.Parent then conn:Disconnect(); copy:Destroy(); return end
+		copy:PivotTo(CFrame.new(handle.Tip()) * CFrame.Angles(0, a * 12, 0))
+		pcall(function() copy:ScaleTo(math.max(1 - a * 0.8, 0.05)) end)
+	end)
+end
+
 ---------------------------------------------------------------- bobbing (client only, the server keeps them still)
-local bobbers = {}
 local function track(m: Instance)
 	if m:IsA("Model") then bobbers[m] = math.random() * 10 end
 end
@@ -142,32 +177,50 @@ highlight.Parent = fxFolder
 local ClientDataReady = false
 task.spawn(function() ClientData.Get(); ClientDataReady = true end)
 
-local target: Model? = nil
+local target: Instance? = nil -- a Yoinkable model, or a SwingPoint knob
 local tugging = false
 local lastFire = 0
 local touchOnly = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+local combo, lastBugAt = 0, 0
 
-local function basePos(m: Model): Vector3
+local function basePos(m: Instance): Vector3
+	if m:IsA("BasePart") then return m.Position end
 	local base = m:GetAttribute("Base")
-	return if typeof(base) == "CFrame" then base.Position else m:GetPivot().Position
+	return if typeof(base) == "CFrame" then base.Position else (m :: Model):GetPivot().Position
 end
 
-local function pickTarget(root: BasePart, reach: number): Model?
+local function isKnob(m: Instance?): boolean
+	return m ~= nil and CollectionService:HasTag(m, "SwingPoint")
+end
+
+-- swing state (filled in below)
+local swing = nil :: { knob: BasePart, rope: RopeConstraint, align: AlignOrientation, a0: Attachment, a1: Attachment, tongue: any, started: number, jumpWasDown: boolean }?
+
+local function pickTarget(root: BasePart, tongue: number): Instance?
 	local best, bestScore = nil, math.huge
 	local pointer = if touchOnly then camera.ViewportSize / 2 else UserInputService:GetMouseLocation()
-	for m in bobbers do
-		if m.Parent and not m:GetAttribute("Busy") then
-			local pos = basePos(m)
-			local dist = (pos - root.Position).Magnitude
-			if dist <= reach then
-				local screen, onScreen = camera:WorldToViewportPoint(pos)
-				if onScreen then
-					local px = (Vector2.new(screen.X, screen.Y) - pointer).Magnitude
-					-- mouse: must be near the cursor; touch: anything on screen, nearest wins
-					local score = if touchOnly then dist + px * 0.02 else px
-					if (touchOnly or px < 160) and score < bestScore then best, bestScore = m, score end
-				end
-			end
+	local function consider(m: Instance, reach: number, bonus: number)
+		local pos = basePos(m)
+		local dist = (pos - root.Position).Magnitude
+		if dist > reach then return end
+		local screen, onScreen = camera:WorldToViewportPoint(pos)
+		if not onScreen then return end
+		local px = (Vector2.new(screen.X, screen.Y) - pointer).Magnitude
+		-- mouse: must be near the cursor; touch: anything on screen, nearest wins
+		local score = (if touchOnly then dist + px * 0.02 else px) + bonus
+		if (touchOnly or px < 160) and score < bestScore then best, bestScore = m, score end
+	end
+	if not swing then
+		for m in bobbers do
+			if m.Parent and not m:GetAttribute("Busy") then consider(m, Config.Reach(tongue), 0) end
+		end
+	end
+	-- knobs: only ones above your waist; on touch they lose to bugs/critters in reach
+	local swingRange = Move.SwingRange(tongue)
+	for _, k in CollectionService:GetTagged("SwingPoint") do
+		if k:IsA("BasePart") and k:IsDescendantOf(workspace) and (not swing or k ~= swing.knob)
+			and k.Position.Y > root.Position.Y + 2 then
+			consider(k, swingRange, if touchOnly then 25 else 0)
 		end
 	end
 	return best
@@ -198,7 +251,7 @@ RunService.RenderStepped:Connect(function()
 		anneau.Visible = false
 		return
 	end
-	target = pickTarget(root, Config.Reach(snap.Tongue))
+	target = pickTarget(root, snap.Tongue)
 	highlight.Adornee = target
 
 	-- Perfect Yoink ring over critters
@@ -217,18 +270,160 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
+---------------------------------------------------------------- swing
+-- while swinging the frog passes through giant flowers (their stems would block the pendulum).
+-- Groups are set up in Studio: SwingFlowers (every GiantFlower part) never collides with SwingingFrog.
+local function setFrogGroup(char: Model?, group: string)
+	if not char then return end
+	for _, p in char:GetDescendants() do
+		if p:IsA("BasePart") then p.CollisionGroup = group end
+	end
+end
+
+local function endSwing(boost: boolean)
+	local s = swing
+	if not s then return end
+	swing = nil
+	s.tongue.Release()
+	s.rope:Destroy(); s.align:Destroy(); s.a0:Destroy(); s.a1:Destroy()
+	SwingFx:FireServer(nil)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if hum and hum.Health > 0 then hum:ChangeState(Enum.HumanoidStateType.Freefall) end
+	-- back to normal collisions once we've flown clear of the flower
+	task.delay(0.5, function()
+		if not swing and player.Character == char then setFrogGroup(char, "Default") end
+	end)
+	if boost and root then
+		local v = root.AssemblyLinearVelocity
+		local flat = Vector3.new(v.X, 0, v.Z) * Move.SWING_RELEASE_BOOST
+		root.AssemblyLinearVelocity = Vector3.new(flat.X, math.max(v.Y, 0) + Move.SWING_RELEASE_UP, flat.Z)
+		Sfx.Play("Swoosh", 0.9 + math.random() * 0.2)
+	end
+end
+
+local function startSwing(knob: BasePart)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not (root and hum and hum.Health > 0) then return end
+	if swing then endSwing(false) end
+
+	local a0 = Instance.new("Attachment")
+	a0.Name = "SwingA0"
+	a0.Parent = root
+	local a1 = Instance.new("Attachment")
+	a1.Name = "SwingA1"
+	a1.Parent = knob
+	a1.WorldPosition = knob.Position
+
+	local dist = (knob.Position - root.Position).Magnitude
+	local rope = Instance.new("RopeConstraint")
+	rope.Attachment0, rope.Attachment1 = a0, a1
+	rope.Visible = false
+	rope.Length = dist
+	rope.WinchEnabled = true
+	rope.WinchTarget = math.max(dist * Move.SWING_REEL, Move.SWING_MIN_LENGTH)
+	rope.WinchSpeed = 40
+	rope.WinchForce = root.AssemblyMass * 600
+	rope.WinchResponsiveness = 60
+	rope.Parent = root
+
+	-- keep the frog upright and facing where it's going
+	local align = Instance.new("AlignOrientation")
+	align.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	align.Attachment0 = a0
+	align.MaxTorque = 1e7
+	align.Responsiveness = 25
+	align.CFrame = root.CFrame.Rotation
+	align.Parent = root
+
+	hum:ChangeState(Enum.HumanoidStateType.Physics)
+	setFrogGroup(char, "SwingingFrog")
+	local tongue = drawTongue(char, function() return knob.Position end, true)
+	swing = { knob = knob, rope = rope, align = align, a0 = a0, a1 = a1, tongue = tongue, started = os.clock(), jumpWasDown = true }
+	SwingFx:FireServer(knob)
+	Sfx.Play("Grab", 0.95 + math.random() * 0.15)
+	-- a small kick in the facing direction so grabbing from standing still starts a swing
+	local v = root.AssemblyLinearVelocity
+	local flat = Vector3.new(v.X, 0, v.Z)
+	if flat.Magnitude < 15 then
+		local look = root.CFrame.LookVector
+		root.AssemblyLinearVelocity = v + Vector3.new(look.X, 0, look.Z).Unit * 18
+	end
+end
+
+RunService.Heartbeat:Connect(function(dt)
+	local s = swing
+	if not s then return end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not (root and hum and hum.Health > 0 and s.knob.Parent) or os.clock() - s.started > Move.SWING_MAX_TIME then
+		endSwing(false)
+		return
+	end
+	-- Jump lets go. JumpRequest doesn't fire in the Physics state, so read the jump input itself:
+	-- keys/gamepad directly, the touch jump button through Humanoid.Jump
+	-- (only a fresh press counts, so holding Jump from before the grab doesn't drop you)
+	local jumpDown = hum.Jump or UserInputService:IsKeyDown(Enum.KeyCode.Space)
+		or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA)
+	local pressed = jumpDown and not s.jumpWasDown
+	s.jumpWasDown = jumpDown
+	if pressed and os.clock() - s.started > 0.15 then
+		hum.Jump = false
+		endSwing(true)
+		return
+	end
+	-- the humanoid would stand back up; keep it in Physics while hanging
+	if hum:GetState() ~= Enum.HumanoidStateType.Physics then hum:ChangeState(Enum.HumanoidStateType.Physics) end
+	-- pump: push in the move direction (camera-relative, from the control module)
+	local md = hum.MoveDirection
+	local v = root.AssemblyLinearVelocity
+	if md.Magnitude > 0.05 then
+		v += md.Unit * Move.SWING_PUMP * dt
+	end
+	if v.Magnitude > Move.SWING_MAX_SPEED then v = v.Unit * Move.SWING_MAX_SPEED end
+	root.AssemblyLinearVelocity = v
+	local flat = Vector3.new(v.X, 0, v.Z)
+	if flat.Magnitude > 2 then
+		s.align.CFrame = CFrame.lookAt(Vector3.zero, flat.Unit)
+	end
+end)
+
+-- Jump lets go (works for keyboard, gamepad and the touch jump button)
+UserInputService.JumpRequest:Connect(function()
+	if swing then endSwing(true) end
+end)
+
 ---------------------------------------------------------------- firing
 local activeTongue
 local function fire()
 	if tugging then return end
 	local now = os.clock()
+	local m = target
+	-- while swinging: another knob = chain to it, anything else = let go
+	if swing then
+		if isKnob(m) and now - swing.started > 0.15 then
+			startSwing(m :: BasePart)
+		elseif now - swing.started > 0.15 then
+			endSwing(true)
+		end
+		return
+	end
 	if now - lastFire < Config.COOLDOWN then return end
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not (root and ClientDataReady) then return end
 	lastFire = now
 
-	local m = target
+	if isKnob(m) then
+		startSwing(m :: BasePart)
+		return
+	end
+
+	Sfx.Play("Thwip", 0.9 + math.random() * 0.2)
 	if not m then
 		-- miss: flick toward the cursor (or forward) and back
 		local snap = ClientData.Get()
@@ -249,26 +444,38 @@ local function fire()
 	local isCritter = m:GetAttribute("Type") == "Critter"
 	local lastPos = basePos(m)
 	local function follow()
-		if m.Parent then lastPos = m:GetPivot().Position end
+		if m.Parent then lastPos = (m :: Model):GetPivot().Position end
 		return lastPos
 	end
-	activeTongue = drawTongue(char, follow, isCritter)
+	local handle = drawTongue(char, follow, isCritter)
+	activeTongue = handle
 	if isCritter then tugging = true; anneau.Visible = false end
 
 	task.spawn(function()
 		local ok, res = pcall(YoinkRemote.InvokeServer, YoinkRemote, m, stamp)
 		if not ok or type(res) ~= "table" or not res.ok then
 			tugging = false
-			if activeTongue then activeTongue.Release() end
+			handle.Release()
 			local reason = type(res) == "table" and res.reason
-			if reason == "far" then popText(lastPos, "Too far!", WHITE) end
+			if reason == "far" then popText(lastPos, "Too far!", WHITE); Sfx.Play("Fail") end
 			return
 		end
 		if res.kind == "Bug" then
+			-- quick yoinks in a row climb in pitch: slurp, slurp, SLURP
+			local t = os.clock()
+			combo = if t - lastBugAt < 1.6 then math.min(combo + 1, 8) else 0
+			lastBugAt = t
+			Sfx.Play("Slurp", 1 + combo * 0.06 + math.random() * 0.05)
+			carryBack(m :: Model, handle)
 			popText(lastPos, "+" .. res.gain .. " 👅", if res.gain > 1 then Color3.fromRGB(255, 222, 60) else PINK)
 		else
 			-- tug-of-war starts
-			if res.perfect then popText(lastPos + Vector3.new(0, 2, 0), "PERFECT!", Color3.fromRGB(255, 222, 60)) end
+			if res.perfect then
+				popText(lastPos + Vector3.new(0, 2, 0), "PERFECT!", Color3.fromRGB(255, 222, 60))
+				Sfx.Play("Perfect")
+			else
+				Sfx.Play("Grab")
+			end
 			duel.Text = (res.emoji or "🐥") .. "  vs  🐸"
 			fill.Size = UDim2.fromScale(res.progress, 1)
 			valeur.Text = math.floor(res.progress * 100) .. "%"
@@ -294,14 +501,21 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 	if not at then return end
 	if not won then
 		popText(at, "It got away!", WHITE)
+		Sfx.Play("Fail")
 	elseif catch and catch.Full then
 		popText(at, "Belly full! Visit your pond", Color3.fromRGB(255, 140, 140))
+		Sfx.Play("Fail")
+	else
+		Sfx.Play("Catch")
 	end
 	-- a real catch plays the reveal (UIController listens to TugEnd too)
 end)
 
+local tapCount = 0
 local function tugTap()
 	TugTap:FireServer()
+	tapCount += 1
+	Sfx.Play("Pop", 1.3 + (tapCount % 4) * 0.08, 0.6)
 	-- little squash on the bar so each tap feels like it did something
 	tir.Barre.Size = UDim2.fromOffset(432, 44)
 	TweenService:Create(tir.Barre, TweenInfo.new(0.12, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(420, 40) }):Play()
@@ -309,6 +523,11 @@ end
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	local k, typ = input.KeyCode, input.UserInputType
+	-- a quick Jump tap can fall between frames, so catch it here too (the jump binding marks it processed)
+	if swing and (k == Enum.KeyCode.Space or k == Enum.KeyCode.ButtonA) and os.clock() - swing.started > 0.15 then
+		endSwing(true)
+		return
+	end
 	if tugging then
 		if typ == Enum.UserInputType.MouseButton1 or typ == Enum.UserInputType.Touch
 			or k == Enum.KeyCode.Space or k == Enum.KeyCode.ButtonA or k == Enum.KeyCode.ButtonR2 or k == Enum.KeyCode.E then
@@ -337,8 +556,21 @@ YoinkFx.OnClientEvent:Connect(function(who, pos)
 	drawTongue(who.Character, function() return pos end, false)
 end)
 
--- the character stops moving during a tug on the server; drop the tug UI if we respawn
+local otherSwings = {}
+SwingFx.OnClientEvent:Connect(function(who, knob)
+	if who == player then return end
+	if otherSwings[who] then otherSwings[who].Release(); otherSwings[who] = nil end
+	if knob and knob.Parent and who.Character then
+		otherSwings[who] = drawTongue(who.Character, function() return knob.Position end, true)
+	end
+end)
+Players.PlayerRemoving:Connect(function(who)
+	if otherSwings[who] then otherSwings[who].Release(); otherSwings[who] = nil end
+end)
+
+-- the character stops moving during a tug on the server; drop the tug UI and any swing if we respawn
 player.CharacterAdded:Connect(function()
 	tugging = false
 	tir.Visible = false
+	if swing then endSwing(false) end
 end)
