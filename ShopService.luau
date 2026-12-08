@@ -129,6 +129,10 @@ local function giveLine(player, line, lines)
 			notice(plr, "🦟 " .. player.DisplayName .. " started a FLY SWARM! x2 tongue from bugs for everyone!")
 		end
 		table.insert(lines, "🦟 Fly Swarm: x2 tongue for the whole server (" .. math.floor(line.Seconds / 60) .. " min)")
+	elseif line.Kind == "IncomeCoins" then
+		local coins = math.max(line.Min or 0, math.floor(Econ.Income(DataService.Get(player)) * 60 * line.Minutes))
+		DataService.Update(player, function(d) d.Coins += coins end)
+		table.insert(lines, "💰 +" .. Econ.Short(coins) .. " coins")
 	elseif line.Kind == "Skin" then
 		DataService.Update(player, function(d) d.Skin = line.Skin end)
 		table.insert(lines, "✨ " .. line.Skin .. " Tongue skin")
@@ -274,6 +278,33 @@ function ShopService.Start(services, remoteFolder)
 	remotes = remoteFolder
 	YoinkService = require(ServerScriptService.Services:WaitForChild("YoinkService"))
 	remotes:WaitForChild("Buy").OnServerInvoke = onBuy
+
+	-- Daily Lily Pads (MenuDaily, DailyClient): claim today's pad
+	local dailyRemote = remotes:FindFirstChild("ClaimDaily") or Instance.new("RemoteFunction")
+	dailyRemote.Name = "ClaimDaily"
+	dailyRemote.Parent = remotes
+	local lastDaily = {}
+	dailyRemote.OnServerInvoke = function(player)
+		local t = os.clock()
+		if t - (lastDaily[player] or 0) < 1 then return false, "" end
+		lastDaily[player] = t
+		local d = DataService.Get(player)
+		if not d then return false, "Still loading..." end
+		local now = os.time()
+		local last = d.Daily.LastClaim or 0
+		if now - last < Shop.DAILY_COOLDOWN then return false, "Come back when the timer runs out! 🌸" end
+		local streak = if last > 0 and now - last <= Shop.DAILY_RESET then (d.Daily.Streak or 0) else 0
+		local day = streak % #Shop.Daily + 1
+		DataService.Update(player, function(dd)
+			dd.Daily.Streak = streak + 1
+			dd.Daily.LastClaim = now
+		end)
+		local lines = {}
+		for _, line in Shop.Daily[day].Contents do giveLine(player, line, lines) end
+		setSkin(player, DataService.Get(player))
+		remotes.ShopFx:FireClient(player, "Daily", lines)
+		return true, day
+	end
 
 	-- Ladybug Lucy's wagon: coin boosts priced at a few minutes of your income
 	local wagonRemote = remotes:FindFirstChild("WagonBuy") or Instance.new("RemoteFunction")

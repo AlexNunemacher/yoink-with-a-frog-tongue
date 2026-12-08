@@ -1,14 +1,16 @@
 --[[
 	TrainingService (ServerScriptService.Services.TrainingService, ModuleScript)
 	Phase 7: the Lollipop Gym (Strength), Coach Cricket (stats) and Frog evolution.
-	  - Buy lollipops in order. Standing on the gym pad licks your best one LICKS_PER_SECOND times a
+	  - Buy lollipops in order. Standing on the 💪 Strength Pad (Map.Shops.LollipopGym.LickPad, beside the
+	    gym; the gym's own ring only opens the shop) licks your best one LICKS_PER_SECOND times a
 	    second: +Power Strength per lick. Strength makes your tug stronger (EconomyConfig.TapPower).
 	  - Coach Cricket sells levels of the 5 stats (EconomyConfig.Stats). YoinkService applies them.
 	  - Evolve never resets anything: it needs tongue length and costs coins (EconomyConfig.Evolutions).
 	Remotes (made in Main):
 	  Train   RemoteFunction client -> server : ("Lollipop", index) | ("Stat", name) | ("Evolve") -> ok, message
 	  TrainFx RemoteEvent    server -> client : (power) after each lick, for the "+N 💪" pop
-	Places (built in Studio): Map.Shops.LollipopGym.Pad, Map.Shops.CoachCricketField, Map.Hub.GrandpaToad_Placeholder.
+	Places (built in Studio): Map.Shops.LollipopGym.LickPad, Map.Shops.CoachCricketField, Map.Hub.GrandpaToad_Placeholder.
+	Grandpa Toad has no F prompt: his teal ring (Map.Hub.ToadRing, ShopRings) opens Evolve.
 	Each gets a ProximityPrompt (F) with a "Menu" attribute; the client opens that menu.
 ]]
 local Players = game:GetService("Players")
@@ -56,7 +58,7 @@ local function buyLollipop(player, index): (boolean, string)
 		dd.Lollipops = index
 		tutorialStep(dd, 5)
 	end)
-	return true, "🍭 " .. lolly.Name .. "! Stand on the gym pad to lick it: +" .. short(lolly.Power) .. " 💪 per lick"
+	return true, "🍭 " .. lolly.Name .. "! Stand on the 💪 Strength Pad next to the gym: +" .. short(lolly.Power) .. " 💪 per lick"
 end
 
 local function buyStat(player, stat): (boolean, string)
@@ -93,9 +95,10 @@ end
 local padCenter, padRadius, padTop
 local function findPad()
 	local gym = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Shops") and workspace.Map.Shops:FindFirstChild("LollipopGym")
-	local pad = gym and gym:FindFirstChild("Pad")
-	if not pad then warn("[TrainingService] Map.Shops.LollipopGym.Pad not found: licking is off"); return end
-	local cf, size = pad:GetBoundingBox()
+	local padModel = gym and gym:FindFirstChild("LickPad")
+	local pad = padModel and padModel:FindFirstChild("Top")
+	if not pad then warn("[TrainingService] Map.Shops.LollipopGym.LickPad.Top not found: licking is off"); return end
+	local cf, size = pad.CFrame, Vector3.new(pad.Size.Y, pad.Size.X, pad.Size.Z) -- a lying cylinder: X is its height
 	padCenter = Vector3.new(cf.X, 0, cf.Z)
 	padRadius = math.min(size.X, size.Z) / 2
 	padTop = cf.Y + size.Y / 2
@@ -154,8 +157,8 @@ local function buildPrompts()
 	local toad = map:FindFirstChild("Hub") and map.Hub:FindFirstChild("GrandpaToad_Placeholder")
 	if toad then
 		local cf, size = toad:GetBoundingBox()
-		local a = anchorAt(toad, "PromptAnchor", Vector3.new(cf.X, cf.Y - size.Y / 2 + 3, cf.Z)) -- at his feet
-		addPrompt(a, "MenuEvolve", "Evolve", "🐸 Grandpa Toad", math.max(size.X, size.Z) / 2 + 10)
+		-- at his feet: the tutorial arrow points here. No F prompt: his ring opens Evolve (ShopRings).
+		anchorAt(toad, "PromptAnchor", Vector3.new(cf.X, cf.Y - size.Y / 2 + 3, cf.Z))
 	end
 end
 

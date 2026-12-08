@@ -170,7 +170,7 @@ local function randomPointIn(area: BasePart, low: number, high: number)
 	return area.CFrame * CFrame.new(x, y, z)
 end
 
--- spread things out: try 10 random spots and keep the one farthest from everything already in that area
+-- spread things out: try 30 random spots and keep the one farthest from everything already in that area
 -- (plain random points clump; this "best candidate" pick gives an even, natural-looking spread)
 local function spreadPointIn(area: BasePart, low: number, high: number)
 	local others = {}
@@ -180,7 +180,7 @@ local function spreadPointIn(area: BasePart, low: number, high: number)
 	end
 	if #others == 0 then return randomPointIn(area, low, high) end
 	local best, bestD = nil, -1
-	for _ = 1, 10 do
+	for _ = 1, 30 do
 		local cf = randomPointIn(area, low, high)
 		local d = math.huge
 		for _, p in others do

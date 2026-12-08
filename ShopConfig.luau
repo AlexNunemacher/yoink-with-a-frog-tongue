@@ -84,6 +84,18 @@ ShopConfig.Products = {
 }
 -- Free Chest in the hub: favorite the game once to open it (FreeChestClient + ShopService ClaimFree).
 -- Strong for a new player: 3 guaranteed-Rare-or-better catches, a decor with a pond buff, 15 min x2 luck, coins.
+-- Daily Lily Pads: one pad every 20 h, day 1 -> 7 then it loops. Miss more than 48 h and you're back to day 1.
+ShopConfig.DAILY_COOLDOWN = 20 * 3600
+ShopConfig.DAILY_RESET = 48 * 3600
+ShopConfig.Daily = {
+	{ Title = "COINS!", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 5, Min = 500 } } },
+	{ Title = "LUCKY YOINK!", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 1 } } },
+	{ Title = "X2 LUCK 15M!", Emoji = "✨", Contents = { { Kind = "Luck", Seconds = 900 } } },
+	{ Title = "BIG COINS!", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 15, Min = 2500 } } },
+	{ Title = "BUG JAR!", Emoji = "🫙", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
+	{ Title = "3 LUCKY YOINKS!", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 3 } } },
+	{ Title = "GOLDEN TONGUE + CRATE!", Emoji = "👑", Contents = { { Kind = "Skin", Skin = "Golden" }, { Kind = "Crate", N = 1 }, { Kind = "IncomeCoins", Minutes = 30, Min = 5000 } } },
+}
 ShopConfig.FreeChest = {
 	{ Kind = "Lucky", N = 3 },
 	{ Kind = "Crate", N = 1 },

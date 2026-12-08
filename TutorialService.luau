@@ -116,14 +116,27 @@ function TutorialService.Start(services, remoteFolder)
 		busy[plr] = nil
 	end)
 
-	-- Grandpa Toad's prompt is made by TrainingService (started before this)
-	local toad = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Hub") and workspace.Map.Hub:FindFirstChild("GrandpaToad_Placeholder")
-	local anchor = toad and toad:WaitForChild("PromptAnchor", 10)
-	local prompt = anchor and anchor:FindFirstChild("TrainPrompt")
-	if prompt then
-		prompt.Triggered:Connect(onToad)
+	-- step 7: walking into Grandpa Toad's ring (Map.Hub.ToadRing) counts as talking to him
+	local ring = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Hub") and workspace.Map.Hub:WaitForChild("ToadRing", 10)
+	local center, radius = ring and ring:GetAttribute("Center"), ring and ring:GetAttribute("Radius")
+	if typeof(center) == "Vector3" and type(radius) == "number" then
+		task.spawn(function()
+			while true do
+				task.wait(0.3)
+				for _, plr in Players:GetPlayers() do
+					local d = DataService.Get(plr)
+					if not d or d.Tutorial ~= TutorialService.FINAL - 2 then continue end
+					local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+					if not root then continue end
+					local p = root.Position
+					if Vector3.new(p.X - center.X, 0, p.Z - center.Z).Magnitude <= radius and p.Y > center.Y - 3 and p.Y < center.Y + 12 then
+						onToad(plr)
+					end
+				end
+			end
+		end)
 	else
-		warn("[TutorialService] Grandpa Toad's prompt not found: tutorial step 7 can't finish")
+		warn("[TutorialService] Map.Hub.ToadRing not found: tutorial step 7 can't finish")
 	end
 
 	-- Studio-only test hook: set saved fields on a player

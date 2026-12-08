@@ -161,6 +161,46 @@ for _, n in { "Boosts", "Ramassages" } do
 	local row = stats:FindFirstChild(n)
 	if row then row.Visible = false end
 end
+-- 💪 Strength row above studs and coins (always visible), with a tap/hover tip saying what it does
+local strengthRow = stats:FindFirstChild("Strength") or stats.Tongue:Clone()
+strengthRow.Name = "Strength"
+strengthRow.Position = UDim2.new(stats.Tongue.Position.X.Scale, stats.Tongue.Position.X.Offset, 0, stats.Tongue.Position.Y.Offset - 46) -- the hidden Boosts row's spot (below the screen edge was cut off)
+strengthRow.Parent = stats
+setText(strengthRow:FindFirstChild("Icone"), "💪")
+setText(strengthRow.Ligne.Taux, "strength")
+do
+	local tip = Instance.new("TextLabel")
+	tip.Name = "Astuce"
+	tip.Visible = false
+	tip.AnchorPoint = Vector2.new(0, 0)
+	tip.AnchorPoint = Vector2.new(0, 0.5)
+	tip.Position = UDim2.new(0, 240, 0.5, 0) -- pops up to the right of the row (the buff pills sit above)
+	tip.Size = UDim2.fromOffset(300, 64)
+	tip.BackgroundColor3 = Color3.fromRGB(22, 28, 44)
+	tip.BackgroundTransparency = 0.1
+	tip.TextColor3 = Color3.new(1, 1, 1)
+	tip.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+	tip.TextScaled = true
+	tip.TextWrapped = true
+	tip.ZIndex = 20
+	tip.Text = "💪 Strength = tug power: win tugs faster. Train it by licking lollipops on the Strength Pad by the Lollipop Gym."
+	local cr = Instance.new("UICorner"); cr.CornerRadius = UDim.new(0, 10); cr.Parent = tip
+	local pad = Instance.new("UIPadding"); pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 8); pad.Parent = tip
+	tip.Parent = strengthRow
+	local hit = Instance.new("TextButton")
+	hit.Name = "Zone"
+	hit.BackgroundTransparency = 1
+	hit.Text = ""
+	hit.Size = UDim2.fromScale(1, 1)
+	hit.ZIndex = 19
+	hit.Parent = strengthRow
+	hit.MouseEnter:Connect(function() tip.Visible = true end)
+	hit.MouseLeave:Connect(function() tip.Visible = false end)
+	hit.Activated:Connect(function()
+		tip.Visible = not tip.Visible
+		if tip.Visible then task.delay(5, function() tip.Visible = false end) end
+	end)
+end
 
 ---------------------------------------------------------------- settings toggles
 local toggles = {}
@@ -229,6 +269,7 @@ local function refresh(snap)
 	setText(stats.Tongue.Ligne.Valeur, fmt(snap.Tongue))
 	setText(stats.Coins.Ligne.Valeur, fmt(snap.Coins))
 	setText(stats.Coins.Ligne.Taux, "+" .. fmt(snap.CoinsPerSecond or 0) .. "/s")
+	setText(strengthRow.Ligne.Valeur, fmt(math.floor(snap.Strength or 1)))
 	local step = OBJECTIVES[(snap.Tutorial or 0) + 1]
 	-- Phase 10: during the tutorial TutorialClient's big headline shows the objective instead
 	pg.HudObjective.Enabled = false

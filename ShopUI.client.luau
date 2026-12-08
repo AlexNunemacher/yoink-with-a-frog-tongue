@@ -119,11 +119,12 @@ panelText.TextWrapped = true
 panelText.TextYAlignment = Enum.TextYAlignment.Top
 panelText.Parent = panel
 local panelToken = 0
-local function showGot(lines: { string })
+local HEADINGS = { Daily = "🌸 Daily Lily Pad! You got:", FreeChest = "🎁 Free Chest! You got:" }
+local function showGot(lines: { string }, key: string?)
 	panelToken += 1
 	local my = panelToken
 	gui.Enabled = true
-	panelText.Text = '<font color="#FFD23F" size="30">THANK YOU! You got:</font>\n' .. table.concat(lines, "\n")
+	panelText.Text = '<font color="#FFD23F" size="30">' .. (HEADINGS[key or ""] or "THANK YOU! You got:") .. "</font>\n" .. table.concat(lines, "\n")
 	panel.Size = UDim2.fromOffset(460, 70 + 30 * #lines)
 	panel.Visible = true
 	panelScale.Scale = 0.6
@@ -134,8 +135,8 @@ local function showGot(lines: { string })
 	end)
 end
 panel.Activated:Connect(function() panel.Visible = false end)
-remotes:WaitForChild("ShopFx").OnClientEvent:Connect(function(_key, lines)
-	if type(lines) == "table" then showGot(lines) end
+remotes:WaitForChild("ShopFx").OnClientEvent:Connect(function(key, lines)
+	if type(lines) == "table" then showGot(lines, key) end
 end)
 
 ---------------------------------------------------------------- buying

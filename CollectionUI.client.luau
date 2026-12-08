@@ -59,23 +59,19 @@ do
 	local infoValue = actions.Info:FindFirstChild("Valeur")
 	local sellAll = fen.Entete:FindFirstChild("ToutVendre")
 	local capacity = fen.Capacite:FindFirstChild("Texte")
-	-- the dark stats pill grows to fit Belly · Pond · Decor (it was a fixed 200 px and cut them off)
+	-- the dark stats bar: almost as wide as the window so Belly · Pond · Inventory · Decor all fit with room
 	do
 		local pill = fen.Capacite
 		pill.AnchorPoint = Vector2.new(0.5, pill.AnchorPoint.Y)
 		pill.Position = UDim2.new(0.5, 0, pill.Position.Y.Scale, pill.Position.Y.Offset)
-		pill.AutomaticSize = Enum.AutomaticSize.X
-		pill.Size = UDim2.new(0, 0, 0, pill.Size.Y.Offset)
-		if not pill:FindFirstChildOfClass("UIPadding") then
-			local pad = Instance.new("UIPadding")
-			pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 16), UDim.new(0, 16)
-			pad.Parent = pill
-		end
+		pill.AutomaticSize = Enum.AutomaticSize.None
+		pill.Size = UDim2.new(0, 630, 0, pill.Size.Y.Offset + 4)
 		if capacity then
-			capacity.AutomaticSize = Enum.AutomaticSize.X
-			capacity.Size = UDim2.new(0, 0, 1, 0)
-			capacity.Position = UDim2.new(0, 0, capacity.Position.Y.Scale, capacity.Position.Y.Offset)
-			capacity.AnchorPoint = Vector2.new(0, capacity.AnchorPoint.Y)
+			capacity.AutomaticSize = Enum.AutomaticSize.None
+			capacity.AnchorPoint = Vector2.new(0.5, 0.5)
+			capacity.Position = UDim2.fromScale(0.5, 0.5)
+			capacity.Size = UDim2.new(1, -24, 1, -6)
+			capacity.TextScaled = true
 			capacity.TextWrapped = false
 		end
 	end
@@ -91,24 +87,79 @@ do
 	local byId = {}
 	local whereOf = {} -- id -> "Belly" | "Pond" | "Inventory"
 	local flashUntil = 0
-	local tab = "All" -- All | Belly | Pond | Inventory
+	local tab = "Belly" -- Belly | Pond | Inventory: only that group's critters show
 	local lastSnap = nil
 
-	-- action row: [selection] [To Pond / To Inventory] [Sell] [✋ Hold] [♥]
-	actions.Placer.Position = UDim2.fromOffset(305, 42); actions.Placer.Size = UDim2.fromOffset(140, 58)
-	actions.Vendre.Position = UDim2.fromOffset(438, 42); actions.Vendre.Size = UDim2.fromOffset(110, 58)
-	actions.Favori.Position = UDim2.fromOffset(600, 42)
-	local holdBtn = actions.Favori:Clone()
-	holdBtn.Name = "Tenir"
-	holdBtn.Position = UDim2.fromOffset(535, 42)
-	holdBtn.Parent = actions
-	UI.SetButtonText(holdBtn, "✋")
+	-- action row: [emoji + selected critter] then only the buttons that critter's group can use
 	local function paintBtn(btn, theme: string)
 		pcall(UI.Recolor, btn, theme)
 	end
+	local function fitText(btn)
+		for _, n in { "Texte", "Ombre" } do
+			local t = btn:FindFirstChild(n)
+			if t and t:IsA("TextLabel") then
+				t.TextWrapped = false
+				t.TextScaled = true
+				t.AnchorPoint = Vector2.new(0.5, 0.5)
+				t.Size = UDim2.new(1, -14, 0, 30)
+				t.Position = UDim2.new(0.5, 0, 0.5, if n == "Ombre" then -1 else -3)
+			end
+		end
+	end
+	local holdBtn = actions.Favori:Clone()
+	holdBtn.Name = "Tenir"
+	holdBtn.Parent = actions
+	UI.SetButtonText(holdBtn, "✋")
 	paintBtn(holdBtn, "orange")
+	local toInvBtn = actions.Placer:Clone()
+	toInvBtn.Name = "Ranger"
+	toInvBtn.Parent = actions
+	UI.SetButtonText(toInvBtn, "To Inventory")
+	paintBtn(toInvBtn, "purple")
+	UI.SetButtonText(actions.Placer, "To Pond")
+	paintBtn(actions.Placer, "blue")
+	for _, b in { actions.Placer, toInvBtn, actions.Vendre, holdBtn, actions.Favori } do
+		b.AnchorPoint = Vector2.new(0.5, 0.5)
+		fitText(b)
+	end
+	-- left side: big emoji of the selected critter, its name/where, and its coins/s
+	local preview = Instance.new("TextLabel")
+	preview.Name = "Apercu"
+	preview.BackgroundTransparency = 1
+	preview.Size = UDim2.fromOffset(52, 52)
+	preview.Position = UDim2.fromOffset(8, 16)
+	preview.TextScaled = true
+	preview.Text = ""
+	preview.Parent = actions
+	selLabel.AnchorPoint = Vector2.new(0, 0.5)
+	selLabel.Position = UDim2.fromOffset(64, 30)
+	selLabel.Size = UDim2.fromOffset(128, 34)
+	selLabel.TextScaled = true
+	selLabel.TextXAlignment = Enum.TextXAlignment.Left
+	actions.Info.AnchorPoint = Vector2.new(0, 0.5)
+	actions.Info.Position = UDim2.fromOffset(64, 62)
+	actions.Info.Size = UDim2.fromOffset(128, 20)
+	local BTN_W = { [actions.Placer] = 100, [toInvBtn] = 118, [actions.Vendre] = 76, [holdBtn] = 52, [actions.Favori] = 52 }
+	local ACTIONS = {
+		Belly = { actions.Placer, toInvBtn, actions.Vendre, holdBtn, actions.Favori },
+		Pond = { toInvBtn, actions.Vendre, holdBtn, actions.Favori },
+		Inventory = { actions.Placer, actions.Vendre, holdBtn, actions.Favori },
+	}
+	local function layoutActions(where: string?)
+		local list = (where and ACTIONS[where]) or {}
+		for b in BTN_W do b.Visible = table.find(list, b) ~= nil end
+		local x = 626
+		for i = #list, 1, -1 do
+			local b = list[i]
+			local w = BTN_W[b]
+			b.Size = UDim2.fromOffset(w, 56)
+			b.Position = UDim2.fromOffset(x - w / 2, 42)
+			x -= w + 6
+		end
+	end
+	layoutActions(nil)
 
-	-- tabs over the grid: All · Belly · Pond · 📦 Inventory
+	-- tabs over the grid: Belly · Pond · 📦 Inventory
 	grid.Position = UDim2.fromOffset(grid.Position.X.Offset, 60)
 	grid.Size = UDim2.fromOffset(grid.Size.X.Offset, 248)
 	local tabBar = Instance.new("Frame")
@@ -124,12 +175,13 @@ do
 	tl.VerticalAlignment = Enum.VerticalAlignment.Center
 	tl.Parent = tabBar
 	local tabBtns = {}
-	local TAB_COLORS = { All = "gray", Belly = "yellow", Pond = "blue", Inventory = "purple" }
-	local TAB_W = { All = 100, Belly = 140, Pond = 140, Inventory = 220 }
+	local TAB_COLORS = { Belly = "yellow", Pond = "blue", Inventory = "purple" }
+	local TAB_W = { Belly = 190, Pond = 190, Inventory = 236 }
 	local rebuild -- forward
-	for i, name in { "All", "Belly", "Pond", "Inventory" } do
+	for i, name in { "Belly", "Pond", "Inventory" } do
 		local b = actions.Vendre:Clone()
 		b.Name = "Onglet_" .. name
+		b.Visible = true -- cloned from Sell, which is hidden until a critter is picked
 		b.AnchorPoint = Vector2.new(0, 0)
 		b.Position = UDim2.new()
 		b.Size = UDim2.fromOffset(TAB_W[name], 38)
@@ -138,6 +190,7 @@ do
 		paintBtn(b, TAB_COLORS[name])
 		b.Activated:Connect(function()
 			tab = name
+			selected = nil
 			lastSig = ""
 			if lastSnap then rebuild(lastSnap) end
 		end)
@@ -145,7 +198,7 @@ do
 	end
 	local function paintTabs(counts)
 		for name, b in tabBtns do
-			local label = (if name == "Inventory" then "📦 Inventory" else name) .. (if counts[name] then " (" .. counts[name] .. ")" else "")
+			local label = (if name == "Inventory" then "📦 Inventory" elseif name == "Pond" then "💧 Pond" else "🐸 Belly") .. (if counts[name] then " (" .. counts[name] .. ")" else "")
 			UI.SetButtonText(b, label)
 			for _, n in { "Texte", "Ombre" } do
 				local t = b:FindFirstChild(n)
@@ -165,26 +218,62 @@ do
 		end
 	end
 
+	local WHERE_TEXT = { Belly = "in your belly", Pond = "in your pond", Inventory = "in your inventory" }
 	local function describe(c)
 		local tag = (if c.Mutation then c.Mutation .. " " else "") .. c.Name
-		return '<font color="' .. (c.MutationColor or hex(rarityColor(c.Rarity))) .. '">' .. tag .. "</font>  "
-			.. (c.Size or "") .. " · " .. (c.Rarity or "")
+		return '<font color="' .. (c.MutationColor or hex(rarityColor(c.Rarity))) .. '">' .. tag .. "</font>\n"
+			.. '<font color="#B8C0CC">' .. (WHERE_TEXT[whereOf[c.Id]] or "") .. "</font>"
 	end
 
+	local SEL_COLOR = Color3.fromRGB(255, 230, 60)
 	local function showSelection()
 		local c = selected and byId[selected]
+		-- the tapped card gets a thick yellow border, grows a little and says "SELECTED"
 		for id, card in cards do
+			local on = id == selected
 			local s = card:FindFirstChild("Lisere") and card.Lisere:FindFirstChild("Selection")
-			if s then s.Enabled = id == selected end
+			if s then s.Enabled = on end
+			local bord = card:FindFirstChild("Bord")
+			if bord and bord:IsA("UIStroke") then
+				if bord:GetAttribute("BaseThick") == nil then
+					bord:SetAttribute("BaseThick", bord.Thickness)
+					bord:SetAttribute("BaseColor", bord.Color)
+				end
+				bord.Thickness = if on then 5 else bord:GetAttribute("BaseThick")
+				bord.Color = if on then SEL_COLOR else bord:GetAttribute("BaseColor")
+			end
+			local sc = card:FindFirstChild("SelScale") or Instance.new("UIScale")
+			sc.Name = "SelScale"
+			sc.Scale = if on then 1.06 else (if selected then 0.95 else 1)
+			sc.Parent = card
+			local tag = card:FindFirstChild("SelTag")
+			if on and not tag then
+				tag = Instance.new("TextLabel")
+				tag.Name = "SelTag"
+				tag.BackgroundColor3 = SEL_COLOR
+				tag.TextColor3 = Color3.fromRGB(40, 30, 10)
+				tag.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+				tag.Text = "SELECTED"
+				tag.TextScaled = true
+				tag.AnchorPoint = Vector2.new(0.5, 0.5)
+				tag.Position = UDim2.new(0.5, 0, 0, 0)
+				tag.Size = UDim2.new(0.8, 0, 0, 20)
+				tag.ZIndex = 20
+				local cr = Instance.new("UICorner"); cr.CornerRadius = UDim.new(0, 8); cr.Parent = tag
+				tag.Parent = card
+			elseif tag then tag.Visible = on end
 		end
-		local where = selected and whereOf[selected]
-		UI.SetButtonText(actions.Placer, if where == "Pond" then "To Inventory" else "To Pond")
-		paintBtn(actions.Placer, if where == "Pond" then "purple" else "blue")
+		local where = c and whereOf[c.Id]
+		layoutActions(where)
 		local snap = ClientData.Get()
 		UI.SetButtonText(holdBtn, if c and snap and snap.Held == c.Id then "✋✓" else "✋")
+		UI.SetButtonText(actions.Favori, if c and c.Favorite then "♥✓" else "♥")
+		for _, b in { holdBtn, actions.Favori } do fitText(b) end
+		local info = c and Config.Critters[c.Name]
+		preview.Text = if info then info.Emoji else ""
 		if os.clock() < flashUntil then return end
 		selLabel.RichText = true
-		selLabel.Text = if c then describe(c) else "Tap a critter"
+		selLabel.Text = if c then describe(c) else "Tap a critter to pick it"
 		setText(infoValue, if c then Econ.Short(c.Rate or 0) .. "/s" else "-")
 	end
 
@@ -221,7 +310,7 @@ do
 		local function addCard(c, where)
 			local inPond = where == "Pond"
 			whereOf[c.Id] = where
-			if tab ~= "All" and tab ~= where then return end
+			if tab ~= where then return end
 			order += 1
 			byId[c.Id] = c
 			local card = template:Clone()
@@ -307,9 +396,8 @@ do
 		flash(msg)
 		return ok
 	end
-	actions.Placer.Activated:Connect(function()
-		act(if selected and whereOf[selected] == "Pond" then "ToInventory" else "ToPond")
-	end)
+	actions.Placer.Activated:Connect(function() act("ToPond") end)
+	toInvBtn.Activated:Connect(function() act("ToInventory") end)
 	holdBtn.Activated:Connect(function() act("Hold") end)
 	actions.Vendre.Activated:Connect(function() if act("Sell") then selected = nil end end)
 	actions.Favori.Activated:Connect(function() act("Favorite") end)

@@ -101,7 +101,7 @@ local function refreshGym(snap)
 		local rar = card:FindFirstChild("Rarete")
 		setText(rar, lolly.Rarity)
 		if rar then rar.TextColor3 = rarityColor(lolly.Rarity) end
-		local tip = if i == owned then "\nStand on the pad to lick!" else "\n" .. lolly.Blurb
+		local tip = if i == owned then "\nLick it on the 💪 Strength Pad!" else "\n" .. lolly.Blurb
 		setText(card:FindFirstChild("Description"), "+" .. short(lolly.Power) .. " Strength per lick." .. tip)
 		local state = if i == owned then "Licking ✓" elseif i < owned then "Owned" elseif i == owned + 1 then "Available" else "Locked"
 		setText(card:FindFirstChild("Stock"), state)
@@ -115,8 +115,15 @@ local function refreshGym(snap)
 	local force = gym:FindFirstChild("Force")
 	local label = force and force:FindFirstChild("Texte")
 	if label then
+		-- what Strength is for, right where you buy it
+		force.Size = UDim2.fromOffset(640, 44)
+		force.Position = UDim2.new(force.Position.X.Scale, force.Position.X.Offset, 0, 86) -- under the title, not on it
+		label.Size = UDim2.new(1, -16, 1, -4)
+		label.TextScaled = true
+		label.TextWrapped = true
 		label.RichText = true
-		label.Text = 'Strength <font color="#FFD23F">' .. short(snap.Strength or 1) .. "</font>"
+		label.Text = '💪 Strength <font color="#FFD23F">' .. short(snap.Strength or 1) .. "</font>"
+			.. '\n<font color="#D8E0EE">Strength = tug power. Stronger frogs win tugs faster; weaker than a zone needs = slower tugs. Lick lollipops on the Strength Pad!</font>'
 	end
 end
 
@@ -124,6 +131,46 @@ end
 local cricket = pg:WaitForChild("MenuCoachCricket"):WaitForChild("Fenetre")
 local statCards = cricket.Corps.Stats
 local NAMES = { TongueSpeed = "Tongue Speed", Stickiness = "Stickiness", JumpPower = "Jump Power", HopSpeed = "Hop Speed", BellySize = "Belly Size" }
+-- what each stat does, under its name on the card
+local WHAT = {
+	TongueSpeed = "Less wait between yoinks",
+	Stickiness = "Your tongue reaches farther",
+	JumpPower = "Jump higher",
+	HopSpeed = "Walk and hop faster",
+	BellySize = "Carry more critters at once",
+}
+for i, stat in Econ.STAT_ORDER do
+	local card = statCards:FindFirstChild("Stat_" .. i)
+	if not card then continue end
+	local nom = card:FindFirstChild("Nom")
+	if nom then nom.Position = UDim2.new(nom.Position.X.Scale, nom.Position.X.Offset, 0, 18) end
+	local d = card:FindFirstChild("Quoi") or Instance.new("TextLabel")
+	d.Name = "Quoi"
+	d.BackgroundTransparency = 1
+	d.AnchorPoint = Vector2.new(0.5, 0)
+	d.Position = UDim2.new(0.5, 0, 0, 36)
+	d.Size = UDim2.new(1, -14, 0, 30)
+	d.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+	d.TextScaled = true
+	d.TextWrapped = true
+	d.TextColor3 = Color3.fromRGB(225, 235, 250)
+	d.Text = WHAT[stat] or ""
+	d.ZIndex = 5
+	local cap = d:FindFirstChildOfClass("UITextSizeConstraint") or Instance.new("UITextSizeConstraint")
+	cap.MaxTextSize = 14 -- every card's line the same size
+	cap.Parent = d
+	local st = d:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke")
+	st.Thickness = 2
+	st.Color = Color3.fromRGB(20, 25, 40)
+	st.Parent = d
+	d.Parent = card
+	for _, n in { "Icone", "Soleil" } do
+		local o = card:FindFirstChild(n)
+		if o then o.Position = UDim2.new(o.Position.X.Scale, o.Position.X.Offset, 0, 108) end
+	end
+	local ic = card:FindFirstChild("Icone")
+	if ic then ic.Size = UDim2.fromOffset(66, 66) end
+end
 local function effectText(stat: string, a: number, b: number?): string
 	-- ("→" draws like a "+" in this font, so ">")
 	if stat == "TongueSpeed" then return if b then string.format("%.2fs > %.2fs", a, b) else string.format("%.2fs", a) end

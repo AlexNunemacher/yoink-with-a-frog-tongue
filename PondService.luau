@@ -330,7 +330,7 @@ local function deposit(player)
 	if added > 0 then table.insert(parts, ("+%d critter%s in your pond!"):format(added, if added > 1 then "s" else "")) end
 	if swapped > 0 then table.insert(parts, ("%d better one%s swapped in"):format(swapped, if swapped > 1 then "s" else "")) end
 	if stored > 0 or #kept > 0 then
-		table.insert(parts, ("🚫 POND FULL! %d went to your 📦 Inventory%s. Sell a pond critter or move one to your Inventory to make room!")
+		table.insert(parts, ("🚫 POND FULL! %d went to your 📦 Inventory%s.\nSell a pond critter or move one to your Inventory to make room!")
 			:format(stored, if #kept > 0 then (" (" .. #kept .. " still in your belly: Inventory full)") else ""))
 	end
 	notice(player, table.concat(parts, " · "))

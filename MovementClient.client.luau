@@ -29,7 +29,11 @@ local function notice(text: string, color: Color3?)
 	local head = char and char:FindFirstChild("Head")
 	if not head then return end
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(360, 44)
+	-- long messages wrap onto more lines (and stay a bit longer) instead of running off the screen
+	local lines = 0
+	for part in (text .. "\n"):gmatch("(.-)\n") do lines += math.max(1, math.ceil(utf8.len(part) or #part) / 34) end
+	lines = math.clamp(math.ceil(lines), 1, 5)
+	bb.Size = UDim2.fromOffset(440, 34 * lines + 10)
 	bb.StudsOffset = Vector3.new(0, 3, 0)
 	bb.AlwaysOnTop = true
 	bb.LightInfluence = 0
@@ -39,6 +43,7 @@ local function notice(text: string, color: Color3?)
 	t.BackgroundTransparency = 1
 	t.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
 	t.TextSize = 24
+	t.TextWrapped = true
 	t.TextColor3 = color or Color3.new(1, 1, 1)
 	t.Text = text
 	local s = Instance.new("UIStroke")
@@ -47,12 +52,13 @@ local function notice(text: string, color: Color3?)
 	s.Parent = t
 	t.Parent = bb
 	bb.Parent = player:WaitForChild("PlayerGui")
-	TweenService:Create(bb, TweenInfo.new(2.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 5, 0) }):Play()
-	task.delay(1.6, function()
+	local stay = 1.6 + (lines - 1) * 1.2
+	TweenService:Create(bb, TweenInfo.new(stay + 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 5, 0) }):Play()
+	task.delay(stay, function()
 		TweenService:Create(t, TweenInfo.new(0.6), { TextTransparency = 1 }):Play()
 		TweenService:Create(s, TweenInfo.new(0.6), { Transparency = 1 }):Play()
 	end)
-	task.delay(2.3, bb.Destroy, bb)
+	task.delay(stay + 0.7, bb.Destroy, bb)
 end
 remotes:WaitForChild("Notice").OnClientEvent:Connect(function(text)
 	if type(text) == "string" then notice(text, Color3.fromRGB(255, 200, 220)); Sfx.Play("Fail") end
@@ -148,8 +154,10 @@ local function makeSign(gate: Model, barrier: BasePart)
 	-- built locally if the map has no sign
 	bb = Instance.new("BillboardGui")
 	bb.Name = "LockSign"
-	bb.Size = UDim2.fromScale(14, 3.2)
-	bb.StudsOffset = Vector3.new(0, barrier.Size.Y / 2 + 4.5, 0)
+	bb.Size = UDim2.fromScale(16, 3.4)
+	-- float clearly above the whole gate arch (it used to sit on the arch)
+	local gcf, gsize = gate:GetBoundingBox()
+	bb.StudsOffset = Vector3.new(0, (gcf.Position.Y + gsize.Y / 2) - barrier.Position.Y + 3, 0)
 	bb.MaxDistance = 140
 	bb.LightInfluence = 0
 	bb.Adornee = barrier

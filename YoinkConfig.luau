@@ -248,9 +248,9 @@ YoinkConfig.COIN_BAG_MIN = 50
 -- how many of each thing live in a spawn area
 YoinkConfig.Spawning = {
 	Tutorial = { Bugs = 7, Critters = 1, GoldenChance = 0 }, -- tutorial pond: Fly + Duckling only
-	Default = { Bugs = 14, Critters = 3, Items = 1, GoldenChance = 0.06 },
-	RESPAWN_MIN = 3,
-	RESPAWN_MAX = 7,
+	Default = { Bugs = 10, Critters = 3, Items = 1, GoldenChance = 0.06 }, -- 10 per 50x50 area: spread out (was 14)
+	RESPAWN_MIN = 2,
+	RESPAWN_MAX = 5,
 	-- decor, items and blooms come back slower (they're the rare finds)
 	ITEM_RESPAWN = { 45, 90 },
 	DECOR_RESPAWN = { 120, 240 },

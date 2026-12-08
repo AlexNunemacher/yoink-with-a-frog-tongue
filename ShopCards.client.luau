@@ -156,8 +156,8 @@ local function styleRowCard(card: Frame)
 	local icon = card:FindFirstChild("Icone")
 	if icon and icon:IsA("GuiObject") then
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
-		icon.Position = UDim2.new(0.5, 0, 0, 136)
-		icon.Size = UDim2.fromOffset(118, 118)
+		icon.Position = UDim2.new(0.5, 0, 0, 124) -- clear of the info pill under it
+		icon.Size = UDim2.fromOffset(94, 94)
 		icon.Rotation = -8
 		icon.ZIndex = 2
 	end

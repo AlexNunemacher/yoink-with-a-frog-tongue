@@ -31,7 +31,13 @@ local BLUE = Color3.fromRGB(60, 150, 255)
 local function setButton(btn: GuiObject, label: string, color: Color3)
 	for _, n in { "Texte", "Ombre" } do
 		local t = btn:FindFirstChild(n)
-		if t and t:IsA("TextLabel") then t.Text = label; t.Size = UDim2.new(1, -8, t.Size.Y.Scale, t.Size.Y.Offset) end
+		if t and t:IsA("TextLabel") then
+			t.Text = label
+			-- centred on the button (it sat to the right, next to an icon we hide)
+			t.AnchorPoint = Vector2.new(0.5, 0.5)
+			t.Position = UDim2.new(0.5, 0, 0.5, if n == "Ombre" then -1 else -3)
+			t.Size = UDim2.new(1, -10, t.Size.Y.Scale, t.Size.Y.Offset)
+		end
 	end
 	local face = btn:FindFirstChild("Face")
 	local fond = face and face:FindFirstChild("Fond")
