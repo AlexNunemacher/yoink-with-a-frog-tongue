@@ -38,19 +38,13 @@ remote("RemoteEvent", "TugTap")
 remote("RemoteEvent", "TugUpdate")
 remote("RemoteEvent", "TugEnd")
 remote("RemoteEvent", "YoinkFx")
--- Phase 4: movement
-local SwingFx = remote("RemoteEvent", "SwingFx") -- client -> server -> other clients: show my swing tongue
+-- Phase 4: movement (the tongue swing was removed in Phase 6: giant flowers now grow Blooms to yoink)
+local oldSwingFx = remotes:FindFirstChild("SwingFx")
+if oldSwingFx then oldSwingFx:Destroy() end
 remote("RemoteEvent", "Notice") -- server -> client: short message over your head
 -- Phase 5: pond
 remote("RemoteEvent", "PondFx") -- server -> client: (added, sold, kind?) splash/upgrade sound at your pond
 remote("RemoteFunction", "CritterAction") -- client -> server: ("ToPond"|"Sell"|"Favorite"|"SellAll", id) -> ok, message
-
--- relay swing tongues so other players see them (only a SwingPoint knob, or nil to let go)
-local CollectionService = game:GetService("CollectionService")
-SwingFx.OnServerEvent:Connect(function(player, knob)
-	if knob ~= nil and not (typeof(knob) == "Instance" and CollectionService:HasTag(knob, "SwingPoint")) then return end
-	SwingFx:FireAllClients(player, knob)
-end)
 
 -- codes live on the server only (clients can't see the list)
 local CODES = {

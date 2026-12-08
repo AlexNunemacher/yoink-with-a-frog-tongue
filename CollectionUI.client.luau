@@ -5,6 +5,7 @@
 	                your belly (favorites kept). The server checks everything (Remotes.CritterAction).
 	                Tags: ✓ = swimming in your pond, 🔒 = favorite (never sold or swapped out).
 	  MenuFrogedex: every critter per zone. Unknown ones show "???". Tap one for its details.
+	                Decor tab: every decoration (buff, odds); the ones you own are shown.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -100,7 +101,7 @@ do
 		for _, c in carried do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
 		table.insert(sig, "|")
 		for _, c in pond do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
-		local s = table.concat(sig, ",") .. "#" .. tostring(snap.Pond and snap.Pond.Slots)
+		local s = table.concat(sig, ",") .. "#" .. tostring(snap.Pond and snap.Pond.Slots) .. "#" .. #((snap.Pond and snap.Pond.Decor) or {}) .. tostring(snap.Pond and snap.Pond.Size)
 		if s == lastSig then return end
 		lastSig = s
 
@@ -147,8 +148,10 @@ do
 		if sellAll then UI.SetButtonText(sellAll, "SELL ALL (" .. sellable .. ")") end
 		if capacity then
 			capacity.RichText = true
-			capacity.Text = ('Belly <font color="#FFD23F">%d / %d</font>   ·   Pond <font color="#7CFF6B">%d / %d</font>')
-				:format(#carried, Config.CARRY_LIMIT, #pond, snap.Pond and snap.Pond.Slots or 0)
+			local decor = (snap.Pond and snap.Pond.Decor) or {}
+			capacity.Text = ('Belly <font color="#FFD23F">%d / %d</font>   ·   Pond <font color="#7CFF6B">%d / %d</font>   ·   Decor <font color="#FF9BD0">%d / %d</font>')
+				:format(#carried, Config.CARRY_LIMIT, #pond, snap.Pond and snap.Pond.Slots or 0,
+					math.min(#decor, snap.Pond and Econ.DecorSlots(snap) or 0), snap.Pond and Econ.DecorSlots(snap) or 0)
 		end
 		showSelection()
 	end
@@ -185,6 +188,12 @@ do
 
 	local ZONE_TABS = { Pond = 1, Garden = 2, Farm = 3, Jungle = 4, Safari = 5, Arctic = 6 }
 	local zone = 1
+	local category = "Critters" -- or "Decor"
+	local RANK = {}
+	for i, r in Config.RARITY_ORDER do RANK[r] = i end
+	local decorNames, decorTotal = {}, 0
+	for name, d in Config.Decor do table.insert(decorNames, name); decorTotal += d.Weight end
+	table.sort(decorNames, function(a, b) return RANK[Config.Decor[a].Rarity] < RANK[Config.Decor[b].Rarity] end)
 	local rarityFilter = "All"
 	local cards = {}
 
@@ -205,16 +214,62 @@ do
 		setText(rev and rev:FindFirstChild("Valeur"), Econ.Short(Econ.CritterRate(c.Zone, c.Rarity)) .. "/s")
 	end
 
+	local function showDecorDetail(name, known)
+		local d = Config.Decor[name]
+		setText(detail:FindFirstChild("Emoji"), if known then d.Emoji else "❓")
+		setText(detail:FindFirstChild("Nom"), if known then string.upper(d.Display) else "???")
+		local r = detail:FindFirstChild("Rarete")
+		if r then
+			r.RichText = true
+			r.Text = '<font color="' .. hex(rarityColor(d.Rarity)) .. '">' .. d.Rarity .. "</font>  ·  1 in "
+				.. math.max(1, math.floor(decorTotal / d.Weight + 0.5))
+		end
+		local infos = detail:FindFirstChild("Infos")
+		setText(infos and infos:FindFirstChild("Trouve"), "Found: glowing spots up high + flower Blooms"
+			.. (if known then "" else "  ·  not found yet"))
+		local rev = infos and infos:FindFirstChild("Revenu")
+		setText(rev and rev:FindFirstChild("Valeur"), Config.DecorBuffText(name))
+	end
+
 	local function applyFilter()
 		for _, card in cards do
 			card.Visible = rarityFilter == "All" or card:GetAttribute("Rarete") == rarityFilter
 		end
 	end
 
+	local function rebuildDecor(snap)
+		local dex = snap.Frogedex or {}
+		local found = 0
+		for i, name in decorNames do
+			local d = Config.Decor[name]
+			local known = dex[name] == true
+			if known then found += 1 end
+			local card = template:Clone()
+			card.Name = "Carte_" .. i
+			card.LayoutOrder = i
+			card:SetAttribute("Categorie", "Decor")
+			card:SetAttribute("Rarete", d.Rarity)
+			paintCard(card, d.Rarity)
+			setText(ensureEmoji(card, emojiTemplate), if known then d.Emoji else "❓")
+			setText(card:FindFirstChild("Nom"), if known then d.Display else "???")
+			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = not known end
+			card.Activated:Connect(function() showDecorDetail(name, known) end)
+			card.Parent = grid
+			table.insert(cards, card)
+		end
+		applyFilter()
+		setText(progress:FindFirstChild("Valeur"), ("Decor %d / %d"):format(found, #decorNames))
+		local fill = progress:FindFirstChild("Remplissage")
+		if fill then fill.Size = UDim2.new(math.max(found / #decorNames, 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
+		showDecorDetail(decorNames[1], dex[decorNames[1]] == true)
+	end
+
 	local function rebuild(snap)
 		local dex = snap.Frogedex or {}
 		for _, card in cards do card:Destroy() end
 		table.clear(cards)
+		body.Zones.Visible = category == "Critters"
+		if category == "Decor" then return rebuildDecor(snap) end
 		for i, name in Config.CrittersInZone(zone) do
 			local c = Config.Critters[name]
 			local known = dex[name] == true
@@ -238,7 +293,7 @@ do
 			total += 1
 			if dex[name] then found += 1 end
 		end
-		setText(progress:FindFirstChild("Valeur"), ("Unlocked %d / %d"):format(found, total))
+		setText(progress:FindFirstChild("Valeur"), ("Critters %d / %d"):format(found, total))
 		local fill = progress:FindFirstChild("Remplissage")
 		if fill then fill.Size = UDim2.new(math.max(found / total, 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
 		local first = Config.CrittersInZone(zone)[1]
@@ -256,6 +311,20 @@ do
 			end)
 		end
 	end
+	-- Critters | Decor tabs in the header
+	local catTabs, catBase = {}, {}
+	local categories = fen.Entete:FindFirstChild("Categories")
+	for _, b in (categories and categories:GetChildren() or {}) do
+		if b:IsA("GuiButton") and b:GetAttribute("Categorie") then table.insert(catTabs, b); table.insert(catBase, b.Position) end
+	end
+	for _, b in catTabs do
+		b.Activated:Connect(function()
+			if Motion.SelectTab then pcall(Motion.SelectTab, catTabs, b, 6, catBase) end
+			category = b:GetAttribute("Categorie")
+			rebuild(ClientData.Get())
+		end)
+	end
+
 	-- rarity tabs (UIController also highlights them; this keeps the filter after a rebuild)
 	for _, b in fen.Onglets:GetChildren() do
 		if b:IsA("GuiButton") and b:GetAttribute("Rarete") then

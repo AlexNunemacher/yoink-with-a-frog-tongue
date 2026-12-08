@@ -98,12 +98,54 @@ YoinkConfig.Sizes = {
 	{ Name = "Huge", Weight = 4, Mult = 2.5 },
 }
 
+-- decorations (Phase 6): yoinked from the world, placed around your pond automatically (best first,
+-- up to the pond size's DecorSlots, EconomyConfig.Pond.Sizes). Buff = what the decor boosts:
+--   Coins   = +x% pond income      Luck    = mutations x(1 + x) as likely
+--   Size    = Large/Huge x(1 + x) as likely      Offline = +x to the offline share (0.25 -> 0.35)
+-- A Golden decor doubles its buff, a Rainbow one triples it. A duplicate (same or worse mutation) sells.
+YoinkConfig.Decor = {
+	LilyLamp = { Display = "Lily Lamp", Emoji = "🏮", Rarity = "Common", Weight = 45, Buff = "Coins", Value = 0.05 },
+	GardenGnome = { Display = "Garden Gnome", Emoji = "🧙", Rarity = "Uncommon", Weight = 28, Buff = "Luck", Value = 0.10 },
+	MushroomRing = { Display = "Mushroom Ring", Emoji = "🍄", Rarity = "Rare", Weight = 15, Buff = "Size", Value = 0.15 },
+	FrogFountain = { Display = "Frog Fountain", Emoji = "⛲", Rarity = "Epic", Weight = 9, Buff = "Offline", Value = 0.10 },
+	ToadStatue = { Display = "Golden Toad Statue", Emoji = "🗿", Rarity = "Legendary", Weight = 3, Buff = "Coins", Value = 0.15 },
+}
+YoinkConfig.DECOR_MUTATION_MULT = { Golden = 2, Rainbow = 3 }
+-- giant-flower Blooms are harder to reach, so they roll rarer decor: weight x this per rarity
+YoinkConfig.BLOOM_RARITY_BOOST = { Common = 1, Uncommon = 1.5, Rare = 2.5, Epic = 3.5, Legendary = 4 }
+
+-- "+5% coins", "+10% luck"... for the UI and notices
+function YoinkConfig.DecorBuffText(name: string, mutation: string?): string
+	local d = YoinkConfig.Decor[name]
+	if not d then return "" end
+	local v = d.Value * (mutation and YoinkConfig.DECOR_MUTATION_MULT[mutation] or 1)
+	local words = { Coins = "coins", Luck = "luck", Size = "big-critter chance", Offline = "offline earnings" }
+	return "+" .. math.floor(v * 100 + 0.5) .. "% " .. (words[d.Buff] or d.Buff)
+end
+
+-- helpful items (Phase 6): instant power-ups, used the moment you yoink them
+YoinkConfig.Items = {
+	LuckyClover = { Display = "Lucky Clover", Emoji = "🍀", Weight = 30, Seconds = 120, Color = Color3.fromRGB(80, 220, 90) },
+	SpeedyFly = { Display = "Speedy Fly", Emoji = "⚡", Weight = 25, Seconds = 60, Color = Color3.fromRGB(255, 230, 60) },
+	MagnetMoth = { Display = "Magnet Moth", Emoji = "🧲", Weight = 15, Seconds = 30, Color = Color3.fromRGB(220, 80, 255) },
+	StickyHoney = { Display = "Sticky Honey", Emoji = "🍯", Weight = 15, Color = Color3.fromRGB(255, 170, 30) },
+	CoinBag = { Display = "Coin Bag", Emoji = "💰", Weight = 15, Seconds = 60, Color = Color3.fromRGB(255, 210, 60) }, -- 60 s of your income
+}
+YoinkConfig.LUCKY_CLOVER_MULT = 2 -- mutations x2 as likely
+YoinkConfig.SPEEDY_FLY_MULT = 1.6 -- walk speed
+YoinkConfig.MAGNET_INTERVAL = 0.4 -- the moth grabs one bug in reach this often
+YoinkConfig.COIN_BAG_MIN = 50
+
 -- how many of each thing live in a spawn area
 YoinkConfig.Spawning = {
 	Tutorial = { Bugs = 7, Critters = 1, GoldenChance = 0 }, -- tutorial pond: Fly + Duckling only
-	Default = { Bugs = 12, Critters = 3, GoldenChance = 0.08 },
+	Default = { Bugs = 12, Critters = 3, Items = 1, GoldenChance = 0.08 },
 	RESPAWN_MIN = 3,
 	RESPAWN_MAX = 7,
+	-- decor, items and blooms come back slower (they're the rare finds)
+	ITEM_RESPAWN = { 45, 90 },
+	DECOR_RESPAWN = { 120, 240 },
+	BLOOM_RESPAWN = { 90, 180 },
 }
 
 return YoinkConfig

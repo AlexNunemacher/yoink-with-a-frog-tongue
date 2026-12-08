@@ -39,7 +39,7 @@ end
 ---------------------------------------------------------------- evolution (no reset: it costs coins, keeps everything)
 EconomyConfig.Evolutions = {
 	{ Name = "Tadpole", Tongue = 0, Coins = 0, TongueMult = 1, CoinMult = 1, Unlocks = { "Yoink" } },
-	{ Name = "Frog", Tongue = 100, Coins = 0, TongueMult = 1, CoinMult = 1, Unlocks = { "Swing", "Super Hop" } }, -- free, at the Garden gate
+	{ Name = "Frog", Tongue = 100, Coins = 0, TongueMult = 1, CoinMult = 1, Unlocks = { "Super Hop" } }, -- free, at the Garden gate
 	{ Name = "Bullfrog", Tongue = 15_000, Coins = 60_000, TongueMult = 1.5, CoinMult = 1.5, Unlocks = { "Double Jump", "Belly Flop" } },
 	{ Name = "King Frog", Tongue = 1_500_000, Coins = 30_000_000, TongueMult = 2.5, CoinMult = 2.25, Unlocks = { "Lily Dash" } },
 	{ Name = "Cosmic Frog", Tongue = 60_000_000, Coins = 2_000_000_000, TongueMult = 4, CoinMult = 3.5, Unlocks = { "Super Yoink" } },
@@ -58,13 +58,55 @@ EconomyConfig.Pond = {
 	SELL_SECONDS = 60, -- a critter that doesn't fit (pond full and it's not better) sells for 60 s of its income
 	-- Pond Size (Bucky's second sign) raises how many slots you're ALLOWED to buy. Grows visibly in Phase 12.
 	Sizes = {
-		{ Name = "Lily Pond", Cost = 0, MaxSlots = 10 },
-		{ Name = "Big Pond", Cost = 2_000, MaxSlots = 16 },
-		{ Name = "Lake", Cost = 40_000, MaxSlots = 22 },
-		{ Name = "Lagoon", Cost = 800_000, MaxSlots = 26 },
-		{ Name = "Sky Pond", Cost = 15_000_000, MaxSlots = 30 },
+		{ Name = "Lily Pond", Cost = 0, MaxSlots = 10, DecorSlots = 3 },
+		{ Name = "Big Pond", Cost = 2_000, MaxSlots = 16, DecorSlots = 4 },
+		{ Name = "Lake", Cost = 40_000, MaxSlots = 22, DecorSlots = 5 },
+		{ Name = "Lagoon", Cost = 800_000, MaxSlots = 26, DecorSlots = 6 },
+		{ Name = "Sky Pond", Cost = 15_000_000, MaxSlots = 30, DecorSlots = 8 },
 	},
+	-- a duplicate decor sells for this x the zone's CritterRate coins
+	DECOR_SELL = { Common = 40, Uncommon = 100, Rare = 300, Epic = 1_000, Legendary = 4_000 },
 }
+
+---------------------------------------------------------------- decor buffs (Phase 6)
+-- the decor that counts: your best ones, up to the pond size's DecorSlots
+local RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6 }
+local MUT_RANK = { Golden = 1, Rainbow = 2 }
+function EconomyConfig.DecorSlots(data): number
+	for _, s in EconomyConfig.Pond.Sizes do
+		if s.Name == data.Pond.Size then return s.DecorSlots end
+	end
+	return EconomyConfig.Pond.Sizes[1].DecorSlots
+end
+function EconomyConfig.ActiveDecor(data): { any }
+	local list = table.clone(data.Pond.Decor or {})
+	table.sort(list, function(a, b)
+		local ra, rb = RANK[a.Rarity] or 0, RANK[b.Rarity] or 0
+		if ra ~= rb then return ra > rb end
+		return (MUT_RANK[a.Mutation or ""] or 0) > (MUT_RANK[b.Mutation or ""] or 0)
+	end)
+	local n = EconomyConfig.DecorSlots(data)
+	for i = #list, n + 1, -1 do list[i] = nil end
+	return list
+end
+-- total bonus of one buff type from active decor (0.05 = +5%)
+function EconomyConfig.DecorBonus(data, buff: string): number
+	local Yoink = require(script.Parent:WaitForChild("YoinkConfig"))
+	local sum = 0
+	for _, d in EconomyConfig.ActiveDecor(data) do
+		local info = Yoink.Decor[d.Name]
+		if info and info.Buff == buff then
+			sum += info.Value * (d.Mutation and Yoink.DECOR_MUTATION_MULT[d.Mutation] or 1)
+		end
+	end
+	return sum
+end
+-- coins/s of a whole pond: critter rates x evolution x (1 + decor coin bonus)
+function EconomyConfig.Income(data): number
+	local sum = 0
+	for _, c in data.Pond.Critters do sum += (tonumber(c.Rate) or 0) end
+	return sum * EconomyConfig.CoinMult(data.Evolution) * (1 + EconomyConfig.DecorBonus(data, "Coins"))
+end
 function EconomyConfig.SlotUpgradeCost(slotsNow: number): number
 	local p = EconomyConfig.Pond
 	local bought = (slotsNow - p.START_SLOTS) / p.SLOTS_PER_UPGRADE

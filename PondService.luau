@@ -69,9 +69,7 @@ local function sizeIndex(data)
 end
 
 function PondService.IncomeOf(data)
-	local sum = 0
-	for _, c in data.Pond.Critters do sum += (tonumber(c.Rate) or 0) end
-	return sum * Econ.CoinMult(data.Evolution)
+	return Econ.Income(data) -- critters x evolution x decor coin bonus
 end
 
 local function sizeMult(name)
@@ -196,6 +194,33 @@ local function rebuildCritters(pond, data)
 	end
 end
 
+-- your best decor (EconomyConfig.ActiveDecor) stands around the pond's rim
+local function rebuildDecor(pond, data)
+	local folder = pond:FindFirstChild("PondDecor")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "PondDecor"
+		folder.Parent = pond
+	end
+	folder:ClearAllChildren()
+	if not data then return end
+	local c0 = center(pond)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { folder, pond:FindFirstChild("PondCritters") }
+	local list = Econ.ActiveDecor(data)
+	for i, d in list do
+		local a = math.rad(200) + (i - 1) * (math.pi * 2 / math.max(Econ.DecorSlots(data), 1))
+		local p = Vector3.new(c0.X + math.cos(a) * 22, c0.Y + 30, c0.Z + math.sin(a) * 22)
+		local hit = workspace:Raycast(p, Vector3.new(0, -80, 0), params)
+		local ground = hit and hit.Position or Vector3.new(p.X, c0.Y, p.Z)
+		local facing = CFrame.lookAt(ground, Vector3.new(c0.X, ground.Y, c0.Z))
+		local m = CritterModels.BuildDecor(d.Name, facing * CFrame.Angles(0, math.pi, 0), { mutation = d.Mutation })
+		m:SetAttribute("Id", d.Id)
+		m.Parent = folder
+	end
+end
+
 local function refresh(player)
 	local pond = PondService.GetPond(player)
 	local data = DataService and DataService.Get(player)
@@ -204,6 +229,7 @@ local function refresh(player)
 	updatePrompts(pond, data)
 	updateBillboard(pond, player, data)
 	rebuildCritters(pond, data)
+	rebuildDecor(pond, data)
 end
 PondService.Refresh = refresh
 
@@ -398,7 +424,8 @@ local function onReady(player, pond)
 	-- offline earnings
 	local now = os.time()
 	local away = if (data.LastSeen or 0) > 0 then now - data.LastSeen else 0
-	local earned = math.floor(PondService.IncomeOf(data) * P.OFFLINE_SHARE * math.min(away, P.OFFLINE_CAP_HOURS * 3600))
+	local share = P.OFFLINE_SHARE + Econ.DecorBonus(data, "Offline") -- Frog Fountain decor raises it
+	local earned = math.floor(PondService.IncomeOf(data) * share * math.min(away, P.OFFLINE_CAP_HOURS * 3600))
 	DataService.Update(player, function(d)
 		d.LastSeen = now
 		if earned > 0 then d.Coins += earned end
@@ -435,6 +462,7 @@ local function free(player)
 		updateSigns(pond, nil)
 		updateBillboard(pond, nil)
 		rebuildCritters(pond, nil)
+		rebuildDecor(pond, nil)
 	end
 end
 

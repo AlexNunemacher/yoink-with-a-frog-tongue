@@ -17,9 +17,10 @@ return {
 	Carried = {},
 	Pond = { Slots = 6, Size = "Lily Pond", Critters = {}, Decor = {}, Upgrades = {} }, -- Phase 5: EconomyConfig.Pond
 	LastSeen = 0, -- os.time() of the last income tick (offline earnings)
-	Frogedex = {}, -- [critterName] = true
+	Frogedex = {}, -- [critterName or decorName] = true
+	-- Pond.Decor = owned decorations: { Id, Name, Rarity, Mutation? } (Phase 6). The best ones count (EconomyConfig.ActiveDecor)
 	Pity = { Rare = 0, Epic = 0, Legendary = 0 }, -- catches since the last critter of that rarity or better
-	Items = { LuckyYoinks = 0 },
+	Items = { LuckyYoinks = 0, StickyHoney = 0 }, -- StickyHoney: next tugs are instant wins (Phase 6 item)
 
 	-- progress
 	Tutorial = 0, -- last finished tutorial step (0..8)
