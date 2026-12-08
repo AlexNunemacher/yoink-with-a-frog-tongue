@@ -15,7 +15,8 @@ return {
 
 	-- critters: { Id, Name, Rarity, Mutation?, Size?, Rate, Favorite? }
 	Carried = {},
-	Pond = { Slots = 8, Size = "Lily", Critters = {}, Decor = {}, Upgrades = {} },
+	Pond = { Slots = 6, Size = "Lily Pond", Critters = {}, Decor = {}, Upgrades = {} }, -- Phase 5: EconomyConfig.Pond
+	LastSeen = 0, -- os.time() of the last income tick (offline earnings)
 	Frogedex = {}, -- [critterName] = true
 	Items = { LuckyYoinks = 0 },
 

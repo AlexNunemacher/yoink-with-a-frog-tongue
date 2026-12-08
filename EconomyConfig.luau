@@ -55,11 +55,44 @@ EconomyConfig.Pond = {
 	MUTATION_AVG_BONUS = 1.13, -- only for the simulator: average income boost from sizes/mutations
 	OFFLINE_SHARE = 0.25, -- offline you earn 25% of your income...
 	OFFLINE_CAP_HOURS = 2, -- ...for up to 2 hours (upgrade later). A natural stopping point.
+	SELL_SECONDS = 60, -- a critter that doesn't fit (pond full and it's not better) sells for 60 s of its income
+	-- Pond Size (Bucky's second sign) raises how many slots you're ALLOWED to buy. Grows visibly in Phase 12.
+	Sizes = {
+		{ Name = "Lily Pond", Cost = 0, MaxSlots = 10 },
+		{ Name = "Big Pond", Cost = 2_000, MaxSlots = 16 },
+		{ Name = "Lake", Cost = 40_000, MaxSlots = 22 },
+		{ Name = "Lagoon", Cost = 800_000, MaxSlots = 26 },
+		{ Name = "Sky Pond", Cost = 15_000_000, MaxSlots = 30 },
+	},
 }
 function EconomyConfig.SlotUpgradeCost(slotsNow: number): number
 	local p = EconomyConfig.Pond
 	local bought = (slotsNow - p.START_SLOTS) / p.SLOTS_PER_UPGRADE
 	return math.floor(p.FIRST_SLOT_COST * p.SLOT_COST_GROWTH ^ bought)
+end
+-- coins/s of one caught critter: zone value x rarity x size x mutation (rolled once, saved on the catch)
+function EconomyConfig.CritterRate(zone: number, rarity: string?, sizeMult: number?, mutationMult: number?): number
+	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
+	local r = z.CritterRate * (EconomyConfig.RarityRate[rarity or "Common"] or 1) * (sizeMult or 1) * (mutationMult or 1)
+	return math.floor(r * 10 + 0.5) / 10
+end
+-- evolution coin multiplier (Phase 7 evolves you; until then everyone is x1)
+function EconomyConfig.CoinMult(evolution: string?): number
+	for _, e in EconomyConfig.Evolutions do
+		if e.Name == evolution then return e.CoinMult end
+	end
+	return 1
+end
+-- 1234 -> "1.2K", 5600000 -> "5.6M" (for signs and billboards)
+function EconomyConfig.Short(n: number): string
+	n = math.floor(n * 10 + 0.5) / 10
+	for _, s in { { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } } do
+		if n >= s[1] then
+			local v = n / s[1]
+			return (if v >= 100 then tostring(math.floor(v)) else string.format("%.1f", v):gsub("%.0$", "")) .. s[2]
+		end
+	end
+	return (string.format("%.1f", n):gsub("%.0$", ""))
 end
 
 ---------------------------------------------------------------- Coach Cricket stats (Phase 7)

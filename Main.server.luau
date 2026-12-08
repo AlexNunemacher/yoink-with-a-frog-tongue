@@ -41,6 +41,8 @@ remote("RemoteEvent", "YoinkFx")
 -- Phase 4: movement
 local SwingFx = remote("RemoteEvent", "SwingFx") -- client -> server -> other clients: show my swing tongue
 remote("RemoteEvent", "Notice") -- server -> client: short message over your head
+-- Phase 5: pond
+remote("RemoteEvent", "PondFx") -- server -> client: (added, sold, kind?) splash/upgrade sound at your pond
 
 -- relay swing tongues so other players see them (only a SwingPoint knob, or nil to let go)
 local CollectionService = game:GetService("CollectionService")
@@ -66,11 +68,6 @@ local function allowed(player, name, gap)
 end
 
 -- what the client sees: the saved data plus a few derived numbers
-local function incomeOf(data)
-	local sum = 0
-	for _, c in data.Pond.Critters do sum += (tonumber(c.Rate) or 0) end
-	return sum
-end
 local function snapshot(data)
 	return {
 		Coins = data.Coins,
@@ -87,7 +84,7 @@ local function snapshot(data)
 		Daily = data.Daily,
 		FirstJoin = data.FirstJoin,
 		Settings = data.Settings,
-		CoinsPerSecond = incomeOf(data),
+		CoinsPerSecond = PondService.IncomeOf(data),
 		ServerTime = os.time(),
 	}
 end
@@ -145,21 +142,9 @@ RedeemCode.OnServerInvoke = function(player, code)
 end
 
 -- start --------------------------------------------------------------------
-PondService.Start()
+PondService.Start({ DataService = DataService }, remotes)
 DataService.Start()
 require(Services:WaitForChild("YoinkService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("GateService")).Start({ DataService = DataService }, remotes)
 
--- pond income tick (real critters arrive in Phase 5; with an empty pond this does nothing)
-task.spawn(function()
-	while true do
-		task.wait(1)
-		for _, plr in Players:GetPlayers() do
-			local data = DataService.Get(plr)
-			if data then
-				local income = incomeOf(data)
-				if income > 0 then DataService.Update(plr, function(d) d.Coins += income end) end
-			end
-		end
-	end
-end)
+-- pond income, deposits and offline earnings now live in PondService (Phase 5)

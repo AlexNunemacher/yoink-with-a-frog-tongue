@@ -1,22 +1,38 @@
 --[[
 	PondService (ServerScriptService.Services.PondService, ModuleScript)
-	Gives every player who joins a free pond (Workspace.Map.PlayerPonds.Pond_1..8):
-	  - sets the pond's "Owner" attribute to the player's UserId (string) and the player's "Pond" attribute
-	  - writes "<Name>'s Pond" on the OwnerSign
-	Frees the pond when the player leaves. 8 ponds = 8 players max per server (set in Game Settings).
+	Phase 2: gives every player a free pond (Workspace.Map.PlayerPonds.Pond_1..8) and frees it on leave.
+	Phase 5: the Living Pond economy.
+	  - Walk into your pond with critters in your belly -> they jump in (no button: works for every age).
+	  - Pond full? A better critter swaps out your worst one; anything that doesn't fit is sold
+	    for SELL_SECONDS of its income. You never get stuck with a full belly.
+	  - Every second your pond pays Rate x evolution CoinMult coins.
+	  - Offline: OFFLINE_SHARE of your income for up to OFFLINE_CAP_HOURS, paid when you come back.
+	  - Bucky's signs (ProximityPrompts): "Slots" buys +2 slots, "Pond Size" raises the slot cap.
+	  - Pond critters are block models in Pond_N.PondCritters; PondClient makes them swim.
+	  - PondIncome billboard over the pond: avatar, name, coins/s.
+	Numbers: ReplicatedStorage.EconomyConfig.Pond -> vault note "Balance and Progression".
 ]]
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local CritterModels = require(script.Parent:WaitForChild("CritterModels"))
 
 local PondService = {}
 local ponds = workspace:WaitForChild("Map"):WaitForChild("PlayerPonds")
+local P = Econ.Pond
+local DataService, remotes
 
-local function signLabel(pond)
-	local sign = pond:FindFirstChild("OwnerSign")
-	return sign and sign:FindFirstChildWhichIsA("TextLabel", true)
+local DEPOSIT_RADIUS = 24 -- studs from the pond's centre (the curb is ~19)
+local SWIM_Y_OFFSET = 1.1 -- critter body centre above the pond floor
+
+---------------------------------------------------------------- helpers
+local function signLabel(part)
+	return part and part:FindFirstChildWhichIsA("TextLabel", true)
 end
 
-local function setSign(pond, text, color)
-	local label = signLabel(pond)
+local function setOwnerSign(pond, text, color)
+	local label = signLabel(pond:FindFirstChild("OwnerSign"))
 	if label then
 		label.Text = text
 		label.TextColor3 = color
@@ -31,6 +47,300 @@ function PondService.GetPond(player)
 	return i and ponds:FindFirstChild("Pond_" .. i)
 end
 
+local function center(pond)
+	local anchor = pond:FindFirstChild("IncomeAnchor")
+	return anchor and anchor.Position or pond:GetPivot().Position
+end
+
+local function floorY(pond)
+	local y = -math.huge
+	local water = pond:FindFirstChild("Water")
+	for _, p in (water and water:GetChildren() or {}) do
+		if p:IsA("BasePart") then y = math.max(y, p.Position.Y + p.Size.Y / 2) end
+	end
+	return if y == -math.huge then center(pond).Y - 20 else y
+end
+
+local function sizeIndex(data)
+	for i, s in P.Sizes do
+		if s.Name == data.Pond.Size then return i end
+	end
+	return 1
+end
+
+function PondService.IncomeOf(data)
+	local sum = 0
+	for _, c in data.Pond.Critters do sum += (tonumber(c.Rate) or 0) end
+	return sum * Econ.CoinMult(data.Evolution)
+end
+
+local function sizeMult(name)
+	for _, s in require(ReplicatedStorage:WaitForChild("YoinkConfig")).Sizes do
+		if s.Name == name then return s.Mult end
+	end
+	return 1
+end
+
+---------------------------------------------------------------- visuals (signs, billboard, swimming critters)
+local function styleSign(part)
+	local label = signLabel(part)
+	if not label then return end
+	local bb = label:FindFirstAncestorWhichIsA("BillboardGui")
+	bb.Size = UDim2.fromOffset(170, 52)
+	bb.StudsOffset = Vector3.new(0, 2.2, 0)
+	label.RichText = true
+	label.TextScaled = true
+	label.Size = UDim2.fromScale(1, 1)
+end
+
+local function updateSigns(pond, data)
+	local slotsLabel = signLabel(pond:FindFirstChild("Sign_Slots"))
+	local sizeLabel = signLabel(pond:FindFirstChild("Sign_PondSize"))
+	if not data then
+		if slotsLabel then slotsLabel.Text = "Slots +" end
+		if sizeLabel then sizeLabel.Text = "Pond Size +" end
+		return
+	end
+	local slots = data.Pond.Slots
+	local cap = P.Sizes[sizeIndex(data)].MaxSlots
+	if slotsLabel then
+		local line2 = if slots >= P.MAX_SLOTS then "MAX"
+			elseif slots >= cap then '<font color="#FFB0B0">Bigger pond needed</font>'
+			else '+2 for <font color="#FFD23F">' .. Econ.Short(Econ.SlotUpgradeCost(slots)) .. " coins</font>"
+		slotsLabel.Text = ("Slots %d/%d<br/>%s"):format(#data.Pond.Critters, slots, line2)
+	end
+	if sizeLabel then
+		local nextSize = P.Sizes[sizeIndex(data) + 1]
+		sizeLabel.Text = data.Pond.Size .. "<br/>" .. (if nextSize
+			then nextSize.Name .. ': <font color="#FFD23F">' .. Econ.Short(nextSize.Cost) .. " coins</font>"
+			else "MAX")
+	end
+end
+
+local function updatePrompts(pond, data)
+	local sp = pond:FindFirstChild("Sign_Slots") and pond.Sign_Slots:FindFirstChild("BuyPrompt")
+	local zp = pond:FindFirstChild("Sign_PondSize") and pond.Sign_PondSize:FindFirstChild("BuyPrompt")
+	if not data then return end
+	local slots = data.Pond.Slots
+	if sp then
+		sp.ObjectText = "Slots " .. slots .. " → " .. (slots + P.SLOTS_PER_UPGRADE)
+		local cap = P.Sizes[sizeIndex(data)].MaxSlots
+		sp.ActionText = if slots >= P.MAX_SLOTS then "Max slots"
+			elseif slots >= cap then "Bigger pond needed"
+			else "Buy (" .. Econ.Short(Econ.SlotUpgradeCost(slots)) .. " coins)"
+	end
+	local nextSize = P.Sizes[sizeIndex(data) + 1]
+	if zp then
+		zp.ObjectText = if nextSize then data.Pond.Size .. " → " .. nextSize.Name else data.Pond.Size
+		zp.ActionText = if nextSize then "Buy (" .. Econ.Short(nextSize.Cost) .. " coins)" else "Max size"
+	end
+end
+
+local function updateBillboard(pond, player, data)
+	local anchor = pond:FindFirstChild("IncomeAnchor")
+	if not anchor then return end
+	local bb = anchor:FindFirstChild("PondIncome")
+	if not player then
+		if bb then bb:Destroy() end
+		return
+	end
+	if not bb then
+		local tpl = ReplicatedStorage:FindFirstChild("UITemplates") and ReplicatedStorage.UITemplates:FindFirstChild("PondIncome")
+		if not tpl then return end
+		bb = tpl:Clone()
+		bb.Adornee = anchor
+		bb.Parent = anchor
+		local root = bb:FindFirstChild("Racine")
+		local nom = root and root:FindFirstChild("Nom")
+		if nom then nom.Text = player.DisplayName end
+		local avatar = root and root:FindFirstChild("Avatar")
+		if avatar then
+			task.spawn(function()
+				local ok, img = pcall(Players.GetUserThumbnailAsync, Players, player.UserId,
+					Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+				if ok and avatar.Parent then avatar.Image = img end
+			end)
+		end
+	end
+	local rev = bb:FindFirstChild("Revenu", true)
+	if rev and data then rev.Text = Econ.Short(PondService.IncomeOf(data)) .. "/s" end
+end
+
+-- rebuild the swimming critters to match the saved pond (cheap: at most 30 block models)
+local function rebuildCritters(pond, data)
+	local folder = pond:FindFirstChild("PondCritters")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "PondCritters"
+		folder.Parent = pond
+	end
+	local want = {}
+	for _, c in (data and data.Pond.Critters or {}) do want[c.Id] = c end
+	for _, m in folder:GetChildren() do
+		if not want[m:GetAttribute("Id")] then m:Destroy() else want[m:GetAttribute("Id")] = nil end
+	end
+	local c0 = center(pond)
+	local y = floorY(pond) + SWIM_Y_OFFSET
+	local rng = Random.new()
+	for id, c in want do
+		local r = rng:NextNumber(4, 13)
+		local a = rng:NextNumber(0, math.pi * 2)
+		local cf = CFrame.new(c0.X + math.cos(a) * r, y, c0.Z + math.sin(a) * r)
+		local m = CritterModels.Build(c.Name, cf, { scale = math.sqrt(sizeMult(c.Size)), mutation = c.Mutation })
+		m:SetAttribute("Id", id)
+		m:SetAttribute("Radius", r)
+		m:SetAttribute("Angle", a)
+		m:SetAttribute("Dir", if rng:NextNumber() < 0.5 then -1 else 1)
+		m:SetAttribute("BaseY", y)
+		m.Parent = folder
+	end
+end
+
+local function refresh(player)
+	local pond = PondService.GetPond(player)
+	local data = DataService and DataService.Get(player)
+	if not (pond and data) then return end
+	updateSigns(pond, data)
+	updatePrompts(pond, data)
+	updateBillboard(pond, player, data)
+	rebuildCritters(pond, data)
+end
+PondService.Refresh = refresh
+
+---------------------------------------------------------------- deposit (walk in with a full belly)
+local function notice(player, text)
+	if remotes and remotes:FindFirstChild("Notice") then remotes.Notice:FireClient(player, text) end
+end
+
+local function deposit(player)
+	local added, swapped, sold, soldCoins = 0, 0, 0, 0
+	DataService.Update(player, function(d)
+		local pondList = d.Pond.Critters
+		-- best critters first, so they get the free slots / win the swaps
+		table.sort(d.Carried, function(a, b) return (a.Rate or 0) > (b.Rate or 0) end)
+		for _, c in d.Carried do
+			if #pondList < d.Pond.Slots then
+				table.insert(pondList, c)
+				added += 1
+			else
+				local worstI, worst
+				for i, p in pondList do
+					if not p.Favorite and (not worst or (p.Rate or 0) < (worst.Rate or 0)) then worstI, worst = i, p end
+				end
+				local out = c
+				if worst and (c.Rate or 0) > (worst.Rate or 0) then
+					pondList[worstI] = c
+					out = worst
+					swapped += 1
+				end
+				local value = math.max(5, math.floor((out.Rate or 0) * P.SELL_SECONDS))
+				d.Coins += value
+				soldCoins += value
+				sold += 1
+			end
+			d.Frogedex[c.Name] = true
+		end
+		table.clear(d.Carried)
+		if (added > 0 or swapped > 0) and d.Tutorial == 3 then -- tutorial: "PLACE IT IN YOUR POND!"
+			d.Tutorial = 4
+			d.TutorialProgress = 0
+		end
+	end)
+	local parts = {}
+	if added > 0 then table.insert(parts, ("+%d critter%s in your pond!"):format(added, if added > 1 then "s" else "")) end
+	if swapped > 0 then table.insert(parts, ("%d better one%s swapped in"):format(swapped, if swapped > 1 then "s" else "")) end
+	if sold > 0 then table.insert(parts, ("Pond full: sold %d for %s coins. Buy slots at the sign!"):format(sold, Econ.Short(soldCoins))) end
+	notice(player, table.concat(parts, " · "))
+	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, added + swapped, sold) end
+	refresh(player)
+end
+
+---------------------------------------------------------------- upgrades (Bucky's signs)
+local function owns(player, pond)
+	return pond and pond:GetAttribute("Owner") == tostring(player.UserId)
+end
+
+local function buySlots(player, pond)
+	if not owns(player, pond) then return notice(player, "That's not your pond!") end
+	local data = DataService.Get(player)
+	if not data then return end
+	local slots = data.Pond.Slots
+	if slots >= P.MAX_SLOTS then return notice(player, "Your pond has the most slots!") end
+	local nextSize = P.Sizes[sizeIndex(data) + 1]
+	if slots >= P.Sizes[sizeIndex(data)].MaxSlots then
+		return notice(player, "Make your pond bigger first! (" .. (nextSize and nextSize.Name or "") .. " at the Pond Size sign)")
+	end
+	local cost = Econ.SlotUpgradeCost(slots)
+	if data.Coins < cost then return notice(player, ("Need %s coins (you have %s)"):format(Econ.Short(cost), Econ.Short(data.Coins))) end
+	DataService.Update(player, function(d)
+		d.Coins -= cost
+		d.Pond.Slots = math.min(d.Pond.Slots + P.SLOTS_PER_UPGRADE, P.MAX_SLOTS)
+	end)
+	notice(player, ("Pond slots: %d!"):format(data.Pond.Slots))
+	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, 0, 0, "Upgrade") end
+	refresh(player)
+end
+
+local function buySize(player, pond)
+	if not owns(player, pond) then return notice(player, "That's not your pond!") end
+	local data = DataService.Get(player)
+	if not data then return end
+	local nextSize = P.Sizes[sizeIndex(data) + 1]
+	if not nextSize then return notice(player, "Your pond is as big as it gets!") end
+	if data.Coins < nextSize.Cost then
+		return notice(player, ("Need %s coins (you have %s)"):format(Econ.Short(nextSize.Cost), Econ.Short(data.Coins)))
+	end
+	DataService.Update(player, function(d)
+		d.Coins -= nextSize.Cost
+		d.Pond.Size = nextSize.Name
+	end)
+	notice(player, ("Your pond is now a %s! Up to %d slots."):format(nextSize.Name, nextSize.MaxSlots))
+	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, 0, 0, "Upgrade") end
+	refresh(player)
+end
+
+local function addPrompt(sign, action, onBuy)
+	if not sign then return end
+	local old = sign:FindFirstChild("BuyPrompt")
+	if old then old:Destroy() end
+	local pp = Instance.new("ProximityPrompt")
+	pp.Name = "BuyPrompt"
+	pp.ActionText = action
+	pp.ObjectText = ""
+	pp.KeyboardKeyCode = Enum.KeyCode.F
+	pp.GamepadKeyCode = Enum.KeyCode.ButtonX
+	pp.HoldDuration = 0
+	pp.MaxActivationDistance = 12
+	pp.RequiresLineOfSight = false
+	pp.Parent = sign
+	pp.Triggered:Connect(function(player) onBuy(player, sign.Parent) end)
+end
+
+---------------------------------------------------------------- join / leave
+local function onReady(player, pond)
+	-- wait for the save to load
+	local data
+	repeat
+		data = DataService.Get(player)
+		if not data then task.wait(0.2) end
+	until data or not player.Parent
+	if not data then return end
+	-- offline earnings
+	local now = os.time()
+	local away = if (data.LastSeen or 0) > 0 then now - data.LastSeen else 0
+	local earned = math.floor(PondService.IncomeOf(data) * P.OFFLINE_SHARE * math.min(away, P.OFFLINE_CAP_HOURS * 3600))
+	DataService.Update(player, function(d)
+		d.LastSeen = now
+		if earned > 0 then d.Coins += earned end
+		-- old saves (before Phase 5) used the size name "Lily"
+		if P.Sizes[sizeIndex(d)].Name ~= d.Pond.Size then d.Pond.Size = P.Sizes[1].Name end
+	end)
+	if earned > 0 then
+		task.delay(4, notice, player, ("While you were away, your pond earned %s coins!"):format(Econ.Short(earned)))
+	end
+	if PondService.GetPond(player) == pond then refresh(player) end
+end
+
 local function assign(player)
 	for i = 1, 8 do
 		local pond = ponds:FindFirstChild("Pond_" .. i)
@@ -38,7 +348,8 @@ local function assign(player)
 		if pond and (owner == nil or owner == "") then
 			pond:SetAttribute("Owner", tostring(player.UserId))
 			player:SetAttribute("Pond", i)
-			setSign(pond, player.DisplayName .. "'s Pond", Color3.fromRGB(255, 222, 60))
+			setOwnerSign(pond, player.DisplayName .. "'s Pond", Color3.fromRGB(255, 222, 60))
+			if DataService then task.spawn(onReady, player, pond) end
 			return pond
 		end
 	end
@@ -50,20 +361,66 @@ local function free(player)
 	local pond = PondService.GetPond(player)
 	if pond and pond:GetAttribute("Owner") == tostring(player.UserId) then
 		pond:SetAttribute("Owner", "")
-		setSign(pond, "Empty Pond", Color3.new(1, 1, 1))
+		setOwnerSign(pond, "Empty Pond", Color3.new(1, 1, 1))
+		updateSigns(pond, nil)
+		updateBillboard(pond, nil)
+		rebuildCritters(pond, nil)
 	end
 end
 
-function PondService.Start()
+---------------------------------------------------------------- start
+-- services = { DataService = ... }, remoteFolder = ReplicatedStorage.Remotes
+function PondService.Start(services, remoteFolder)
+	DataService = services and services.DataService
+	remotes = remoteFolder
 	for _, pond in ponds:GetChildren() do
 		if pond:IsA("Model") then
 			pond:SetAttribute("Owner", "")
-			setSign(pond, "Empty Pond", Color3.new(1, 1, 1))
+			setOwnerSign(pond, "Empty Pond", Color3.new(1, 1, 1))
+			styleSign(pond:FindFirstChild("Sign_Slots"))
+			styleSign(pond:FindFirstChild("Sign_PondSize"))
+			updateSigns(pond, nil)
+			addPrompt(pond:FindFirstChild("Sign_Slots"), "Buy slots", buySlots)
+			addPrompt(pond:FindFirstChild("Sign_PondSize"), "Bigger pond", buySize)
 		end
 	end
 	Players.PlayerAdded:Connect(assign)
 	Players.PlayerRemoving:Connect(free)
 	for _, plr in Players:GetPlayers() do assign(plr) end
+	if not DataService then return end
+
+	-- income every second + walk-in deposits twice a second
+	task.spawn(function()
+		local tick = 0
+		while true do
+			task.wait(0.5)
+			tick += 1
+			local now = os.time()
+			for _, plr in Players:GetPlayers() do
+				local data = DataService.Get(plr)
+				local pond = PondService.GetPond(plr)
+				if data and pond then
+					if #data.Carried > 0 then
+						local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+						local c = center(pond)
+						if root and Vector2.new(root.Position.X - c.X, root.Position.Z - c.Z).Magnitude < DEPOSIT_RADIUS
+							and math.abs(root.Position.Y - floorY(pond)) < 15 then
+							deposit(plr)
+						end
+					end
+					if tick % 2 == 0 then
+						local income = PondService.IncomeOf(data)
+						DataService.Update(plr, function(d)
+							d.Coins += income
+							d.LastSeen = now
+						end)
+						if income > 0 then updateBillboard(pond, plr, data) end
+						updateSigns(pond, data)
+					end
+				end
+			end
+		end
+	end)
 end
 
 return PondService

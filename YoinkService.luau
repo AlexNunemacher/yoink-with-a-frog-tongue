@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local CritterModels = require(script.Parent:WaitForChild("CritterModels"))
 
 local YoinkService = {}
 local DataService
@@ -68,25 +69,6 @@ local function makeBug(kind, cf)
 	return m
 end
 
-local function makeDuckling(cf)
-	local m = Instance.new("Model")
-	m.Name = "Duckling"
-	local yellow = Color3.fromRGB(255, 214, 60)
-	local body = part(m, "Body", Enum.PartType.Block, Vector3.new(2.2, 1.8, 2.6), yellow, cf)
-	part(m, "Head", Enum.PartType.Block, Vector3.new(1.6, 1.5, 1.5), yellow, cf * CFrame.new(0, 1.4, -1))
-	part(m, "Beak", Enum.PartType.Block, Vector3.new(0.9, 0.35, 0.6), Color3.fromRGB(255, 140, 30), cf * CFrame.new(0, 1.2, -2))
-	part(m, "Eye", Enum.PartType.Block, Vector3.new(0.25, 0.35, 0.1), Color3.fromRGB(25, 25, 30), cf * CFrame.new(-0.45, 1.6, -1.78))
-	part(m, "Eye", Enum.PartType.Block, Vector3.new(0.25, 0.35, 0.1), Color3.fromRGB(25, 25, 30), cf * CFrame.new(0.45, 1.6, -1.78))
-	part(m, "Tail", Enum.PartType.Wedge, Vector3.new(1.2, 0.8, 0.8), yellow, cf * CFrame.new(0, 0.6, 1.6) * CFrame.Angles(0, math.pi, 0))
-	local glow = Instance.new("PointLight")
-	glow.Color = yellow
-	glow.Range = 8
-	glow.Brightness = 0.6
-	glow.Parent = body
-	m.PrimaryPart = body
-	return m
-end
-
 ---------------------------------------------------------------- spawning
 local areas = {} -- { part, settings, bugs = n, critters = n }
 
@@ -129,7 +111,7 @@ function spawnOne(area, typ)
 		local cf = randomPointIn(area.part, 1, 2)
 		local ground = groundBelow(cf.Position)
 		local pos = if ground then ground + Vector3.new(0, 0.95, 0) else cf.Position
-		local m = makeDuckling(CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+		local m = CritterModels.Build("Duckling", CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), { glow = true })
 		register(m, area, "Critter", "Duckling")
 	end
 end
@@ -187,7 +169,7 @@ local function weightedPick(list)
 	return list[#list]
 end
 
-local function rollCatch(kind, perfect)
+local function rollCatch(kind, perfect, zone)
 	local info = Config.Critters[kind]
 	local mutation
 	for _, mu in Config.Mutations do
@@ -195,7 +177,8 @@ local function rollCatch(kind, perfect)
 		if rng:NextNumber() < 1 / oneIn then mutation = mu; break end
 	end
 	local size = weightedPick(Config.Sizes)
-	local rate = info.Rate * size.Mult * (if mutation then mutation.Mult else 1)
+	-- coins/s in your pond: zone value x rarity x size x mutation (EconomyConfig)
+	local rate = Econ.CritterRate(zone or 1, info.Rarity, size.Mult, if mutation then mutation.Mult else 1)
 	return {
 		Id = HttpService:GenerateGUID(false),
 		Name = kind,
@@ -205,7 +188,8 @@ local function rollCatch(kind, perfect)
 		MutationColor = mutation and mutation.Color or nil,
 		OneIn = mutation and mutation.OneIn or nil,
 		Size = size.Name,
-		Rate = math.floor(rate * 10 + 0.5) / 10,
+		Rate = rate,
+		Zone = zone or 1,
 		Perfect = perfect or nil,
 	}
 end
@@ -221,7 +205,7 @@ local function endTug(player, won)
 	local m = s.target
 	local catch
 	if won and m.Parent then
-		catch = rollCatch(s.kind, s.perfect)
+		catch = rollCatch(s.kind, s.perfect, m:GetAttribute("Zone"))
 		local full = false
 		DataService.Update(player, function(d)
 			if #d.Carried >= Config.CARRY_LIMIT then full = true; return end

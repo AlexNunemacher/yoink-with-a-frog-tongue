@@ -1,0 +1,121 @@
+--[[
+	PondClient (StarterPlayer.StarterPlayerScripts, LocalScript)
+	Phase 5 client side of the Living Pond (server: PondService).
+	  - Critters in every pond swim in circles and bob (local animation only: the server just places them).
+	  - Bucky's sign prompts only show on YOUR pond.
+	  - Sounds for deposits/upgrades (Remotes.PondFx) and a "+X" coin pop over your pond while you're near it.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+
+local player = Players.LocalPlayer
+local ponds = workspace:WaitForChild("Map"):WaitForChild("PlayerPonds")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local SWIM_SPEED = 2.5 -- studs per second
+local ANIMATE_WITHIN = 220 -- studs from the camera
+
+local function center(pond)
+	local a = pond:FindFirstChild("IncomeAnchor")
+	return a and a.Position
+end
+
+---------------------------------------------------------------- swimming
+RunService.RenderStepped:Connect(function()
+	local cam = workspace.CurrentCamera
+	if not cam then return end
+	local t = os.clock()
+	for _, pond in ponds:GetChildren() do
+		local folder = pond:FindFirstChild("PondCritters")
+		local c = folder and #folder:GetChildren() > 0 and center(pond)
+		if c and (c - cam.CFrame.Position).Magnitude < ANIMATE_WITHIN then
+			for _, m in folder:GetChildren() do
+				local r = m:GetAttribute("Radius")
+				if r and m.PrimaryPart then
+					local dir = m:GetAttribute("Dir") or 1
+					local a0 = m:GetAttribute("Angle") or 0
+					local a = a0 + dir * t * SWIM_SPEED / r
+					local y = (m:GetAttribute("BaseY") or c.Y) + math.sin(t * 2.2 + a0 * 3) * 0.15
+					local pos = Vector3.new(c.X + math.cos(a) * r, y, c.Z + math.sin(a) * r)
+					local forward = Vector3.new(-math.sin(a), 0, math.cos(a)) * dir
+					m:PivotTo(CFrame.lookAt(pos, pos + forward) * CFrame.Angles(0, 0, math.sin(t * 3 + a0) * 0.06))
+				end
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------- prompts: only on my pond
+local function myPond()
+	local i = player:GetAttribute("Pond")
+	return i and ponds:FindFirstChild("Pond_" .. i)
+end
+task.spawn(function()
+	while true do
+		local mine = myPond()
+		for _, pond in ponds:GetChildren() do
+			for _, d in pond:GetDescendants() do
+				if d:IsA("ProximityPrompt") and d.Name == "BuyPrompt" then d.Enabled = pond == mine end
+			end
+		end
+		task.wait(1)
+	end
+end)
+
+---------------------------------------------------------------- feedback
+local function popOver(part: BasePart, text: string, color: Color3)
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(160, 40)
+	bb.StudsOffset = Vector3.new(0, -4, 0)
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 80
+	bb.Adornee = part
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.fromScale(1, 1)
+	l.BackgroundTransparency = 1
+	l.Text = text
+	l.TextScaled = true
+	l.TextColor3 = color
+	l.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 2
+	stroke.Color = Color3.fromRGB(40, 30, 10)
+	stroke.Parent = l
+	l.Parent = bb
+	bb.Parent = player:WaitForChild("PlayerGui")
+	TweenService:Create(bb, TweenInfo.new(1.4, Enum.EasingStyle.Quad), { StudsOffset = Vector3.new(0, 1, 0) }):Play()
+	TweenService:Create(l, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()
+	TweenService:Create(stroke, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+	task.delay(1.5, bb.Destroy, bb)
+end
+
+remotes:WaitForChild("PondFx").OnClientEvent:Connect(function(added, sold, kind)
+	if kind == "Upgrade" then
+		Sfx.Play("Unlock")
+	elseif (added or 0) > 0 then
+		Sfx.Play("Catch", 1.1)
+	elseif (sold or 0) > 0 then
+		Sfx.Play("Pop", 0.9)
+	end
+end)
+
+-- "+X" over your pond every few seconds while you're close: you SEE it earning
+task.spawn(function()
+	local GOLD = Color3.fromRGB(255, 214, 60)
+	while true do
+		task.wait(3)
+		local pond = myPond()
+		local anchor = pond and pond:FindFirstChild("IncomeAnchor")
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local rate = (ClientData.Get() or {}).CoinsPerSecond or 0
+		if anchor and root and rate > 0 and (anchor.Position - root.Position).Magnitude < 70 then
+			popOver(anchor, "+" .. Econ.Short(rate * 3) .. " coins", GOLD)
+		end
+	end
+end)
