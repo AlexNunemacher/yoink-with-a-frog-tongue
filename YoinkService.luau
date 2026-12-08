@@ -258,7 +258,6 @@ end
 
 -- item buffs (not saved: they last seconds). [player] = { luck = clock, speed = clock, magnet = clock }
 local buffs = {}
-local BASE_WALK = game:GetService("StarterPlayer").CharacterWalkSpeed
 local function buffOf(player)
 	buffs[player] = buffs[player] or {}
 	return buffs[player]
@@ -267,8 +266,15 @@ local function active(player, key): boolean
 	local b = buffs[player]
 	return b ~= nil and (b[key] or 0) > os.clock()
 end
+-- walk speed = Hop Speed stat (Coach Cricket) x Speedy Fly; jump height = Jump Power stat
 local function walkFor(player): number
-	return BASE_WALK * (if active(player, "speed") then Config.SPEEDY_FLY_MULT else 1)
+	local d = DataService.Get(player)
+	local base = if d then Econ.StatValue(d, "HopSpeed") else 16
+	return base * (if active(player, "speed") then Config.SPEEDY_FLY_MULT else 1)
+end
+local function jumpFor(player): number
+	local d = DataService.Get(player)
+	return if d then Econ.StatValue(d, "JumpPower") else 7.2
 end
 -- mutation luck: decor (Garden Gnome) x Lucky Clover
 local function luckMult(player, d): number
@@ -350,7 +356,7 @@ local function endTug(player, won)
 		local zone = m:GetAttribute("Zone") or 1
 		local full, lucky = false, false
 		DataService.Update(player, function(d)
-			if #d.Carried >= Config.CARRY_LIMIT then full = true; return end
+			if #d.Carried >= Econ.StatValue(d, "BellySize") then full = true; return end
 			local kind
 			kind, lucky = applyPity(d, s.kind, zone)
 			catch = rollCatch(kind, s.perfect, zone, luckMult(player, d), Econ.DecorBonus(d, "Size"))
@@ -386,6 +392,8 @@ local function catchBug(player, target, auto)
 	if kind ~= "GoldenFly" and since >= Econ.FIRST_GOLDEN_FLY_BY then kind = "GoldenFly" end
 	bugsSinceGolden[player] = if kind == "GoldenFly" then 0 else since
 	local gain = Config.Bugs[kind].Gain * Econ.BugGain(target:GetAttribute("Zone") or 1)
+	local d0 = DataService.Get(player)
+	if d0 then gain = math.floor(gain * Econ.TongueMult(d0.Evolution) + 0.5) end -- Bullfrog x1.5 ...
 	DataService.Update(player, function(d)
 		d.Tongue += gain
 		advanceTutorial(d, "Bug")
@@ -481,12 +489,13 @@ local function onYoink(player, target, stamp)
 	end
 	if tugs[player] then return { ok = false, reason = "busy" } end
 	local now = os.clock()
-	if now - (lastYoink[player] or 0) < Config.COOLDOWN * 0.8 then return { ok = false, reason = "cooldown" } end
 	local data = DataService.Get(player)
+	local cooldown = if data then Econ.StatValue(data, "TongueSpeed") else Config.COOLDOWN
+	if now - (lastYoink[player] or 0) < cooldown * 0.8 then return { ok = false, reason = "cooldown" } end
 	local root, hum = characterRoot(player)
 	if not (data and root) then return { ok = false, reason = "dead" } end
 	local pos = target:GetPivot().Position
-	local reach = Config.Reach(data.Tongue) + Config.REACH_LAG_MARGIN
+	local reach = Econ.ReachOf(data) + Config.REACH_LAG_MARGIN
 	if (pos - root.Position).Magnitude > reach then return { ok = false, reason = "far" } end
 	if target:GetAttribute("Busy") then return { ok = false, reason = "taken" } end
 	lastYoink[player] = now
@@ -575,20 +584,28 @@ function YoinkService.Start(services, remoteFolder)
 		buffs[plr] = nil
 	end)
 
-	-- item buffs: Speedy Fly walk speed (re-applied after respawns, removed when it runs out) and the
-	-- Magnet Moth grabbing the nearest bug in reach
+	-- walk speed + jump from Coach Cricket stats and Speedy Fly (re-applied after respawns and upgrades),
+	-- and the Magnet Moth grabbing the nearest bug in reach
 	task.spawn(function()
 		while true do
 			task.wait(Config.MAGNET_INTERVAL)
 			for plr in buffs do
-				if not plr.Parent then buffs[plr] = nil; continue end
+				if not plr.Parent then buffs[plr] = nil end
+			end
+			for _, plr in Players:GetPlayers() do
 				local root, hum = characterRoot(plr)
-				if hum and not tugs[plr] and hum.WalkSpeed > 0 and hum.WalkSpeed ~= walkFor(plr) then
+				if hum and not tugs[plr] and hum.WalkSpeed > 0 and math.abs(hum.WalkSpeed - walkFor(plr)) > 0.01 then
 					hum.WalkSpeed = walkFor(plr)
 				end
+				local jh = jumpFor(plr)
+				if hum and not tugs[plr] and hum.JumpHeight > 0 and math.abs(hum.JumpHeight - jh) > 0.01 then
+					hum.JumpHeight = jh
+					hum.JumpPower = math.sqrt(2 * workspace.Gravity * jh)
+				end
+				if not buffs[plr] then continue end
 				if root and active(plr, "magnet") and not tugs[plr] then
 					local data = DataService.Get(plr)
-					local reach = if data then Config.Reach(data.Tongue) else 0
+					local reach = if data then Econ.ReachOf(data) else 0
 					local best, bd
 					for _, m in folder:GetChildren() do
 						if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") then

@@ -18,6 +18,7 @@ local UserInputService = game:GetService("UserInputService")
 local Move = require(ReplicatedStorage:WaitForChild("MovementConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
 local player = Players.LocalPlayer
@@ -86,7 +87,9 @@ local function hookCharacter(char: Model)
 	rayParams.FilterDescendantsInstances = { char }
 	hum.StateChanged:Connect(function(_, new)
 		if new == Enum.HumanoidStateType.Jumping then
-			hopStart = os.clock()
+			-- Super Hop unlocks with the Frog evolution (Tadpoles just jump)
+			local snap = ClientData.Get()
+			hopStart = if Econ.HasAbility(snap, "Super Hop") then os.clock() else nil
 			hopAnnounced = false
 		elseif new == Enum.HumanoidStateType.Landed or new == Enum.HumanoidStateType.Running then
 			hopStart = nil

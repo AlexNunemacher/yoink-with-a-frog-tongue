@@ -118,7 +118,7 @@ function EconomyConfig.CritterRate(zone: number, rarity: string?, sizeMult: numb
 	local r = z.CritterRate * (EconomyConfig.RarityRate[rarity or "Common"] or 1) * (sizeMult or 1) * (mutationMult or 1)
 	return math.floor(r * 10 + 0.5) / 10
 end
--- evolution coin multiplier (Phase 7 evolves you; until then everyone is x1)
+-- evolution coin multiplier
 function EconomyConfig.CoinMult(evolution: string?): number
 	for _, e in EconomyConfig.Evolutions do
 		if e.Name == evolution then return e.CoinMult end
@@ -144,24 +144,54 @@ EconomyConfig.Stats = {
 	HopSpeed = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 16, 30) end, Unit = "walk speed" },
 	JumpPower = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 7.2, 15) end, Unit = "jump height" },
 	TongueSpeed = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 0.35, 0.19) end, Unit = "s cooldown" },
-	Stickiness = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 0, 14) end, Unit = "+ swing range" },
-	BellySize = { Base = 60, Growth = 1.75, MaxLevel = 16, Effect = function(l) return 4 + math.floor(l / 2) end, Unit = "critters carried" },
+	Stickiness = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 0, 8) end, Unit = "+ studs reach" }, -- was swing range (swing removed in Phase 6)
+	BellySize = { Base = 80, Growth = 2.6, MaxLevel = 8, Effect = function(l) return 4 + l end, Unit = "critters carried" }, -- +1 every level (4 -> 12)
 }
+-- the order Coach Cricket's cards show them in (MenuCoachCricket Stat_1..5)
+EconomyConfig.STAT_ORDER = { "TongueSpeed", "Stickiness", "JumpPower", "HopSpeed", "BellySize" }
 function EconomyConfig.StatCost(stat: string, level: number): number
 	local s = EconomyConfig.Stats[stat]
 	return math.floor(s.Base * s.Growth ^ level)
+end
+-- saved levels start at 1 (= nothing bought yet), so "bought" = saved level - 1
+function EconomyConfig.StatBought(data, stat: string): number
+	return math.max(((data.Stats and data.Stats[stat]) or 1) - 1, 0)
+end
+function EconomyConfig.StatValue(data, stat: string): number
+	return EconomyConfig.Stats[stat].Effect(EconomyConfig.StatBought(data, stat))
+end
+-- tongue reach in studs: tongue length (YoinkConfig.Reach) + Stickiness
+function EconomyConfig.ReachOf(data): number
+	local Yoink = require(script.Parent:WaitForChild("YoinkConfig"))
+	return Yoink.Reach(data.Tongue or 0) + EconomyConfig.StatValue(data, "Stickiness")
+end
+function EconomyConfig.EvolutionIndex(name: string?): number
+	for i, e in EconomyConfig.Evolutions do
+		if e.Name == name then return i end
+	end
+	return 1
+end
+function EconomyConfig.TongueMult(evolution: string?): number
+	return EconomyConfig.Evolutions[EconomyConfig.EvolutionIndex(evolution)].TongueMult
+end
+function EconomyConfig.HasAbility(data, ability: string): boolean
+	for i = 1, EconomyConfig.EvolutionIndex(data.Evolution) do
+		if table.find(EconomyConfig.Evolutions[i].Unlocks, ability) then return true end
+	end
+	return false
 end
 
 ---------------------------------------------------------------- Lollipop Gym strength + tug-of-war (Phase 7)
 -- Lollipops: buy once, then each lick gives Power strength. ~x10 power per tier, ~x12 price.
 EconomyConfig.Lollipops = {
-	{ Name = "Lil' Lolly", Cost = 1, Power = 1 },
-	{ Name = "Swirl Pop", Cost = 150, Power = 6 },
-	{ Name = "Jawbreaker", Cost = 2_000, Power = 50 },
-	{ Name = "Mega Sucker", Cost = 25_000, Power = 450 },
-	{ Name = "Rainbow Whirl", Cost = 300_000, Power = 4_000 },
-	{ Name = "Cosmic Candy", Cost = 4_000_000, Power = 35_000 },
+	{ Name = "Lil' Lolly", Cost = 1, Power = 1, Rarity = "Common", Blurb = "Your very first lolly!" },
+	{ Name = "Swirl Pop", Cost = 150, Power = 6, Rarity = "Uncommon", Blurb = "Swirly and strong." },
+	{ Name = "Jawbreaker", Cost = 2_000, Power = 50, Rarity = "Rare", Blurb = "Crunchy power." },
+	{ Name = "Mega Sucker", Cost = 25_000, Power = 450, Rarity = "Epic", Blurb = "Bigger than your head." },
+	{ Name = "Rainbow Whirl", Cost = 300_000, Power = 4_000, Rarity = "Legendary", Blurb = "So many colors." },
+	{ Name = "Cosmic Candy", Cost = 4_000_000, Power = 35_000, Rarity = "Mythic", Blurb = "Tastes like stars." },
 }
+-- buy them in order; you always lick with the best one you own. Licking = standing on the gym pad.
 EconomyConfig.LICKS_PER_SECOND = 2
 -- tug: each tap adds TapPower(strength); critters pull back Pull(zone, rarity) per second.
 EconomyConfig.HOLD_TAP_RATE = 6 -- holding the button taps this fast (all ages); mashing can go up to 14/s

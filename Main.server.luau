@@ -45,6 +45,9 @@ remote("RemoteEvent", "Notice") -- server -> client: short message over your hea
 -- Phase 5: pond
 remote("RemoteEvent", "PondFx") -- server -> client: (added, sold, kind?) splash/upgrade sound at your pond
 remote("RemoteFunction", "CritterAction") -- client -> server: ("ToPond"|"Sell"|"Favorite"|"SellAll", id) -> ok, message
+-- Phase 7: training (handled by TrainingService)
+remote("RemoteFunction", "Train") -- client -> server: ("Lollipop", i) | ("Stat", name) | ("Evolve") -> ok, message
+remote("RemoteEvent", "TrainFx") -- server -> client: (power) after each lick at the Lollipop Gym
 
 -- codes live on the server only (clients can't see the list)
 local CODES = {
@@ -68,6 +71,7 @@ local function snapshot(data)
 		Coins = data.Coins,
 		Tongue = data.Tongue,
 		Strength = data.Strength,
+		Lollipops = data.Lollipops,
 		Evolution = data.Evolution,
 		Stats = data.Stats,
 		Carried = data.Carried,
@@ -141,5 +145,6 @@ PondService.Start({ DataService = DataService }, remotes)
 DataService.Start()
 require(Services:WaitForChild("YoinkService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("GateService")).Start({ DataService = DataService }, remotes)
+require(Services:WaitForChild("TrainingService")).Start({ DataService = DataService }, remotes)
 
 -- pond income, deposits and offline earnings now live in PondService (Phase 5)

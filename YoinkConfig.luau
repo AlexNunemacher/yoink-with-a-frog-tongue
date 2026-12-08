@@ -12,10 +12,10 @@ function YoinkConfig.Reach(tongue: number): number
 end
 YoinkConfig.REACH_LAG_MARGIN = 6 -- extra studs the server allows for lag
 
-YoinkConfig.COOLDOWN = 0.35 -- seconds between yoinks (Tongue Speed will lower this later)
+YoinkConfig.COOLDOWN = 0.35 -- default seconds between yoinks (the Tongue Speed stat lowers it: EconomyConfig.Stats)
 YoinkConfig.TONGUE_OUT = 0.09 -- seconds for the tongue to reach the target
 YoinkConfig.TONGUE_BACK = 0.14
-YoinkConfig.CARRY_LIMIT = 4 -- critters you can carry before visiting your pond (hotbar slots 2-5)
+YoinkConfig.CARRY_LIMIT = 4 -- starting belly; the Belly Size stat raises it to 12 (EconomyConfig.Stats)
 
 -- bugs: yoink = instant, they add tongue length
 -- Gain is multiplied by the zone's BugGain (EconomyConfig). Golden Flies come from GoldenChance + pity,

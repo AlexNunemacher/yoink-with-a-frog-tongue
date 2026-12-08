@@ -9,9 +9,10 @@ return {
 	-- currencies / growth
 	Coins = 0,
 	Tongue = 0, -- tongue length in studs (+1 per bug)
-	Strength = 1, -- Lollipop Gym level
-	Evolution = "Frog",
-	Stats = { TongueSpeed = 1, Stickiness = 1, JumpPower = 1, HopSpeed = 1, BellySize = 1 },
+	Strength = 1, -- grows by licking lollipops at the Lollipop Gym (Phase 7)
+	Lollipops = 0, -- best lollipop owned (index in EconomyConfig.Lollipops, bought in order)
+	Evolution = "Tadpole", -- EconomyConfig.Evolutions; Frog is free at 100 👅 (unlocks Super Hop)
+	Stats = { TongueSpeed = 1, Stickiness = 1, JumpPower = 1, HopSpeed = 1, BellySize = 1 }, -- 1 = nothing bought yet
 
 	-- critters: { Id, Name, Rarity, Mutation?, Size?, Rate, Favorite? }
 	Carried = {},

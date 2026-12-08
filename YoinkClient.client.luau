@@ -185,7 +185,7 @@ local function basePos(m: Instance): Vector3
 	return if typeof(base) == "CFrame" then base.Position else (m :: Model):GetPivot().Position
 end
 
-local function pickTarget(root: BasePart, tongue: number): Instance?
+local function pickTarget(root: BasePart, reach: number): Instance?
 	local best, bestScore = nil, math.huge
 	local pointer = if touchOnly then camera.ViewportSize / 2 else UserInputService:GetMouseLocation()
 	local function consider(m: Instance, reach: number, bonus: number)
@@ -200,7 +200,7 @@ local function pickTarget(root: BasePart, tongue: number): Instance?
 		if (touchOnly or px < 160) and score < bestScore then best, bestScore = m, score end
 	end
 	for m in bobbers do
-		if m.Parent and not m:GetAttribute("Busy") then consider(m, Config.Reach(tongue), 0) end
+		if m.Parent and not m:GetAttribute("Busy") then consider(m, reach, 0) end
 	end
 	return best
 end
@@ -231,7 +231,7 @@ RunService.RenderStepped:Connect(function()
 		anneau.Visible = false
 		return
 	end
-	target = pickTarget(root, snap.Tongue)
+	target = pickTarget(root, Econ.ReachOf(snap)) -- tongue length + Stickiness
 	highlight.Adornee = target
 
 	-- Perfect Yoink ring over critters
@@ -256,7 +256,7 @@ local function fire()
 	if tugging then return end
 	local now = os.clock()
 	local m = target
-	if now - lastFire < Config.COOLDOWN then return end
+	if now - lastFire < (if ClientDataReady then Econ.StatValue(ClientData.Get(), "TongueSpeed") else Config.COOLDOWN) then return end -- Tongue Speed stat
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not (root and ClientDataReady) then return end
@@ -274,7 +274,7 @@ local function fire()
 			local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
 			dir = ray.Direction
 		end
-		local endPos = (mouthCFrame(char) or root.CFrame).Position + dir.Unit * Config.Reach(snap.Tongue) * 0.6
+		local endPos = (mouthCFrame(char) or root.CFrame).Position + dir.Unit * Econ.ReachOf(snap) * 0.6
 		drawTongue(char, function() return endPos end, false)
 		return
 	end
