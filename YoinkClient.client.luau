@@ -10,7 +10,7 @@
 	Phase 4: TONGUE SWING.
 	  - SwingPoint knobs are targets too, inside MovementConfig.SwingRange(tongue).
 	  - Yoink a knob: the tongue sticks and you swing (rope + upright align, humanoid in Physics state).
-	  - Move keys / stick / thumbstick pump the swing. Jump or Yoink again lets go with a boost.
+	  - Scripted arc: swoop under the flower and get flung forward + up at the top. Jump or Yoink lets go early.
 	  - Yoink another knob while swinging: let go and grab it straight away (chain swings).
 	Inputs: left click, E, gamepad R2, the mobile YOINK button. Let go: Jump (any device) or Yoink.
 ]]
@@ -195,7 +195,7 @@ local function isKnob(m: Instance?): boolean
 end
 
 -- swing state (filled in below)
-local swing = nil :: { knob: BasePart, rope: RopeConstraint, align: AlignOrientation, a0: Attachment, a1: Attachment, tongue: any, started: number, jumpWasDown: boolean }?
+local swing = nil :: { knob: BasePart, tongue: any, started: number, jumpWasDown: boolean, forward: Vector3, length: number, from: Vector3 }?
 
 local function pickTarget(root: BasePart, tongue: number): Instance?
 	local best, bestScore = nil, math.huge
@@ -281,26 +281,49 @@ local function setFrogGroup(char: Model?, group: string)
 	end
 end
 
+-- The swing is a scripted "Tarzan" arc, not a physics pendulum: grab -> swoop down under the
+-- flower -> fling out forward and up. Cliffs and leaves can't block it, and it needs no pumping
+-- (works for every age). Jump or Yoink during the arc lets go early; Yoink another knob to chain.
+local function flingVelocity(s)
+	return s.forward * Move.SWING_RELEASE_FORWARD + Vector3.new(0, Move.SWING_RELEASE_UP, 0)
+end
+
 local function endSwing(boost: boolean)
 	local s = swing
 	if not s then return end
 	swing = nil
 	s.tongue.Release()
-	s.rope:Destroy(); s.align:Destroy(); s.a0:Destroy(); s.a1:Destroy()
 	SwingFx:FireServer(nil)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if hum and hum.Health > 0 then hum:ChangeState(Enum.HumanoidStateType.Freefall) end
 	-- back to normal collisions once we've flown clear of the flower
-	task.delay(0.5, function()
+	task.delay(0.6, function()
 		if not swing and player.Character == char then setFrogGroup(char, "Default") end
 	end)
-	if boost and root then
-		local v = root.AssemblyLinearVelocity
-		local flat = Vector3.new(v.X, 0, v.Z) * Move.SWING_RELEASE_BOOST
-		root.AssemblyLinearVelocity = Vector3.new(flat.X, math.max(v.Y, 0) + Move.SWING_RELEASE_UP, flat.Z)
-		Sfx.Play("Swoosh", 0.9 + math.random() * 0.2)
+	if root then
+		root.AssemblyLinearVelocity = if boost then flingVelocity(s) else Vector3.zero
+		if boost then Sfx.Play("Swoosh", 0.9 + math.random() * 0.2) end
+	end
+	-- the default Humanoid brakes in the air when no move key is held, which killed the fling after
+	-- ~0.2 s. Keep the forward speed until we land (steering with move keys takes over).
+	if boost and root and hum then
+		local keep = s.forward * Move.SWING_RELEASE_FORWARD
+		local untilT = os.clock() + 2
+		local conn
+		conn = RunService.Heartbeat:Connect(function()
+			local st = hum:GetState()
+			if swing or os.clock() > untilT or hum.Health <= 0 or not root.Parent
+				or st == Enum.HumanoidStateType.Landed or st == Enum.HumanoidStateType.Running then
+				conn:Disconnect()
+				return
+			end
+			if hum.MoveDirection.Magnitude < 0.1 then
+				local v = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(keep.X, v.Y, keep.Z)
+			end
+		end)
 	end
 end
 
@@ -311,62 +334,39 @@ local function startSwing(knob: BasePart)
 	if not (root and hum and hum.Health > 0) then return end
 	if swing then endSwing(false) end
 
-	local a0 = Instance.new("Attachment")
-	a0.Name = "SwingA0"
-	a0.Parent = root
-	local a1 = Instance.new("Attachment")
-	a1.Name = "SwingA1"
-	a1.Parent = knob
-	a1.WorldPosition = knob.Position
-
-	local dist = (knob.Position - root.Position).Magnitude
-	local rope = Instance.new("RopeConstraint")
-	rope.Attachment0, rope.Attachment1 = a0, a1
-	rope.Visible = false
-	rope.Length = dist
-	rope.WinchEnabled = true
-	rope.WinchTarget = math.max(dist * Move.SWING_REEL, Move.SWING_MIN_LENGTH)
-	rope.WinchSpeed = 40
-	rope.WinchForce = root.AssemblyMass * 600
-	rope.WinchResponsiveness = 60
-	rope.Parent = root
-
-	-- keep the frog upright and facing where it's going
-	local align = Instance.new("AlignOrientation")
-	align.Mode = Enum.OrientationAlignmentMode.OneAttachment
-	align.Attachment0 = a0
-	align.MaxTorque = 1e7
-	align.Responsiveness = 25
-	align.CFrame = root.CFrame.Rotation
-	align.Parent = root
+	-- swing toward (and past) the flower; if we're right under it, swing where the camera looks
+	local toKnob = Vector3.new(knob.Position.X - root.Position.X, 0, knob.Position.Z - root.Position.Z)
+	local look = camera.CFrame.LookVector
+	local forward = if toKnob.Magnitude > 3 then toKnob.Unit else Vector3.new(look.X, 0, look.Z).Unit
+	local length = math.clamp((knob.Position - root.Position).Magnitude * 0.75, Move.SWING_LENGTH_MIN, Move.SWING_LENGTH_MAX)
 
 	hum:ChangeState(Enum.HumanoidStateType.Physics)
 	setFrogGroup(char, "SwingingFrog")
 	local tongue = drawTongue(char, function() return knob.Position end, true)
-	swing = { knob = knob, rope = rope, align = align, a0 = a0, a1 = a1, tongue = tongue, started = os.clock(), jumpWasDown = true }
+	swing = {
+		knob = knob, tongue = tongue, started = os.clock(), jumpWasDown = true,
+		forward = forward, length = length, from = root.Position,
+	}
 	SwingFx:FireServer(knob)
 	Sfx.Play("Grab", 0.95 + math.random() * 0.15)
-	-- a small kick in the facing direction so grabbing from standing still starts a swing
-	local v = root.AssemblyLinearVelocity
-	local flat = Vector3.new(v.X, 0, v.Z)
-	if flat.Magnitude < 15 then
-		local look = root.CFrame.LookVector
-		root.AssemblyLinearVelocity = v + Vector3.new(look.X, 0, look.Z).Unit * 18
-	end
 end
 
-RunService.Heartbeat:Connect(function(dt)
+-- where the frog is at arc angle a (radians from straight down; negative = behind the flower)
+local function arcPoint(s, a)
+	return s.knob.Position + s.forward * (s.length * math.sin(a)) - Vector3.new(0, s.length * math.cos(a), 0)
+end
+
+RunService.Heartbeat:Connect(function()
 	local s = swing
 	if not s then return end
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not (root and hum and hum.Health > 0 and s.knob.Parent) or os.clock() - s.started > Move.SWING_MAX_TIME then
+	if not (root and hum and hum.Health > 0 and s.knob.Parent) then
 		endSwing(false)
 		return
 	end
-	-- Jump lets go. JumpRequest doesn't fire in the Physics state, so read the jump input itself:
-	-- keys/gamepad directly, the touch jump button through Humanoid.Jump
+	-- Jump lets go early. JumpRequest doesn't fire in the Physics state, so read the jump input itself
 	-- (only a fresh press counts, so holding Jump from before the grab doesn't drop you)
 	local jumpDown = hum.Jump or UserInputService:IsKeyDown(Enum.KeyCode.Space)
 		or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA)
@@ -377,20 +377,28 @@ RunService.Heartbeat:Connect(function(dt)
 		endSwing(true)
 		return
 	end
-	-- the humanoid would stand back up; keep it in Physics while hanging
 	if hum:GetState() ~= Enum.HumanoidStateType.Physics then hum:ChangeState(Enum.HumanoidStateType.Physics) end
-	-- pump: push in the move direction (camera-relative, from the control module)
-	local md = hum.MoveDirection
-	local v = root.AssemblyLinearVelocity
-	if md.Magnitude > 0.05 then
-		v += md.Unit * Move.SWING_PUMP * dt
+
+	local t = os.clock() - s.started
+	local a0, a1 = math.rad(Move.SWING_START_ANGLE), math.rad(Move.SWING_END_ANGLE)
+	local pos
+	if t < Move.SWING_GRAB_TIME then
+		-- the tongue yanks you to the start of the arc
+		local u = t / Move.SWING_GRAB_TIME
+		pos = s.from:Lerp(arcPoint(s, a0), u * u * (3 - 2 * u))
+	else
+		local u = math.min((t - Move.SWING_GRAB_TIME) / Move.SWING_TIME, 1)
+		-- fast at the bottom, slow at the ends, like a real pendulum
+		local a = a0 + (a1 - a0) * (1 - math.cos(math.pi * u)) / 2
+		pos = arcPoint(s, a)
+		if u >= 1 then
+			endSwing(true) -- top of the arc: fling!
+			return
+		end
 	end
-	if v.Magnitude > Move.SWING_MAX_SPEED then v = v.Unit * Move.SWING_MAX_SPEED end
-	root.AssemblyLinearVelocity = v
-	local flat = Vector3.new(v.X, 0, v.Z)
-	if flat.Magnitude > 2 then
-		s.align.CFrame = CFrame.lookAt(Vector3.zero, flat.Unit)
-	end
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	root.CFrame = CFrame.lookAt(pos, pos + s.forward)
 end)
 
 -- Jump lets go (works for keyboard, gamepad and the touch jump button)

@@ -1,0 +1,288 @@
+--[[
+	CollectionUI (StarterPlayer.StarterPlayerScripts, LocalScript)
+	Phase 6: fills two menus from real data (they held Phase 1 mock cards until now).
+	  MenuCritters: your belly + your pond. Tap a card, then To Pond / Sell / ♥ Favorite; SELL ALL sells
+	                your belly (favorites kept). The server checks everything (Remotes.CritterAction).
+	                Tags: ✓ = swimming in your pond, 🔒 = favorite (never sold or swapped out).
+	  MenuFrogedex: every critter per zone. Unknown ones show "???". Tap one for its details.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
+local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
+local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local CritterAction = remotes:WaitForChild("CritterAction")
+
+local function hex(c: Color3): string
+	return string.format("#%02X%02X%02X", c.R * 255, c.G * 255, c.B * 255)
+end
+local function rarityColor(r: string?): Color3
+	local rar = UI.Rarities and UI.Rarities[r or "Common"]
+	return rar and rar.color or Color3.new(1, 1, 1)
+end
+local function setText(label: Instance?, text: string)
+	if label and (label:IsA("TextLabel") or label:IsA("TextButton")) then label.Text = text end
+end
+local function paintCard(card, rarity)
+	local bord = card:FindFirstChild("Bord")
+	if bord and bord:IsA("UIStroke") then bord.Color = rarityColor(rarity) end
+	local icon = card:FindFirstChild("Icone")
+	if icon then icon.Image = "" end
+end
+local function ensureEmoji(card, template)
+	local e = card:FindFirstChild("Emoji")
+	if not e and template then
+		e = template:Clone()
+		e.Parent = card
+	end
+	return e
+end
+
+---------------------------------------------------------------- Critters menu
+do
+	local fen = pg:WaitForChild("MenuCritters"):WaitForChild("Fenetre")
+	local grid = fen.Corps.Grille
+	local actions = fen.Corps.Actions
+	local selLabel = actions.Selection
+	local infoValue = actions.Info:FindFirstChild("Valeur")
+	local sellAll = fen.Entete:FindFirstChild("ToutVendre")
+	local capacity = fen.Capacite:FindFirstChild("Texte")
+	local template = grid:FindFirstChild("Case_1"):Clone()
+	local emojiTemplate = template:FindFirstChild("Emoji")
+	for _, c in grid:GetChildren() do
+		if c:IsA("GuiButton") then c:Destroy() end
+	end
+
+	local selected: string? = nil
+	local lastSig = ""
+	local cards = {}
+	local byId = {}
+	local flashUntil = 0
+
+	local function describe(c)
+		local tag = (if c.Mutation then c.Mutation .. " " else "") .. c.Name
+		return '<font color="' .. (c.MutationColor or hex(rarityColor(c.Rarity))) .. '">' .. tag .. "</font>  "
+			.. (c.Size or "") .. " · " .. (c.Rarity or "")
+	end
+
+	local function showSelection()
+		local c = selected and byId[selected]
+		for id, card in cards do
+			local s = card:FindFirstChild("Lisere") and card.Lisere:FindFirstChild("Selection")
+			if s then s.Enabled = id == selected end
+		end
+		if os.clock() < flashUntil then return end
+		selLabel.RichText = true
+		selLabel.Text = if c then describe(c) else "Tap a critter"
+		setText(infoValue, if c then Econ.Short(c.Rate or 0) .. "/s" else "-")
+	end
+
+	local function flash(msg: string?)
+		if not msg or msg == "" then return end
+		flashUntil = os.clock() + 2.5
+		selLabel.RichText = false
+		selLabel.Text = msg
+		task.delay(2.6, function()
+			if os.clock() >= flashUntil then showSelection() end
+		end)
+	end
+
+	local function rebuild(snap)
+		local carried, pond = snap.Carried or {}, (snap.Pond and snap.Pond.Critters) or {}
+		local sig = {}
+		for _, c in carried do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
+		table.insert(sig, "|")
+		for _, c in pond do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
+		local s = table.concat(sig, ",") .. "#" .. tostring(snap.Pond and snap.Pond.Slots)
+		if s == lastSig then return end
+		lastSig = s
+
+		for _, card in cards do card:Destroy() end
+		table.clear(cards)
+		table.clear(byId)
+		local order = 0
+		local function addCard(c, inPond)
+			order += 1
+			byId[c.Id] = c
+			local card = template:Clone()
+			card.Name = "Case_" .. order
+			card.LayoutOrder = order
+			card:SetAttribute("Critter", c.Name)
+			card:SetAttribute("Id", c.Id)
+			paintCard(card, c.Rarity)
+			local info = Config.Critters[c.Name]
+			local e = ensureEmoji(card, emojiTemplate)
+			setText(e, info and info.Emoji or "❓")
+			setText(card:FindFirstChild("Nom"), c.Name)
+			local tag = card:FindFirstChild("Etiquette")
+			if tag then
+				local word = c.Mutation or (if c.Size and c.Size ~= "Normal" then c.Size else nil)
+				tag.Visible = word ~= nil
+				tag.Text = word and string.upper(word) or ""
+				if c.MutationColor then tag.TextColor3 = Color3.fromHex(c.MutationColor) end
+			end
+			setText(card:FindFirstChild("Quantite"), Econ.Short(c.Rate or 0) .. "/s")
+			if card:FindFirstChild("Coche") then card.Coche.Visible = inPond end
+			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = c.Favorite == true end
+			card.Parent = grid
+			card.Activated:Connect(function()
+				selected = c.Id
+				showSelection()
+			end)
+			cards[c.Id] = card
+		end
+		for _, c in carried do addCard(c, false) end
+		for _, c in pond do addCard(c, true) end
+		if selected and not byId[selected] then selected = nil end
+
+		local sellable = 0
+		for _, c in carried do if not c.Favorite then sellable += 1 end end
+		if sellAll then UI.SetButtonText(sellAll, "SELL ALL (" .. sellable .. ")") end
+		if capacity then
+			capacity.RichText = true
+			capacity.Text = ('Belly <font color="#FFD23F">%d / %d</font>   ·   Pond <font color="#7CFF6B">%d / %d</font>')
+				:format(#carried, Config.CARRY_LIMIT, #pond, snap.Pond and snap.Pond.Slots or 0)
+		end
+		showSelection()
+	end
+
+	local function act(action)
+		if action ~= "SellAll" and not selected then return flash("Tap a critter first") end
+		local ok, msg = CritterAction:InvokeServer(action, selected)
+		flash(msg)
+		return ok
+	end
+	actions.Placer.Activated:Connect(function() act("ToPond") end)
+	actions.Vendre.Activated:Connect(function() if act("Sell") then selected = nil end end)
+	actions.Favori.Activated:Connect(function() act("Favorite") end)
+	if sellAll then sellAll.Activated:Connect(function() act("SellAll") end) end
+
+	ClientData.Changed:Connect(rebuild)
+	task.spawn(function() rebuild(ClientData.Get()) end)
+end
+
+---------------------------------------------------------------- Frogedex
+do
+	local fen = pg:WaitForChild("MenuFrogedex"):WaitForChild("Fenetre")
+	local body = fen.Corps
+	local grid = body.Grille
+	local detail = body.Detail
+	local progress = body.Progression
+	local template = grid:FindFirstChild("Carte_2"):Clone()
+	local emojiTemplate = template:FindFirstChild("Emoji")
+	for _, c in grid:GetChildren() do
+		if c:IsA("GuiButton") then c:Destroy() end
+	end
+	local recompense = detail:FindFirstChild("Recompense")
+	if recompense then recompense.Visible = false end -- zone rewards come later
+
+	local ZONE_TABS = { Pond = 1, Garden = 2, Farm = 3, Jungle = 4, Safari = 5, Arctic = 6 }
+	local zone = 1
+	local rarityFilter = "All"
+	local cards = {}
+
+	local function showDetail(name, known)
+		local c = Config.Critters[name]
+		setText(detail:FindFirstChild("Emoji"), if known then c.Emoji else "❓")
+		setText(detail:FindFirstChild("Nom"), if known then string.upper(name) else "???")
+		local r = detail:FindFirstChild("Rarete")
+		if r then
+			r.RichText = true
+			r.Text = '<font color="' .. hex(rarityColor(c.Rarity)) .. '">' .. c.Rarity .. "</font>  ·  1 in "
+				.. math.max(1, math.floor(100 / c.Weight + 0.5))
+		end
+		local infos = detail:FindFirstChild("Infos")
+		setText(infos and infos:FindFirstChild("Trouve"), "Found: " .. (Config.ZONE_NAMES[c.Zone] or "?")
+			.. (if known then "" else "  ·  not caught yet"))
+		local rev = infos and infos:FindFirstChild("Revenu")
+		setText(rev and rev:FindFirstChild("Valeur"), Econ.Short(Econ.CritterRate(c.Zone, c.Rarity)) .. "/s")
+	end
+
+	local function applyFilter()
+		for _, card in cards do
+			card.Visible = rarityFilter == "All" or card:GetAttribute("Rarete") == rarityFilter
+		end
+	end
+
+	local function rebuild(snap)
+		local dex = snap.Frogedex or {}
+		for _, card in cards do card:Destroy() end
+		table.clear(cards)
+		for i, name in Config.CrittersInZone(zone) do
+			local c = Config.Critters[name]
+			local known = dex[name] == true
+			local card = template:Clone()
+			card.Name = "Carte_" .. i
+			card.LayoutOrder = i
+			card:SetAttribute("Categorie", "Critters")
+			card:SetAttribute("Rarete", c.Rarity)
+			paintCard(card, c.Rarity)
+			setText(ensureEmoji(card, emojiTemplate), if known then c.Emoji else "❓")
+			setText(card:FindFirstChild("Nom"), if known then name else "???")
+			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = not known end
+			card.Activated:Connect(function() showDetail(name, known) end)
+			card.Parent = grid
+			table.insert(cards, card)
+		end
+		applyFilter()
+		-- progress over every critter that exists so far
+		local total, found = 0, 0
+		for name in Config.Critters do
+			total += 1
+			if dex[name] then found += 1 end
+		end
+		setText(progress:FindFirstChild("Valeur"), ("Unlocked %d / %d"):format(found, total))
+		local fill = progress:FindFirstChild("Remplissage")
+		if fill then fill.Size = UDim2.new(math.max(found / total, 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
+		local first = Config.CrittersInZone(zone)[1]
+		if first then showDetail(first, dex[first] == true) end
+	end
+
+	-- zone tabs: zones without critters yet stay locked
+	for _, tab in body.Zones:GetChildren() do
+		local z = ZONE_TABS[tab:GetAttribute("Zone") or ""]
+		if tab:IsA("GuiButton") and z then
+			tab.Activated:Connect(function()
+				if #Config.CrittersInZone(z) == 0 then return end
+				zone = z
+				rebuild(ClientData.Get())
+			end)
+		end
+	end
+	-- rarity tabs (UIController also highlights them; this keeps the filter after a rebuild)
+	for _, b in fen.Onglets:GetChildren() do
+		if b:IsA("GuiButton") and b:GetAttribute("Rarete") then
+			b.Activated:Connect(function()
+				rarityFilter = b:GetAttribute("Rarete")
+				applyFilter()
+			end)
+		end
+	end
+
+	local lastDex = ""
+	ClientData.Changed:Connect(function(snap)
+		local keys = {}
+		for k in snap.Frogedex or {} do table.insert(keys, k) end
+		table.sort(keys)
+		local sig = table.concat(keys, ",")
+		if sig ~= lastDex then
+			lastDex = sig
+			rebuild(snap)
+		end
+	end)
+	task.spawn(function()
+		local snap = ClientData.Get()
+		local keys = {}
+		for k in snap.Frogedex or {} do table.insert(keys, k) end
+		table.sort(keys)
+		lastDex = table.concat(keys, ",")
+		rebuild(snap)
+	end)
+end

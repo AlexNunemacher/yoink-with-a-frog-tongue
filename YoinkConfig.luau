@@ -18,16 +18,55 @@ YoinkConfig.TONGUE_BACK = 0.14
 YoinkConfig.CARRY_LIMIT = 4 -- critters you can carry before visiting your pond (hotbar slots 2-5)
 
 -- bugs: yoink = instant, they add tongue length
+-- Gain is multiplied by the zone's BugGain (EconomyConfig). Golden Flies come from GoldenChance + pity,
+-- the rest are picked by Weight. Average gain per bug ~1.2x a Fly (the balance sim assumed ~1.3 incl. gold).
 YoinkConfig.Bugs = {
-	Fly = { Gain = 1, Weight = 90, Color = Color3.fromRGB(40, 40, 48) },
-	GoldenFly = { Gain = 5, Weight = 10, Color = Color3.fromRGB(255, 205, 40), Display = "Golden Fly" },
+	Fly = { Gain = 1, Weight = 85, Color = Color3.fromRGB(40, 40, 48) },
+	Butterfly = { Gain = 2, Weight = 10, Color = Color3.fromRGB(255, 150, 40) },
+	Dragonfly = { Gain = 3, Weight = 4, Color = Color3.fromRGB(60, 150, 255) },
+	Beetle = { Gain = 5, Weight = 1, Color = Color3.fromRGB(40, 170, 90) },
+	GoldenFly = { Gain = 5, Weight = 0, Color = Color3.fromRGB(255, 205, 40), Display = "Golden Fly" },
 }
 
--- critters: yoink starts a tug-of-war. Rate = coins per second in your pond (Phase 5).
--- Pull = how hard they pull back (progress lost per second). Phase 6 fills in the full lists.
+-- critters: yoink starts a tug-of-war. Their coins/s and pull strength come from EconomyConfig
+-- (zone x rarity). Weight = how often each one spawns in its zone (each zone's weights add up to 100).
+-- Models: CritterModels (block placeholders until Phase 12).
 YoinkConfig.Critters = {
-	Duckling = { Emoji = "🐥", Rarity = "Common", Rate = 1, Pull = 0.18, Chance = 1 },
+	-- Zone 1: Lily Marsh
+	Duckling = { Emoji = "🐥", Rarity = "Common", Zone = 1, Weight = 35 },
+	Snail = { Emoji = "🐌", Rarity = "Common", Zone = 1, Weight = 30 },
+	Turtle = { Emoji = "🐢", Rarity = "Uncommon", Zone = 1, Weight = 15 },
+	Newt = { Emoji = "🦎", Rarity = "Uncommon", Zone = 1, Weight = 10 },
+	Crayfish = { Emoji = "🦞", Rarity = "Rare", Zone = 1, Weight = 7 },
+	Koi = { Emoji = "🐟", Rarity = "Epic", Zone = 1, Weight = 2.5 },
+	Swan = { Emoji = "🦢", Rarity = "Legendary", Zone = 1, Weight = 0.5 },
+	-- Zone 2: Garden
+	Bunny = { Emoji = "🐰", Rarity = "Common", Zone = 2, Weight = 35 },
+	Caterpillar = { Emoji = "🐛", Rarity = "Common", Zone = 2, Weight = 30 },
+	Hedgehog = { Emoji = "🦔", Rarity = "Uncommon", Zone = 2, Weight = 15 },
+	Mouse = { Emoji = "🐭", Rarity = "Uncommon", Zone = 2, Weight = 10 },
+	Squirrel = { Emoji = "🐿️", Rarity = "Rare", Zone = 2, Weight = 7 },
+	Hummingbird = { Emoji = "🐦", Rarity = "Epic", Zone = 2, Weight = 2.5 },
+	Peacock = { Emoji = "🦚", Rarity = "Legendary", Zone = 2, Weight = 0.5 },
 }
+YoinkConfig.RARITY_ORDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
+YoinkConfig.ZONE_NAMES = { "Lily Marsh", "Garden", "Farm", "Jungle", "Safari", "Arctic" }
+
+-- every critter in a zone, rarest last (Frogedex order)
+function YoinkConfig.CrittersInZone(zone: number): { string }
+	local list = {}
+	for name, c in YoinkConfig.Critters do
+		if c.Zone == zone then table.insert(list, name) end
+	end
+	local rank = {}
+	for i, r in YoinkConfig.RARITY_ORDER do rank[r] = i end
+	table.sort(list, function(a, b)
+		local ca, cb = YoinkConfig.Critters[a], YoinkConfig.Critters[b]
+		if ca.Rarity ~= cb.Rarity then return rank[ca.Rarity] < rank[cb.Rarity] end
+		return ca.Weight > cb.Weight
+	end)
+	return list
+end
 
 -- tug-of-war
 YoinkConfig.TUG_START = 0.35 -- starting progress (0..1)
@@ -47,7 +86,8 @@ function YoinkConfig.RingPhase(serverTime: number): number
 end
 
 -- catch rolls
-YoinkConfig.Mutations = { -- checked in order; chance is 1 in N
+YoinkConfig.Mutations = { -- checked in order (rarest first); chance is 1 in N
+	{ Name = "Rainbow", OneIn = 250, Mult = 10, Color = "#FF7BE0" },
 	{ Name = "Golden", OneIn = 30, Mult = 5, Color = "#FFD23F" },
 }
 YoinkConfig.PERFECT_MUTATION_BOOST = 3 -- perfect yoink makes mutations 3x as likely
@@ -60,8 +100,8 @@ YoinkConfig.Sizes = {
 
 -- how many of each thing live in a spawn area
 YoinkConfig.Spawning = {
-	Tutorial = { Bugs = 7, Critters = 1, GoldenChance = 0 },
-	Default = { Bugs = 9, Critters = 2, GoldenChance = 0.08 },
+	Tutorial = { Bugs = 7, Critters = 1, GoldenChance = 0 }, -- tutorial pond: Fly + Duckling only
+	Default = { Bugs = 12, Critters = 3, GoldenChance = 0.08 },
 	RESPAWN_MIN = 3,
 	RESPAWN_MAX = 7,
 }

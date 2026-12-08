@@ -56,10 +56,31 @@ local function makeBug(kind, cf)
 	local m = Instance.new("Model")
 	m.Name = kind
 	local body = part(m, "Body", Enum.PartType.Ball, Vector3.new(0.9, 0.9, 0.9), info.Color, cf)
-	part(m, "Wing", Enum.PartType.Block, Vector3.new(0.9, 0.08, 0.5), Color3.new(1, 1, 1), cf * CFrame.new(-0.55, 0.35, 0) * CFrame.Angles(0, 0, math.rad(25)), 0.35)
-	part(m, "Wing", Enum.PartType.Block, Vector3.new(0.9, 0.08, 0.5), Color3.new(1, 1, 1), cf * CFrame.new(0.55, 0.35, 0) * CFrame.Angles(0, 0, math.rad(-25)), 0.35)
-	part(m, "Eye", Enum.PartType.Ball, Vector3.new(0.32, 0.32, 0.32), Color3.fromRGB(220, 40, 40), cf * CFrame.new(-0.2, 0.15, -0.38))
-	part(m, "Eye", Enum.PartType.Ball, Vector3.new(0.32, 0.32, 0.32), Color3.fromRGB(220, 40, 40), cf * CFrame.new(0.2, 0.15, -0.38))
+	if kind == "Butterfly" then
+		body.Size = Vector3.new(0.35, 0.35, 1)
+		local wing = Color3.fromRGB(255, 170, 60)
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(1.1, 0.06, 1.1), wing, cf * CFrame.new(-0.6, 0.1, -0.15) * CFrame.Angles(0, 0, math.rad(30)))
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(1.1, 0.06, 1.1), wing, cf * CFrame.new(0.6, 0.1, -0.15) * CFrame.Angles(0, 0, math.rad(-30)))
+		part(m, "Spot", Enum.PartType.Ball, Vector3.new(0.35, 0.1, 0.35), Color3.fromRGB(40, 30, 30), cf * CFrame.new(-0.7, 0.45, -0.1))
+		part(m, "Spot", Enum.PartType.Ball, Vector3.new(0.35, 0.1, 0.35), Color3.fromRGB(40, 30, 30), cf * CFrame.new(0.7, 0.45, -0.1))
+	elseif kind == "Dragonfly" then
+		body.Size = Vector3.new(0.3, 0.3, 1.8)
+		part(m, "Head", Enum.PartType.Ball, Vector3.new(0.5, 0.5, 0.5), info.Color, cf * CFrame.new(0, 0, -1))
+		for _, z in { -0.4, 0 } do
+			part(m, "Wing", Enum.PartType.Block, Vector3.new(1.3, 0.04, 0.3), Color3.fromRGB(200, 235, 255), cf * CFrame.new(-0.75, 0.15, z), 0.3)
+			part(m, "Wing", Enum.PartType.Block, Vector3.new(1.3, 0.04, 0.3), Color3.fromRGB(200, 235, 255), cf * CFrame.new(0.75, 0.15, z), 0.3)
+		end
+	elseif kind == "Beetle" then
+		body.Size = Vector3.new(1, 0.8, 1.2)
+		body.Material = Enum.Material.Glass -- shiny shell
+		part(m, "Head", Enum.PartType.Ball, Vector3.new(0.5, 0.5, 0.5), Color3.fromRGB(25, 60, 35), cf * CFrame.new(0, 0, -0.65))
+		part(m, "Horn", Enum.PartType.Block, Vector3.new(0.12, 0.5, 0.12), Color3.fromRGB(25, 60, 35), cf * CFrame.new(0, 0.25, -0.85) * CFrame.Angles(math.rad(-30), 0, 0))
+	else
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.9, 0.08, 0.5), Color3.new(1, 1, 1), cf * CFrame.new(-0.55, 0.35, 0) * CFrame.Angles(0, 0, math.rad(25)), 0.35)
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.9, 0.08, 0.5), Color3.new(1, 1, 1), cf * CFrame.new(0.55, 0.35, 0) * CFrame.Angles(0, 0, math.rad(-25)), 0.35)
+		part(m, "Eye", Enum.PartType.Ball, Vector3.new(0.32, 0.32, 0.32), Color3.fromRGB(220, 40, 40), cf * CFrame.new(-0.2, 0.15, -0.38))
+		part(m, "Eye", Enum.PartType.Ball, Vector3.new(0.32, 0.32, 0.32), Color3.fromRGB(220, 40, 40), cf * CFrame.new(0.2, 0.15, -0.38))
+	end
 	if kind == "GoldenFly" then
 		local s = Instance.new("Sparkles")
 		s.SparkleColor = Color3.fromRGB(255, 230, 120)
@@ -70,6 +91,26 @@ local function makeBug(kind, cf)
 end
 
 ---------------------------------------------------------------- spawning
+local function weightedPick(list)
+	local total = 0
+	for _, e in list do total += e.Weight end
+	local r = rng:NextNumber() * total
+	for _, e in list do
+		r -= e.Weight
+		if r <= 0 then return e end
+	end
+	return list[#list]
+end
+-- weighted pick lists: bugs (Golden Flies come from GoldenChance instead) and critters per zone
+local bugList = {}
+for name, b in Config.Bugs do
+	if b.Weight > 0 then table.insert(bugList, { Name = name, Weight = b.Weight }) end
+end
+local critterLists = {} -- [zone] = { { Name, Weight } }
+for name, c in Config.Critters do
+	critterLists[c.Zone] = critterLists[c.Zone] or {}
+	table.insert(critterLists[c.Zone], { Name = name, Weight = c.Weight })
+end
 local areas = {} -- { part, settings, bugs = n, critters = n }
 
 local function randomPointIn(area: BasePart, low: number, high: number)
@@ -103,7 +144,12 @@ end
 
 function spawnOne(area, typ)
 	if typ == "Bug" then
-		local kind = if rng:NextNumber() < area.settings.GoldenChance then "GoldenFly" else "Fly"
+		local kind = "Fly"
+		if rng:NextNumber() < area.settings.GoldenChance then
+			kind = "GoldenFly"
+		elseif not area.settings.Tutorial then
+			kind = weightedPick(bugList).Name
+		end
 		local cf = randomPointIn(area.part, 3, math.min(area.part.Size.Y - 1, 9))
 		local m = makeBug(kind, CFrame.new(cf.Position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 		register(m, area, "Bug", kind)
@@ -111,8 +157,11 @@ function spawnOne(area, typ)
 		local cf = randomPointIn(area.part, 1, 2)
 		local ground = groundBelow(cf.Position)
 		local pos = if ground then ground + Vector3.new(0, 0.95, 0) else cf.Position
-		local m = CritterModels.Build("Duckling", CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), { glow = true })
-		register(m, area, "Critter", "Duckling")
+		-- the tutorial pond only has Ducklings; everywhere else picks from the zone's list by Weight
+		local zone = area.part:GetAttribute("Zone") or 1
+		local kind = if area.settings.Tutorial or not critterLists[zone] then "Duckling" else weightedPick(critterLists[zone]).Name
+		local m = CritterModels.Build(kind, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), { glow = true })
+		register(m, area, "Critter", kind)
 	end
 end
 
@@ -158,15 +207,33 @@ local function characterRoot(player)
 	return root, hum
 end
 
-local function weightedPick(list)
-	local total = 0
-	for _, e in list do total += e.Weight end
-	local r = rng:NextNumber() * total
-	for _, e in list do
-		r -= e.Weight
-		if r <= 0 then return e end
+
+-- Pity (EconomyConfig.Pity): after N catches without a Rare (or better), the next catch is upgraded to a
+-- Rare from the same zone ("a rare one was hiding!"). Same for Epic and Legendary.
+local rarityRank = {}
+for i, r in Config.RARITY_ORDER do rarityRank[r] = i end
+local function applyPity(d, kind, zone)
+	d.Pity = d.Pity or {}
+	local rank = rarityRank[Config.Critters[kind].Rarity] or 1
+	local upgraded
+	for _, r in { "Legendary", "Epic", "Rare" } do
+		d.Pity[r] = (d.Pity[r] or 0) + 1
+		if not upgraded and rank < rarityRank[r] and d.Pity[r] >= Econ.Pity[r] then
+			local options = {}
+			for name, c in Config.Critters do
+				if c.Zone == zone and c.Rarity == r then table.insert(options, name) end
+			end
+			if #options > 0 then
+				kind = options[rng:NextInteger(1, #options)]
+				rank = rarityRank[r]
+				upgraded = true
+			end
+		end
 	end
-	return list[#list]
+	for _, r in { "Legendary", "Epic", "Rare" } do
+		if rank >= rarityRank[r] then d.Pity[r] = 0 end
+	end
+	return kind, upgraded
 end
 
 local function rollCatch(kind, perfect, zone)
@@ -205,15 +272,24 @@ local function endTug(player, won)
 	local m = s.target
 	local catch
 	if won and m.Parent then
-		catch = rollCatch(s.kind, s.perfect, m:GetAttribute("Zone"))
-		local full = false
+		local zone = m:GetAttribute("Zone") or 1
+		local full, lucky = false, false
 		DataService.Update(player, function(d)
 			if #d.Carried >= Config.CARRY_LIMIT then full = true; return end
+			local kind
+			kind, lucky = applyPity(d, s.kind, zone)
+			catch = rollCatch(kind, s.perfect, zone)
+			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
-			d.Frogedex[s.kind] = true
+			d.Frogedex[kind] = true
 			advanceTutorial(d, "Critter")
 		end)
 		if full then catch = { Full = true } end
+		if lucky and catch then
+			task.delay(1.5, function()
+				if player.Parent then remotes.Notice:FireClient(player, "LUCKY! A " .. catch.Rarity .. " " .. catch.Name .. " was hiding in there!") end
+			end)
+		end
 		removeAndRespawn(m)
 	elseif m.Parent then
 		m:SetAttribute("Busy", nil) -- it got away; someone else can try

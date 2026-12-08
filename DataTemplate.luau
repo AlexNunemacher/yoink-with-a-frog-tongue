@@ -18,6 +18,7 @@ return {
 	Pond = { Slots = 6, Size = "Lily Pond", Critters = {}, Decor = {}, Upgrades = {} }, -- Phase 5: EconomyConfig.Pond
 	LastSeen = 0, -- os.time() of the last income tick (offline earnings)
 	Frogedex = {}, -- [critterName] = true
+	Pity = { Rare = 0, Epic = 0, Legendary = 0 }, -- catches since the last critter of that rarity or better
 	Items = { LuckyYoinks = 0 },
 
 	-- progress

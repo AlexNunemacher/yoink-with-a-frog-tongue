@@ -11,13 +11,15 @@ local MovementConfig = {}
 function MovementConfig.SwingRange(tongue: number): number
 	return math.min(YoinkConfig.Reach(tongue) + 18, 80)
 end
-MovementConfig.SWING_REEL = 0.55 -- the tongue reels in to this much of the grab distance (yanks you up)
-MovementConfig.SWING_MIN_LENGTH = 8
-MovementConfig.SWING_PUMP = 40 -- studs/s² pushed in the move direction while swinging
-MovementConfig.SWING_MAX_SPEED = 70 -- tested: 70/95 flung the frog over the knob
-MovementConfig.SWING_RELEASE_UP = 28 -- upward kick when you let go
-MovementConfig.SWING_RELEASE_BOOST = 1.15 -- horizontal speed multiplier when you let go
-MovementConfig.SWING_MAX_TIME = 10 -- seconds before the tongue lets go by itself
+-- the swing is a scripted arc (YoinkClient): grab -> swoop under the flower -> fling at the top
+MovementConfig.SWING_LENGTH_MIN = 10 -- tongue length while swinging = 75% of the grab distance, kept in this range
+MovementConfig.SWING_LENGTH_MAX = 28
+MovementConfig.SWING_GRAB_TIME = 0.18 -- seconds for the tongue to yank you to the start of the arc
+MovementConfig.SWING_TIME = 1.0 -- seconds for the swoop
+MovementConfig.SWING_START_ANGLE = -40 -- degrees from straight down (behind the flower)
+MovementConfig.SWING_END_ANGLE = 70 -- degrees (in front, near the top): you let go here
+MovementConfig.SWING_RELEASE_FORWARD = 50 -- fling speed forward (studs/s)
+MovementConfig.SWING_RELEASE_UP = 70 -- fling speed up (70 = about +12 studs at gravity 196: clears the Garden ledge from the 2nd flower)
 
 -- Super Hop: keep holding Jump after takeoff to hop higher (up to about 2x)
 MovementConfig.HOP_HOLD_TIME = 0.4 -- seconds of extra lift while held

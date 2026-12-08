@@ -213,7 +213,7 @@ local function notice(player, text)
 end
 
 local function deposit(player)
-	local added, swapped, sold, soldCoins = 0, 0, 0, 0
+	local added, swapped, sold, soldCoins, kept = 0, 0, 0, 0, {}
 	DataService.Update(player, function(d)
 		local pondList = d.Pond.Critters
 		-- best critters first, so they get the free slots / win the swaps
@@ -233,14 +233,19 @@ local function deposit(player)
 					out = worst
 					swapped += 1
 				end
-				local value = math.max(5, math.floor((out.Rate or 0) * P.SELL_SECONDS))
-				d.Coins += value
-				soldCoins += value
-				sold += 1
+				if out == c and c.Favorite then
+					table.insert(kept, c) -- favorites are never sold: it stays in your belly
+				else
+					local value = math.max(5, math.floor((out.Rate or 0) * P.SELL_SECONDS))
+					d.Coins += value
+					soldCoins += value
+					sold += 1
+				end
 			end
 			d.Frogedex[c.Name] = true
 		end
 		table.clear(d.Carried)
+		for _, c in kept do table.insert(d.Carried, c) end
 		if (added > 0 or swapped > 0) and d.Tutorial == 3 then -- tutorial: "PLACE IT IN YOUR POND!"
 			d.Tutorial = 4
 			d.TutorialProgress = 0
@@ -250,6 +255,7 @@ local function deposit(player)
 	if added > 0 then table.insert(parts, ("+%d critter%s in your pond!"):format(added, if added > 1 then "s" else "")) end
 	if swapped > 0 then table.insert(parts, ("%d better one%s swapped in"):format(swapped, if swapped > 1 then "s" else "")) end
 	if sold > 0 then table.insert(parts, ("Pond full: sold %d for %s coins. Buy slots at the sign!"):format(sold, Econ.Short(soldCoins))) end
+	if #kept > 0 then table.insert(parts, ("%d favorite%s kept in your belly (pond full)"):format(#kept, if #kept > 1 then "s" else "")) end
 	notice(player, table.concat(parts, " · "))
 	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, added + swapped, sold) end
 	refresh(player)
@@ -314,6 +320,70 @@ local function addPrompt(sign, action, onBuy)
 	pp.RequiresLineOfSight = false
 	pp.Parent = sign
 	pp.Triggered:Connect(function(player) onBuy(player, sign.Parent) end)
+end
+
+---------------------------------------------------------------- Critters menu actions (Remotes.CritterAction)
+-- action: "ToPond" | "Sell" | "Favorite" | "SellAll", id: the critter's Id -> (ok, message)
+local lastAction = {}
+local function findCritter(d, id)
+	for i, c in d.Carried do if c.Id == id then return d.Carried, i, c end end
+	for i, c in d.Pond.Critters do if c.Id == id then return d.Pond.Critters, i, c end end
+end
+local function sellValue(c)
+	return math.max(5, math.floor((c.Rate or 0) * P.SELL_SECONDS))
+end
+
+local function onCritterAction(player, action, id)
+	local t = os.clock()
+	if t - (lastAction[player] or 0) < 0.2 then return false, "" end
+	lastAction[player] = t
+	local data = DataService.Get(player)
+	local pond = PondService.GetPond(player)
+	if not (data and pond) or type(action) ~= "string" then return false, "" end
+
+	if action == "ToPond" then
+		if #data.Carried == 0 then return false, "Your belly is empty!" end
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local c = center(pond)
+		if not root or Vector2.new(root.Position.X - c.X, root.Position.Z - c.Z).Magnitude > 60 then
+			return false, "Walk to your pond to drop critters off!"
+		end
+		deposit(player)
+		return true, ""
+	elseif action == "SellAll" then
+		local n, coins = 0, 0
+		DataService.Update(player, function(d)
+			for i = #d.Carried, 1, -1 do
+				local c = d.Carried[i]
+				if not c.Favorite then
+					coins += sellValue(c)
+					n += 1
+					table.remove(d.Carried, i)
+				end
+			end
+			d.Coins += coins
+		end)
+		if n == 0 then return false, "Nothing to sell (favorites are kept)" end
+		return true, ("Sold %d for %s coins"):format(n, Econ.Short(coins))
+	end
+
+	if type(id) ~= "string" then return false, "" end
+	local list, i, c = findCritter(data, id)
+	if not c then return false, "That critter is gone" end
+	if action == "Favorite" then
+		DataService.Update(player, function() c.Favorite = if c.Favorite then nil else true end)
+		return true, if c.Favorite then "Favorited: it won't be sold or swapped out" else "Unfavorited"
+	elseif action == "Sell" then
+		if c.Favorite then return false, "Unfavorite it first (♥)" end
+		local value = sellValue(c)
+		DataService.Update(player, function(d)
+			table.remove(list, i)
+			d.Coins += value
+		end)
+		if list == data.Pond.Critters then refresh(player) end
+		return true, ("Sold %s for %s coins"):format(c.Name, Econ.Short(value))
+	end
+	return false, ""
 end
 
 ---------------------------------------------------------------- join / leave
@@ -385,7 +455,13 @@ function PondService.Start(services, remoteFolder)
 		end
 	end
 	Players.PlayerAdded:Connect(assign)
-	Players.PlayerRemoving:Connect(free)
+	Players.PlayerRemoving:Connect(function(plr)
+		free(plr)
+		lastAction[plr] = nil
+	end)
+	if remotes and remotes:FindFirstChild("CritterAction") then
+		remotes.CritterAction.OnServerInvoke = onCritterAction
+	end
 	for _, plr in Players:GetPlayers() do assign(plr) end
 	if not DataService then return end
 

@@ -108,10 +108,7 @@ RunService.Heartbeat:Connect(function(dt)
 		local held = os.clock() - hopStart
 		if held <= Move.HOP_HOLD_TIME and v.Y > 0 and jumpHeld(hum) then
 			root.AssemblyLinearVelocity = v + Vector3.new(0, Move.HOP_ACCEL * dt, 0)
-			if held > Move.HOP_HOLD_TIME * 0.6 and not hopAnnounced then
-				hopAnnounced = true
-				Sfx.Play("Boing", 1.25, 0.7)
-			end
+			-- (no sound here: a boing on every held jump got annoying fast)
 		elseif held > Move.HOP_HOLD_TIME or not jumpHeld(hum) then
 			hopStart = nil
 		end

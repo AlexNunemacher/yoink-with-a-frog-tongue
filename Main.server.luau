@@ -43,6 +43,7 @@ local SwingFx = remote("RemoteEvent", "SwingFx") -- client -> server -> other cl
 remote("RemoteEvent", "Notice") -- server -> client: short message over your head
 -- Phase 5: pond
 remote("RemoteEvent", "PondFx") -- server -> client: (added, sold, kind?) splash/upgrade sound at your pond
+remote("RemoteFunction", "CritterAction") -- client -> server: ("ToPond"|"Sell"|"Favorite"|"SellAll", id) -> ok, message
 
 -- relay swing tongues so other players see them (only a SwingPoint knob, or nil to let go)
 local CollectionService = game:GetService("CollectionService")
