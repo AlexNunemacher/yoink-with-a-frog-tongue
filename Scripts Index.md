@@ -14,6 +14,9 @@ Every script in the Studio place, where it lives, and what it does. New ones use
 | Template | Module | `ServerScriptService.Services.DataService` (copy: `Scripts/DataTemplate.luau`) | Data | The shape of one player's save. Add new fields here; old saves get them automatically |
 | PondService | Module | `ServerScriptService.Services` (copy: `Scripts/PondService.luau`) | [[Map Design]] | Gives each joining player a free `Pond_1..8` (Owner attribute + sign), frees it on leave |
 | ClientData | Module | `ReplicatedStorage` (copy: `Scripts/ClientData.luau`) | Data | Client copy of the player's data: Get, Changed, ServerNow, SetSetting, RedeemCode |
+| YoinkConfig | Module | `ReplicatedStorage` (copy: `Scripts/YoinkConfig.luau`) | [[Catch Mechanic]] | Shared balance numbers: reach formula, cooldown, bugs, critters, tug, Perfect ring timing, mutations, sizes, spawn counts |
+| YoinkService | Module | `ServerScriptService.Services` (copy: `Scripts/YoinkService.luau`) | [[Catch Mechanic]] | Spawns bugs/critters in `SpawnArea_*` (into `Workspace.Yoinkables`), checks every yoink (distance, cooldown, busy), runs tug-of-war, Perfect Yoink check, rolls catches, tutorial steps 1–3 |
+| YoinkClient | Local | `StarterPlayer.StarterPlayerScripts` (copy: `Scripts/YoinkClient.client.luau`) | [[Catch Mechanic]] | Aim + outline, tongue animation, inputs (click / E / R2 / mobile button), Perfect ring, tug meter, "+1 👅" popups, bug bobbing, other players' tongues |
 | ~~MockData~~ | — | deleted (copy kept: `Scripts/MockData.luau`) | [[UI and HUD]] | Phase 1 fake data, replaced by ClientData in Phase 2 |
 | StudUI / StudMotion / CheckUIIcons | Module | `ReplicatedStorage` | [[UI and HUD]] | Stud UI Clean Roblox kit (MIT): UI builders, motion, 1,022 icons |
 | StudKit.Build | Module | `ServerStorage.StudKit` | [[Map Design]] | Edit-time map builders (studded floors, cliffs, pines, rocks, palette) |

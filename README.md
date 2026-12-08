@@ -11,6 +11,9 @@ The live copy runs in Roblox Studio; these files are the backup and history. Aft
 | `PondService.luau` | `ServerScriptService.Services.PondService` (ModuleScript) |
 | `ClientData.luau` | `ReplicatedStorage.ClientData` (ModuleScript) |
 | `UIController.client.luau` | `StarterPlayer.StarterPlayerScripts.UIController` (LocalScript) |
+| `YoinkConfig.luau` | `ReplicatedStorage.YoinkConfig` (ModuleScript) |
+| `YoinkService.luau` | `ServerScriptService.Services.YoinkService` (ModuleScript) |
+| `YoinkClient.client.luau` | `StarterPlayer.StarterPlayerScripts.YoinkClient` (LocalScript) |
 | `MockData.luau` | Phase 1 only, no longer in the game |
 
 Details for each script: `Scripts Index.md`.
