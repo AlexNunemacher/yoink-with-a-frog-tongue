@@ -3,8 +3,12 @@
 	Phase 3 core: spawns bugs and critters, checks every yoink, runs tug-of-war, rolls catches.
 	The client only says "I yoinked that" and "tap"; the server decides everything.
 	Phase 6: decor (DecorSpawn points + Blooms on giant flowers) and helpful items (ItemSpawn points + one per
-	spawn area) are yoinkable too: instant catches like bugs. Item buffs (Lucky Clover, Speedy Fly, Magnet Moth)
-	live here in memory; Sticky Honey is saved (Items.StickyHoney). Decor goes into Pond.Decor.
+	spawn area) are yoinkable too. Item buffs (Lucky Clover, Speedy Fly, Magnet Moth) live here in memory;
+	Sticky Honey is saved (Items.StickyHoney). Decor goes into Pond.Decor.
+	Phase 10: NOTHING is instant. Every yoink (bug, item, decor, critter) starts a tug that takes about
+	Tug seconds of holding (YoinkConfig, shaped by Strength in EconomyConfig.TugSeconds). The Magnet Moth and
+	the Auto-Yoink pass run their own slower "auto tugs" on bugs (autoTugs) instead of grabbing instantly.
+	TugEnd's catch table has Type = "Bug" | "Item" | "Decor" | "Critter" (the client plays the matching cinematic).
 
 	Remotes (added to ReplicatedStorage.Remotes):
 	  Yoink      RemoteFunction client -> server : (target: Model, stamp: number) -> result table
@@ -79,6 +83,39 @@ local function makeBug(kind, cf)
 		body.Material = Enum.Material.Glass -- shiny shell
 		part(m, "Head", Enum.PartType.Ball, Vector3.new(0.5, 0.5, 0.5), Color3.fromRGB(25, 60, 35), cf * CFrame.new(0, 0, -0.65))
 		part(m, "Horn", Enum.PartType.Block, Vector3.new(0.12, 0.5, 0.12), Color3.fromRGB(25, 60, 35), cf * CFrame.new(0, 0.25, -0.85) * CFrame.Angles(math.rad(-30), 0, 0))
+	elseif kind == "Ladybug" then
+		body.Size = Vector3.new(1, 0.7, 1.1)
+		part(m, "Head", Enum.PartType.Ball, Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(25, 25, 30), cf * CFrame.new(0, 0, -0.6))
+		for _, p in { { -0.25, -0.1 }, { 0.25, -0.1 }, { -0.2, 0.3 }, { 0.2, 0.3 } } do
+			part(m, "Spot", Enum.PartType.Ball, Vector3.new(0.22, 0.1, 0.22), Color3.fromRGB(25, 25, 30), cf * CFrame.new(p[1], 0.33, p[2]))
+		end
+	elseif kind == "Grasshopper" then
+		body.Size = Vector3.new(0.4, 0.4, 1.6)
+		part(m, "Head", Enum.PartType.Ball, Vector3.new(0.45, 0.5, 0.45), info.Color, cf * CFrame.new(0, 0.05, -0.9))
+		part(m, "Leg", Enum.PartType.Block, Vector3.new(0.12, 0.7, 0.12), Color3.fromRGB(80, 160, 40), cf * CFrame.new(-0.3, 0.2, 0.3) * CFrame.Angles(math.rad(40), 0, 0))
+		part(m, "Leg", Enum.PartType.Block, Vector3.new(0.12, 0.7, 0.12), Color3.fromRGB(80, 160, 40), cf * CFrame.new(0.3, 0.2, 0.3) * CFrame.Angles(math.rad(40), 0, 0))
+	elseif kind == "Moth" then
+		body.Size = Vector3.new(0.4, 0.4, 0.9)
+		local wing = Color3.fromRGB(230, 220, 190)
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(1.2, 0.06, 0.9), wing, cf * CFrame.new(-0.65, 0.1, 0) * CFrame.Angles(0, 0, math.rad(15)))
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(1.2, 0.06, 0.9), wing, cf * CFrame.new(0.65, 0.1, 0) * CFrame.Angles(0, 0, math.rad(-15)))
+	elseif kind == "Mosquito" then
+		body.Size = Vector3.new(0.35, 0.35, 1)
+		part(m, "Nose", Enum.PartType.Block, Vector3.new(0.06, 0.06, 0.7), Color3.fromRGB(40, 20, 20), cf * CFrame.new(0, 0, -0.8))
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.8, 0.04, 0.3), Color3.new(1, 1, 1), cf * CFrame.new(-0.45, 0.2, 0), 0.4)
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.8, 0.04, 0.3), Color3.new(1, 1, 1), cf * CFrame.new(0.45, 0.2, 0), 0.4)
+	elseif kind == "Gnat" then
+		body.Size = Vector3.new(0.55, 0.55, 0.55)
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.5, 0.04, 0.3), Color3.new(1, 1, 1), cf * CFrame.new(-0.3, 0.2, 0), 0.4)
+		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.5, 0.04, 0.3), Color3.new(1, 1, 1), cf * CFrame.new(0.3, 0.2, 0), 0.4)
+	elseif kind == "Firefly" then
+		body.Size = Vector3.new(0.5, 0.5, 0.9)
+		body.Color = Color3.fromRGB(60, 50, 40)
+		local glow = part(m, "Glow", Enum.PartType.Ball, Vector3.new(0.6, 0.6, 0.6), info.Color, cf * CFrame.new(0, 0, 0.5))
+		glow.Material = Enum.Material.Neon
+		local l = Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness = info.Color, 8, 1.5
+		l.Parent = glow
 	else
 		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.9, 0.08, 0.5), Color3.new(1, 1, 1), cf * CFrame.new(-0.55, 0.35, 0) * CFrame.Angles(0, 0, math.rad(25)), 0.35)
 		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.9, 0.08, 0.5), Color3.new(1, 1, 1), cf * CFrame.new(0.55, 0.35, 0) * CFrame.Angles(0, 0, math.rad(-25)), 0.35)
@@ -259,7 +296,8 @@ end
 
 -- item buffs (not saved: they last seconds). [player] = { luck = clock, speed = clock, magnet = clock }
 local buffs = {}
-local lastAuto = {} -- [player] = os.clock() of the last Auto-Yoink grab
+local lastAuto = {} -- [player] = os.clock() the last auto tug ended
+local autoTugs = {} -- [player] = { target, done = os.clock() it's won } (Magnet Moth / Auto-Yoink)
 local function buffOf(player)
 	buffs[player] = buffs[player] or {}
 	return buffs[player]
@@ -314,9 +352,9 @@ end
 local function rollCatch(kind, perfect, zone, luck, sizeBonus)
 	local info = Config.Critters[kind]
 	local mutation
+	local totalLuck = (if perfect then Config.PERFECT_MUTATION_BOOST else 1) * (luck or 1)
 	for _, mu in Config.Mutations do
-		local oneIn = mu.OneIn / (if perfect then Config.PERFECT_MUTATION_BOOST else 1) / (luck or 1)
-		if rng:NextNumber() < 1 / oneIn then mutation = mu; break end
+		if rng:NextNumber() < totalLuck / mu.OneIn then mutation = mu; break end
 	end
 	-- Mushroom Ring decor: Large / Huge are more likely
 	local sizes = Config.Sizes
@@ -329,7 +367,16 @@ local function rollCatch(kind, perfect, zone, luck, sizeBonus)
 	local size = weightedPick(sizes)
 	-- coins/s in your pond: zone value x rarity x size x mutation (EconomyConfig)
 	local rate = Econ.CritterRate(zone or 1, info.Rarity, size.Mult, if mutation then mutation.Mult else 1)
+	-- the odds the cinematic shows: this critter in its zone x its size (if rarer than Normal) x its mutation
+	local speciesOneIn = Config.CritterOneIn(kind)
+	local sizeOneIn = (Config.Size(size.Name) or size).OneIn or 1
+	local total = speciesOneIn * (if size.Mult > 1 then sizeOneIn else 1) * (if mutation then mutation.OneIn else 1)
 	return {
+		Type = "Critter",
+		SpeciesOneIn = speciesOneIn,
+		SizeOneIn = sizeOneIn,
+		TotalOneIn = total,
+		Luck = math.floor(totalLuck * 10 + 0.5) / 10,
 		Id = HttpService:GenerateGUID(false),
 		Name = kind,
 		Emoji = info.Emoji,
@@ -346,6 +393,7 @@ end
 
 local remotes -- set in Start
 
+local catchBug, useItem, catchDecor -- defined below (endTug wins any kind of thing)
 local function endTug(player, won)
 	local s = tugs[player]
 	if not s then return end
@@ -354,7 +402,20 @@ local function endTug(player, won)
 	if hum then hum.WalkSpeed = walkFor(player); hum.JumpPower = s.jump; hum.JumpHeight = s.jumpHeight end
 	local m = s.target
 	local catch
-	if won and m.Parent then
+	if won and m.Parent and s.typ == "Bug" then
+		local gain, caught = catchBug(player, m, false)
+		local b = Config.Bugs[caught]
+		catch = { Type = "Bug", Gain = gain, Kind = caught, Name = b.Display or caught, Rarity = b.Rarity }
+	elseif won and m.Parent and s.typ == "Item" then
+		local text, color = useItem(player, s.kind)
+		local info = Config.Items[s.kind]
+		catch = { Type = "Item", Kind = s.kind, Name = info.Display, Emoji = info.Emoji, Text = text, Color = color, Seconds = info.Seconds }
+		removeAndRespawn(m)
+	elseif won and m.Parent and s.typ == "Decor" then
+		local _, _, info = catchDecor(player, s.kind, m:GetAttribute("Zone") or 1, s.luck)
+		catch = info
+		removeAndRespawn(m)
+	elseif won and m.Parent then
 		local zone = m:GetAttribute("Zone") or 1
 		local full, lucky = false, false
 		local usedLucky
@@ -377,6 +438,7 @@ local function endTug(player, won)
 				end
 			end
 			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size"))
+			catch.Kind = kind
 			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
 			d.Frogedex[kind] = true
@@ -400,13 +462,13 @@ local function endTug(player, won)
 	remotes.TugEnd:FireClient(player, won, catch)
 end
 
----------------------------------------------------------------- bugs, items, decor (instant catches)
+---------------------------------------------------------------- bugs, items, decor (won tugs)
 local function notice(player, text)
 	if remotes:FindFirstChild("Notice") then remotes.Notice:FireClient(player, text) end
 end
 
--- a bug: +tongue. auto = the Magnet Moth grabbed it (the client draws the tongue from YoinkFx)
-local function catchBug(player, target, auto)
+-- a bug: +tongue. auto = the Magnet Moth / Auto-Yoink won it (the client draws the tongue from YoinkFx)
+function catchBug(player, target, auto)
 	target:SetAttribute("Busy", true)
 	local kind = target:GetAttribute("Kind")
 	-- pity: after FIRST_GOLDEN_FLY_BY bugs without a Golden Fly, the next fly counts as golden
@@ -437,7 +499,7 @@ local function extend(player, key, seconds)
 	player:SetAttribute(string.upper(key:sub(1, 1)) .. key:sub(2) .. "Until", workspace:GetServerTimeNow() + (b[key] - os.clock()))
 end
 
-local function useItem(player, kind)
+function useItem(player, kind)
 	local info = Config.Items[kind]
 	if kind == "LuckyClover" then
 		extend(player, "luck", info.Seconds)
@@ -449,10 +511,10 @@ local function useItem(player, kind)
 		notice(player, "⚡ Speedy Fly! Super speed for 1 minute")
 	elseif kind == "MagnetMoth" then
 		extend(player, "magnet", info.Seconds)
-		notice(player, "🧲 Magnet Moth! It yoinks bugs near you for 30 seconds")
+		notice(player, "🧲 Magnet Moth! It tugs bugs in for you for 45 seconds")
 	elseif kind == "StickyHoney" then
 		DataService.Update(player, function(d) d.Items.StickyHoney = (d.Items.StickyHoney or 0) + 1 end)
-		notice(player, "🍯 Sticky Honey! Your next critter is an instant catch")
+		notice(player, "🍯 Sticky Honey! Your next tug starts almost won")
 	elseif kind == "CoinBag" then
 		local data = DataService.Get(player)
 		local coins = math.max(Config.COIN_BAG_MIN, math.floor(Econ.Income(data) * info.Seconds))
@@ -462,22 +524,21 @@ local function useItem(player, kind)
 	return info.Emoji .. " " .. info.Display .. "!", info.Color
 end
 
-local RARITY_COLOR = {
-	Common = Color3.fromRGB(235, 235, 235), Uncommon = Color3.fromRGB(124, 255, 107), Rare = Color3.fromRGB(90, 180, 255),
-	Epic = Color3.fromRGB(200, 110, 255), Legendary = Color3.fromRGB(255, 190, 40),
-}
-local MUT_RANK = { Golden = 1, Rainbow = 2 }
+local RARITY_COLOR = Config.RARITY_COLORS
+local MUT_RANK = Config.MutationRank
 local PondService -- required on first use (it doesn't need us, so no loop)
 
-local function catchDecor(player, kind, zone)
+-- returns text, color (for the shop's "You got" list) and the reveal table for the cinematic
+function catchDecor(player, kind, zone, luckOverride)
 	local name = if kind == "Bloom" then weightedPick(bloomList).Name else kind
 	local info = Config.Decor[name]
-	if not info then return "?", Color3.new(1, 1, 1) end
+	if not info then return "?", Color3.new(1, 1, 1), nil end
 	local outcome, value, mutation = "new", 0, nil
+	local mutInfo
 	DataService.Update(player, function(d)
-		local luck = luckMult(player, d)
+		local luck = luckOverride or luckMult(player, d)
 		for _, mu in Config.Mutations do
-			if rng:NextNumber() < luck / mu.OneIn then mutation = mu.Name; break end
+			if rng:NextNumber() < luck / mu.OneIn then mutation = mu.Name; mutInfo = mu; break end
 		end
 		d.Frogedex[name] = true
 		local have
@@ -496,17 +557,23 @@ local function catchDecor(player, kind, zone)
 		if not placed then outcome = "stored" end
 	end)
 	local full = (if mutation then mutation .. " " else "") .. info.Display
+	local speciesOneIn = Config.DecorOneIn(name)
+	local reveal = {
+		Type = "Decor", Kind = name, Name = info.Display, Emoji = info.Emoji, Rarity = info.Rarity,
+		Mutation = mutation, MutationColor = mutInfo and mutInfo.Color or nil, OneIn = mutInfo and mutInfo.OneIn or nil,
+		SpeciesOneIn = speciesOneIn, TotalOneIn = speciesOneIn * (if mutInfo then mutInfo.OneIn else 1),
+		Buff = info.Buff, BuffText = Config.DecorBuffText(name, mutation), Outcome = outcome, Value = value,
+		Luck = math.floor((luckOverride or 1) * 10 + 0.5) / 10,
+	}
 	if outcome == "dupe" then
 		notice(player, info.Emoji .. " You already have a " .. info.Display .. ": sold for " .. Econ.Short(value) .. " coins")
-		return "+" .. Econ.Short(value) .. " coins", Color3.fromRGB(255, 222, 60)
+		return "+" .. Econ.Short(value) .. " coins", Color3.fromRGB(255, 222, 60), reveal
 	elseif outcome == "stored" then
 		notice(player, info.Emoji .. " " .. full .. " saved! Your pond's decor spots are full (a bigger pond has more)")
-	else
-		notice(player, info.Emoji .. " " .. full .. " placed by your pond: " .. Config.DecorBuffText(name, mutation) .. "!")
 	end
 	PondService = PondService or require(script.Parent:WaitForChild("PondService"))
 	if PondService.Refresh then task.spawn(PondService.Refresh, player) end
-	return info.Emoji .. " " .. full .. "!", RARITY_COLOR[info.Rarity] or Color3.new(1, 1, 1)
+	return info.Emoji .. " " .. full .. "!", RARITY_COLOR[info.Rarity] or Color3.new(1, 1, 1), reveal
 end
 
 ---------------------------------------------------------------- for ShopService (Robux items)
@@ -554,21 +621,11 @@ local function onYoink(player, target, stamp)
 
 	local typ = target:GetAttribute("Type")
 	local kind = target:GetAttribute("Kind")
-	if typ == "Bug" then
-		local gain, caught = catchBug(player, target, false)
-		return { ok = true, kind = "Bug", gain = gain, name = Config.Bugs[caught].Display or caught }
-	end
-	if typ == "Item" or typ == "Decor" then
-		target:SetAttribute("Busy", true)
-		local text, color
-		if typ == "Item" then text, color = useItem(player, kind) else text, color = catchDecor(player, kind, target:GetAttribute("Zone") or 1) end
-		task.delay(Config.TONGUE_OUT, removeAndRespawn, target)
-		return { ok = true, kind = "Pickup", text = text, color = color }
-	end
+	local zone = target:GetAttribute("Zone") or 1
 
-	-- critter: Perfect Yoink if the client's click time lands in the ring's green window
+	-- critters and decor: Perfect Yoink if the client's click time lands in the ring's green window
 	local perfect = false
-	if type(stamp) == "number" then
+	if (typ == "Critter" or typ == "Decor") and type(stamp) == "number" then
 		local serverNow = workspace:GetServerTimeNow()
 		local slack = 0.25 + player:GetNetworkPing() * 2
 		if stamp <= serverNow + 0.05 and serverNow - stamp <= slack then
@@ -577,23 +634,45 @@ local function onYoink(player, target, stamp)
 		end
 	end
 	target:SetAttribute("Busy", true)
-	local pull = Econ.Pull(target:GetAttribute("Zone") or 1, Config.Critters[kind].Rarity)
-	local tap = Econ.TapPower(data.Strength or 1)
-	-- Sticky Honey (item): this tug is an instant win
-	local honey = ((data.Items and data.Items.StickyHoney) or 0) > 0
-	if honey then
-		DataService.Update(player, function(d) d.Items.StickyHoney -= 1 end)
-		notice(player, "🍯 Sticky Honey: instant catch!")
+	-- what it is: how long the fight is, its rarity tier and its "1 in N" (shown when you grab it)
+	local seconds, rarity, oneIn, emoji, name
+	if typ == "Bug" then
+		local b = Config.Bugs[kind]
+		seconds, rarity, oneIn, emoji, name = b.Tug, b.Rarity, b.OneIn, b.Emoji, b.Display or kind
+	elseif typ == "Item" then
+		local it = Config.Items[kind]
+		seconds, emoji, name = Config.ITEM_TUG, it.Emoji, it.Display
+	elseif typ == "Decor" then
+		local dd = Config.Decor[kind]
+		if dd then
+			seconds, rarity, oneIn, emoji, name = Config.TugByRarity[dd.Rarity], dd.Rarity, Config.DecorOneIn(kind), dd.Emoji, dd.Display
+		else -- a Bloom: a mystery decor
+			seconds, rarity, emoji, name = Config.TugByRarity.Rare, "Rare", "🌸", "Giant Bloom"
+		end
+	else
+		local c = Config.Critters[kind]
+		seconds, rarity, oneIn, emoji, name = Config.TugByRarity[c.Rarity], c.Rarity, Config.CritterOneIn(kind), c.Emoji, kind
 	end
+	seconds = Econ.TugSeconds(seconds or 4, zone, data.Strength or 1)
+	local start = if perfect then Config.TUG_START_PERFECT else Config.TUG_START
+	-- Sticky Honey (item): the next big tug starts almost won (bugs don't use it up)
+	if typ ~= "Bug" and ((data.Items and data.Items.StickyHoney) or 0) > 0 then
+		DataService.Update(player, function(d) d.Items.StickyHoney -= 1 end)
+		start = math.max(start, Config.HONEY_START)
+		notice(player, "🍯 Sticky Honey: it's stuck to your tongue!")
+	end
+	local luck = luckMult(player, data) * (if perfect then Config.PERFECT_MUTATION_BOOST else 1)
+	if typ == "Critter" and ((data.Items and data.Items.LuckyYoinks) or 0) > 0 then luck *= Shop.LUCKY_MUTATION_LUCK end
 	local session = {
-		pull = pull,
-		tap = tap,
-		-- way stronger than this critter (or honey): it just pops off in about a second
-		instant = honey or Econ.HOLD_TAP_RATE * tap >= pull * Econ.INSTANT_WIN_RATIO,
+		typ = typ,
+		tap = Econ.TugTap(seconds, start),
+		drain = Econ.TUG_DRAIN,
+		timeout = seconds * 3 + 5,
+		luck = luck,
 		target = target,
 		kind = kind,
 		perfect = perfect,
-		progress = if perfect then Config.TUG_START_PERFECT else Config.TUG_START,
+		progress = start,
 		started = now,
 		taps = {},
 		walk = hum.WalkSpeed,
@@ -604,7 +683,10 @@ local function onYoink(player, target, stamp)
 	hum.WalkSpeed = 0 -- planted while tugging
 	hum.JumpPower = 0
 	hum.JumpHeight = 0
-	return { ok = true, kind = "Critter", perfect = perfect, progress = session.progress, emoji = Config.Critters[kind].Emoji }
+	return {
+		ok = true, kind = "Tug", typ = typ, perfect = perfect, progress = start, seconds = seconds,
+		emoji = emoji, name = name, rarity = rarity, oneIn = oneIn, luck = math.floor(luck * 10 + 0.5) / 10,
+	}
 end
 
 local function onTap(player)
@@ -634,6 +716,9 @@ function YoinkService.Start(services, remoteFolder)
 		bugsSinceGolden[plr] = nil
 		buffs[plr] = nil
 		lastAuto[plr] = nil
+		local at = autoTugs[plr]
+		autoTugs[plr] = nil
+		if at and at.target.Parent then at.target:SetAttribute("Busy", nil) end
 	end)
 
 	-- walk speed + jump from Coach Cricket stats and Speedy Fly (re-applied after respawns and upgrades),
@@ -654,15 +739,27 @@ function YoinkService.Start(services, remoteFolder)
 					hum.JumpHeight = jh
 					hum.JumpPower = math.sqrt(2 * workspace.Gravity * jh)
 				end
-				-- Auto-Yoink pass: like a Magnet Moth that never runs out (a bit slower)
+				-- Magnet Moth / Auto-Yoink pass: an "auto tug" on the nearest bug. Nothing is instant: it
+				-- takes the bug's full tug time, and fails if you walk out of reach.
 				local pdata = DataService.Get(plr)
+				local at = autoTugs[plr]
+				if at then
+					if not at.target.Parent then
+						autoTugs[plr] = nil
+					elseif os.clock() >= at.done then
+						autoTugs[plr] = nil
+						lastAuto[plr] = os.clock()
+						local inReach = root and pdata
+							and (at.target:GetPivot().Position - root.Position).Magnitude <= Econ.ReachOf(pdata) + Config.REACH_LAG_MARGIN
+						if inReach then catchBug(plr, at.target, true) else at.target:SetAttribute("Busy", nil) end
+					end
+					continue
+				end
 				local auto = pdata ~= nil and Econ.HasPass(pdata, "AutoYoink")
-					and os.clock() - (lastAuto[plr] or 0) >= Shop.AUTO_YOINK_EVERY
 				if not buffs[plr] and not auto then continue end
-				if root and (active(plr, "magnet") or auto) and not tugs[plr] then
-					if auto and not active(plr, "magnet") then lastAuto[plr] = os.clock() end
-					local data = DataService.Get(plr)
-					local reach = if data then Econ.ReachOf(data) else 0
+				if root and pdata and (active(plr, "magnet") or auto) and not tugs[plr]
+					and os.clock() - (lastAuto[plr] or 0) >= 0.5 then
+					local reach = Econ.ReachOf(pdata)
 					local best, bd
 					for _, m in folder:GetChildren() do
 						if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") then
@@ -670,7 +767,12 @@ function YoinkService.Start(services, remoteFolder)
 							if dist <= reach and (not bd or dist < bd) then best, bd = m, dist end
 						end
 					end
-					if best then catchBug(plr, best, true) end
+					if best then
+						best:SetAttribute("Busy", true)
+						local b = Config.Bugs[best:GetAttribute("Kind")] or Config.Bugs.Fly
+						autoTugs[plr] = { target = best, done = os.clock() + Econ.TugSeconds(b.Tug, best:GetAttribute("Zone") or 1, pdata.Strength or 1) }
+						remotes.YoinkFx:FireAllClients(plr, best:GetPivot().Position) -- a tongue flick so you see it working
+					end
 				end
 				if buffs[plr] and not (active(plr, "speed") or active(plr, "magnet") or active(plr, "luck")) then buffs[plr] = nil end
 			end
@@ -682,10 +784,10 @@ function YoinkService.Start(services, remoteFolder)
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt
 		for plr, s in tugs do
-			if s.instant then s.progress += dt else s.progress -= s.pull * dt end
+			s.progress -= s.drain * dt
 			if s.progress >= 1 then
 				endTug(plr, true)
-			elseif s.progress <= 0 or os.clock() - s.started > Config.TUG_TIMEOUT or not s.target.Parent or not characterRoot(plr) then
+			elseif s.progress <= 0 or os.clock() - s.started > s.timeout or not s.target.Parent or not characterRoot(plr) then
 				endTug(plr, false)
 			end
 		end

@@ -45,6 +45,8 @@ remote("RemoteEvent", "Notice") -- server -> client: short message over your hea
 -- Phase 5: pond
 remote("RemoteEvent", "PondFx") -- server -> client: (added, sold, kind?) splash/upgrade sound at your pond
 remote("RemoteFunction", "CritterAction") -- client -> server: ("ToPond"|"Sell"|"Favorite"|"SellAll", id) -> ok, message
+remote("RemoteEvent", "PondAsk") -- server -> client: (kind "Slots"|"Size", text, cost) "are you sure?" for a pond sign
+remote("RemoteEvent", "PondBuy") -- client -> server: (kind) the player said YES
 -- Phase 7: training (handled by TrainingService)
 remote("RemoteFunction", "Train") -- client -> server: ("Lollipop", i) | ("Stat", name) | ("Evolve") -> ok, message
 remote("RemoteEvent", "TrainFx") -- server -> client: (power) after each lick at the Lollipop Gym

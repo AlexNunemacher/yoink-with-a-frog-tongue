@@ -19,7 +19,7 @@ ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "Rainbow
 ShopConfig.Passes = {
 	x2Coins = { Name = "x2 Coins", Robux = 149, Id = 0, Blurb = "Your pond earns double coins, forever." },
 	x2Tongue = { Name = "x2 Tongue Length", Robux = 149, Id = 0, Blurb = "Every bug gives double tongue." },
-	AutoYoink = { Name = "Auto-Yoink", Robux = 199, Id = 0, Blurb = "Yoinks the bugs near you for you." },
+	AutoYoink = { Name = "Auto-Yoink", Robux = 199, Id = 0, Blurb = "Tugs in the bugs near you for you, forever." },
 	VIPPond = { Name = "VIP Pond", Robux = 249, Id = 0, Blurb = "+10 pond slots, forever." },
 	RainbowTongue = { Name = "Rainbow Tongue", Robux = 99, Id = 0, Blurb = "A shiny rainbow tongue skin." },
 	BigBelly = { Name = "Big Belly", Robux = 99, Id = 0, Blurb = "Carry 3 more critters at once." },
@@ -27,7 +27,7 @@ ShopConfig.Passes = {
 }
 ShopConfig.VIP_SLOTS = 10
 ShopConfig.BIG_BELLY = 3
-ShopConfig.AUTO_YOINK_EVERY = 1.2 -- seconds between Auto-Yoink grabs (the Magnet Moth item is faster)
+ShopConfig.AUTO_YOINK_EVERY = 1.2 -- (unused since Phase 10: Auto-Yoink runs full auto tugs, see YoinkService autoTugs)
 
 -- what a product gives: a list of { Kind, ... }
 --   Lucky N        Lucky Yoinks (your next N critter catches are at least Rare, x3 mutation luck)

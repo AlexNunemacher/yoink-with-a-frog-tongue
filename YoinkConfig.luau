@@ -17,16 +17,41 @@ YoinkConfig.TONGUE_OUT = 0.09 -- seconds for the tongue to reach the target
 YoinkConfig.TONGUE_BACK = 0.14
 YoinkConfig.CARRY_LIMIT = 4 -- starting belly; the Belly Size stat raises it to 12 (EconomyConfig.Stats)
 
--- bugs: yoink = instant, they add tongue length
--- Gain is multiplied by the zone's BugGain (EconomyConfig). Golden Flies come from GoldenChance + pity,
--- the rest are picked by Weight. Average gain per bug ~1.2x a Fly (the balance sim assumed ~1.3 incl. gold).
+-- Phase 10: NOTHING is an instant grab. Every yoink starts a tug-of-war; Tug = seconds of HOLDING it takes
+-- at your zone's usual Strength (EconomyConfig.TugSeconds: stronger frogs win up to ~15% faster, weaker
+-- ones slower; mashing beats holding). Let go and it pulls back (EconomyConfig.TUG_DRAIN).
+
+-- bugs: they add tongue length. Gain x the zone's BugGain (EconomyConfig). Golden Flies come from
+-- GoldenChance + pity, the rest are picked by Weight (rarer bugs: more tongue, longer fight).
+-- Average ~2.2 tongue per ~3.6 s fight (was ~1.3 per 0.4 s click: tongue is ~3x harder to earn).
 YoinkConfig.Bugs = {
-	Fly = { Gain = 1, Weight = 85, Color = Color3.fromRGB(40, 40, 48) },
-	Butterfly = { Gain = 2, Weight = 10, Color = Color3.fromRGB(255, 150, 40) },
-	Dragonfly = { Gain = 3, Weight = 4, Color = Color3.fromRGB(60, 150, 255) },
-	Beetle = { Gain = 5, Weight = 1, Color = Color3.fromRGB(40, 170, 90) },
-	GoldenFly = { Gain = 5, Weight = 0, Color = Color3.fromRGB(255, 205, 40), Display = "Golden Fly" },
+	Fly = { Gain = 1, Weight = 34, Tug = 3, Color = Color3.fromRGB(40, 40, 48) },
+	Gnat = { Gain = 1, Weight = 20, Tug = 2.5, Color = Color3.fromRGB(120, 110, 90) },
+	Mosquito = { Gain = 2, Weight = 14, Tug = 3.5, Color = Color3.fromRGB(150, 60, 60) },
+	Moth = { Gain = 3, Weight = 10, Tug = 4, Color = Color3.fromRGB(200, 190, 160) },
+	Butterfly = { Gain = 4, Weight = 8, Tug = 4.5, Color = Color3.fromRGB(255, 150, 40) },
+	Ladybug = { Gain = 5, Weight = 6, Tug = 4.5, Color = Color3.fromRGB(230, 40, 40) },
+	Dragonfly = { Gain = 7, Weight = 4, Tug = 5, Color = Color3.fromRGB(60, 150, 255) },
+	Grasshopper = { Gain = 9, Weight = 2.5, Tug = 5.5, Color = Color3.fromRGB(120, 210, 60) },
+	Beetle = { Gain = 12, Weight = 1.2, Tug = 6, Color = Color3.fromRGB(40, 170, 90) },
+	Firefly = { Gain = 20, Weight = 0.3, Tug = 6.5, Color = Color3.fromRGB(255, 250, 140) },
+	GoldenFly = { Gain = 25, Weight = 0, Tug = 5, Color = Color3.fromRGB(255, 205, 40), Display = "Golden Fly" },
 }
+YoinkConfig.BUG_ORDER = { "Fly", "Gnat", "Mosquito", "Moth", "Butterfly", "Ladybug", "Dragonfly", "Grasshopper", "Beetle", "Firefly", "GoldenFly" }
+do -- rarity tier and "1 in N" of each bug (Golden Flies: ~1 in 17 from GoldenChance)
+	local tiers = { Fly = "Common", Gnat = "Common", Mosquito = "Uncommon", Moth = "Uncommon", Butterfly = "Rare", Ladybug = "Rare",
+		Dragonfly = "Epic", Grasshopper = "Epic", Beetle = "Legendary", Firefly = "Legendary", GoldenFly = "Mythic" }
+	local total = 0
+	for _, b in YoinkConfig.Bugs do total += b.Weight end
+	for name, b in YoinkConfig.Bugs do
+		b.Rarity = tiers[name] or "Common"
+		b.Emoji = ({ Butterfly = "🦋", Moth = "🦋", Ladybug = "🐞", Grasshopper = "🦗", Beetle = "🐜", Firefly = "✨", GoldenFly = "⭐" })[name] or "🦟"
+		b.OneIn = if b.Weight > 0 then math.max(1, math.floor(total / b.Weight + 0.5)) else 17
+	end
+end
+-- tug seconds by rarity (critters and decor), and for power-up items
+YoinkConfig.TugByRarity = { Common = 5, Uncommon = 5.5, Rare = 6.5, Epic = 7.5, Legendary = 9, Mythic = 11 }
+YoinkConfig.ITEM_TUG = 3
 
 -- critters: yoink starts a tug-of-war. Their coins/s and pull strength come from EconomyConfig
 -- (zone x rarity). Weight = how often each one spawns in its zone (each zone's weights add up to 100).
@@ -50,7 +75,22 @@ YoinkConfig.Critters = {
 	Peacock = { Emoji = "🦚", Rarity = "Legendary", Zone = 2, Weight = 0.5 },
 }
 YoinkConfig.RARITY_ORDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
+YoinkConfig.RARITY_COLORS = {
+	Common = Color3.fromRGB(235, 235, 235), Uncommon = Color3.fromRGB(124, 255, 107), Rare = Color3.fromRGB(90, 180, 255),
+	Epic = Color3.fromRGB(200, 110, 255), Legendary = Color3.fromRGB(255, 190, 40), Mythic = Color3.fromRGB(255, 70, 110),
+}
 YoinkConfig.ZONE_NAMES = { "Lily Marsh", "Garden", "Farm", "Jungle", "Safari", "Arctic" }
+
+-- "1 in N" for one critter in its zone (its Weight out of the zone's total)
+function YoinkConfig.CritterOneIn(kind: string): number
+	local c = YoinkConfig.Critters[kind]
+	if not c then return 1 end
+	local total = 0
+	for _, o in YoinkConfig.Critters do
+		if o.Zone == c.Zone then total += o.Weight end
+	end
+	return math.max(1, math.floor(total / c.Weight + 0.5))
+end
 
 -- every critter in a zone, rarest last (Frogedex order)
 function YoinkConfig.CrittersInZone(zone: number): { string }
@@ -85,18 +125,67 @@ function YoinkConfig.RingPhase(serverTime: number): number
 	return (serverTime % YoinkConfig.RING_CYCLE) / YoinkConfig.RING_CYCLE
 end
 
--- catch rolls
-YoinkConfig.Mutations = { -- checked in order (rarest first); chance is 1 in N
-	{ Name = "Rainbow", OneIn = 250, Mult = 10, Color = "#FF7BE0" },
-	{ Name = "Golden", OneIn = 30, Mult = 5, Color = "#FFD23F" },
+-- catch rolls (Phase 10): 50 mutations, each rarer and stronger than the last.
+-- Mutation i: 1 in 12 x 1.27^(i-1) (Shiny 1 in 12 ... Infinity ~1 in 1.5M), coins x 1.4 x 1.14^(i-1).
+-- About 4 in 10 catches get one. Golden (#5, ~1 in 31) and Rainbow (#14, ~1 in 269) keep their names.
+-- Checked rarest first; luck divides every OneIn.
+local MUTATION_NAMES = {
+	{ "Shiny", "#FFF6B0" }, { "Leafy", "#7CFF6B" }, { "Bubbly", "#9BE7FF" }, { "Fuzzy", "#E8C9A0" }, { "Golden", "#FFD23F" },
+	{ "Frosty", "#BFF3FF" }, { "Toasty", "#FF9B4A" }, { "Sparkly", "#FFE9FF" }, { "Minty", "#8CFFD0" }, { "Candy", "#FF9BD0" },
+	{ "Silver", "#D9DEE8" }, { "Crystal", "#A8E8FF" }, { "Neon", "#39FF88" }, { "Rainbow", "#FF7BE0" }, { "Shadow", "#7A6A9A" },
+	{ "Lava", "#FF5A1F" }, { "Ocean", "#2E9BFF" }, { "Electric", "#FFF23A" }, { "Pixel", "#5AF0C8" }, { "Ghostly", "#E6F0FF" },
+	{ "Starry", "#FFE680" }, { "Diamond", "#B9F2FF" }, { "Ruby", "#FF3355" }, { "Emerald", "#2BD97A" }, { "Sapphire", "#3366FF" },
+	{ "Toxic", "#A6FF00" }, { "Glitch", "#FF00E6" }, { "Plasma", "#C04BFF" }, { "Aurora", "#6BFFD8" }, { "Galaxy", "#8A5BFF" },
+	{ "Lunar", "#E0E6FF" }, { "Solar", "#FFB52E" }, { "Comet", "#9FD8FF" }, { "Nebula", "#FF6BD5" }, { "Phantom", "#B8A8FF" },
+	{ "Prism", "#FFFFFF" }, { "Royal", "#B07CFF" }, { "Ancient", "#D9B26B" }, { "Runic", "#4BE3FF" }, { "Celestial", "#FFF0A0" },
+	{ "Infernal", "#FF2A00" }, { "Angelic", "#FFFBE0" }, { "Void", "#5A3A8A" }, { "Cosmic", "#7A5CFF" }, { "Quantum", "#00FFD5" },
+	{ "Eternal", "#FFD9F0" }, { "Divine", "#FFE45C" }, { "Supreme", "#FF4FA3" }, { "Omega", "#C8FF3A" }, { "Infinity", "#FF7BE0" },
 }
+YoinkConfig.Mutations = {} -- rarest first: { Name, OneIn, Mult, Color, Rank (1 = most common) }
+YoinkConfig.MutationRank = {} -- [name] = 1..50
+local mutationByName = {}
+for i, e in MUTATION_NAMES do
+	local oneIn = math.floor(12 * 1.27 ^ (i - 1) + 0.5)
+	local mult = math.floor(1.4 * 1.14 ^ (i - 1) * 10 + 0.5) / 10
+	local mu = { Name = e[1], OneIn = oneIn, Mult = mult, Color = e[2], Rank = i }
+	table.insert(YoinkConfig.Mutations, 1, mu)
+	YoinkConfig.MutationRank[e[1]] = i
+	mutationByName[e[1]] = mu
+end
+function YoinkConfig.Mutation(name: string?)
+	return name and mutationByName[name] or nil
+end
+function YoinkConfig.MutationColor(name: string?): Color3?
+	local mu = name and mutationByName[name]
+	return mu and Color3.fromHex(mu.Color) or nil
+end
 YoinkConfig.PERFECT_MUTATION_BOOST = 3 -- perfect yoink makes mutations 3x as likely
+
+-- 10 sizes (Weight out of 100; OneIn for the reveal). Coins x Mult. Model scale is softened (CritterScale).
 YoinkConfig.Sizes = {
-	{ Name = "Small", Weight = 30, Mult = 0.8 },
-	{ Name = "Normal", Weight = 50, Mult = 1 },
-	{ Name = "Large", Weight = 16, Mult = 1.5 },
-	{ Name = "Huge", Weight = 4, Mult = 2.5 },
+	{ Name = "Tiny", Weight = 18, Mult = 0.6 },
+	{ Name = "Small", Weight = 26, Mult = 0.8 },
+	{ Name = "Normal", Weight = 30, Mult = 1 },
+	{ Name = "Big", Weight = 14, Mult = 1.25 },
+	{ Name = "Large", Weight = 7, Mult = 1.5 },
+	{ Name = "Huge", Weight = 3, Mult = 2 },
+	{ Name = "Giant", Weight = 1.2, Mult = 3 },
+	{ Name = "Massive", Weight = 0.5, Mult = 5 },
+	{ Name = "Colossal", Weight = 0.2, Mult = 8 },
+	{ Name = "Titanic", Weight = 0.1, Mult = 15 },
 }
+for _, s in YoinkConfig.Sizes do s.OneIn = math.max(1, math.floor(100 / s.Weight + 0.5)) end
+function YoinkConfig.Size(name: string?)
+	for _, s in YoinkConfig.Sizes do
+		if s.Name == name then return s end
+	end
+	return nil
+end
+-- how big the model looks (a Titanic x15 critter is ~3x the size, not 15x)
+function YoinkConfig.CritterScale(sizeName: string?): number
+	local s = YoinkConfig.Size(sizeName)
+	return if s then math.clamp(s.Mult ^ 0.45, 0.75, 3.4) else 1
+end
 
 -- decorations (Phase 6): yoinked from the world, placed around your pond automatically (best first,
 -- up to the pond size's DecorSlots, EconomyConfig.Pond.Sizes). Buff = what the decor boosts:
@@ -104,13 +193,31 @@ YoinkConfig.Sizes = {
 --   Size    = Large/Huge x(1 + x) as likely      Offline = +x to the offline share (0.25 -> 0.35)
 -- A Golden decor doubles its buff, a Rainbow one triples it. A duplicate (same or worse mutation) sells.
 YoinkConfig.Decor = {
-	LilyLamp = { Display = "Lily Lamp", Emoji = "🏮", Rarity = "Common", Weight = 45, Buff = "Coins", Value = 0.05 },
-	GardenGnome = { Display = "Garden Gnome", Emoji = "🧙", Rarity = "Uncommon", Weight = 28, Buff = "Luck", Value = 0.10 },
-	MushroomRing = { Display = "Mushroom Ring", Emoji = "🍄", Rarity = "Rare", Weight = 15, Buff = "Size", Value = 0.15 },
-	FrogFountain = { Display = "Frog Fountain", Emoji = "⛲", Rarity = "Epic", Weight = 9, Buff = "Offline", Value = 0.10 },
-	ToadStatue = { Display = "Golden Toad Statue", Emoji = "🗿", Rarity = "Legendary", Weight = 3, Buff = "Coins", Value = 0.15 },
+	LilyLamp = { Display = "Lily Lamp", Emoji = "🏮", Rarity = "Common", Weight = 26, Buff = "Coins", Value = 0.05 },
+	TulipPatch = { Display = "Tulip Patch", Emoji = "🌷", Rarity = "Common", Weight = 22, Buff = "Luck", Value = 0.05 },
+	GardenGnome = { Display = "Garden Gnome", Emoji = "🧙", Rarity = "Uncommon", Weight = 14, Buff = "Luck", Value = 0.10 },
+	Sunflower = { Display = "Sunflower", Emoji = "🌻", Rarity = "Uncommon", Weight = 12, Buff = "Coins", Value = 0.08 },
+	MushroomRing = { Display = "Mushroom Ring", Emoji = "🍄", Rarity = "Rare", Weight = 8, Buff = "Size", Value = 0.15 },
+	FireflyJar = { Display = "Firefly Jar", Emoji = "🫙", Rarity = "Rare", Weight = 7, Buff = "Luck", Value = 0.18 },
+	BirdBath = { Display = "Bird Bath", Emoji = "🪶", Rarity = "Rare", Weight = 5, Buff = "Offline", Value = 0.06 },
+	FrogFountain = { Display = "Frog Fountain", Emoji = "⛲", Rarity = "Epic", Weight = 3, Buff = "Offline", Value = 0.10 },
+	LotusLantern = { Display = "Lotus Lantern", Emoji = "🪷", Rarity = "Epic", Weight = 2, Buff = "Coins", Value = 0.20 },
+	RoseArch = { Display = "Rose Arch", Emoji = "🌹", Rarity = "Epic", Weight = 1.5, Buff = "Size", Value = 0.30 },
+	ToadStatue = { Display = "Golden Toad Statue", Emoji = "🗿", Rarity = "Legendary", Weight = 0.8, Buff = "Coins", Value = 0.35 },
+	CrystalLily = { Display = "Crystal Lily", Emoji = "💎", Rarity = "Legendary", Weight = 0.5, Buff = "Luck", Value = 0.50 },
 }
-YoinkConfig.DECOR_MUTATION_MULT = { Golden = 2, Rainbow = 3 }
+-- a mutated decor makes its buff stronger: Shiny x1.1 ... Golden x1.5, Rainbow x2.3 ... Infinity x6
+function YoinkConfig.DecorMutationMult(mutation: string?): number
+	local rank = mutation and YoinkConfig.MutationRank[mutation]
+	return if rank then 1 + rank * 0.1 else 1
+end
+function YoinkConfig.DecorOneIn(name: string): number
+	local d = YoinkConfig.Decor[name]
+	if not d then return 1 end
+	local total = 0
+	for _, o in YoinkConfig.Decor do total += o.Weight end
+	return math.max(1, math.floor(total / d.Weight + 0.5))
+end
 -- giant-flower Blooms are harder to reach, so they roll rarer decor: weight x this per rarity
 YoinkConfig.BLOOM_RARITY_BOOST = { Common = 1, Uncommon = 1.5, Rare = 2.5, Epic = 3.5, Legendary = 4 }
 
@@ -118,28 +225,29 @@ YoinkConfig.BLOOM_RARITY_BOOST = { Common = 1, Uncommon = 1.5, Rare = 2.5, Epic 
 function YoinkConfig.DecorBuffText(name: string, mutation: string?): string
 	local d = YoinkConfig.Decor[name]
 	if not d then return "" end
-	local v = d.Value * (mutation and YoinkConfig.DECOR_MUTATION_MULT[mutation] or 1)
+	local v = d.Value * YoinkConfig.DecorMutationMult(mutation)
 	local words = { Coins = "coins", Luck = "luck", Size = "big-critter chance", Offline = "offline earnings" }
 	return "+" .. math.floor(v * 100 + 0.5) .. "% " .. (words[d.Buff] or d.Buff)
 end
 
--- helpful items (Phase 6): instant power-ups, used the moment you yoink them
+-- helpful items (Phase 6): power-ups, used the moment you win the tug (ITEM_TUG seconds)
 YoinkConfig.Items = {
 	LuckyClover = { Display = "Lucky Clover", Emoji = "🍀", Weight = 30, Seconds = 120, Color = Color3.fromRGB(80, 220, 90) },
 	SpeedyFly = { Display = "Speedy Fly", Emoji = "⚡", Weight = 25, Seconds = 60, Color = Color3.fromRGB(255, 230, 60) },
-	MagnetMoth = { Display = "Magnet Moth", Emoji = "🧲", Weight = 15, Seconds = 30, Color = Color3.fromRGB(220, 80, 255) },
-	StickyHoney = { Display = "Sticky Honey", Emoji = "🍯", Weight = 15, Color = Color3.fromRGB(255, 170, 30) },
+	MagnetMoth = { Display = "Magnet Moth", Emoji = "🧲", Weight = 15, Seconds = 45, Color = Color3.fromRGB(220, 80, 255) }, -- tugs bugs in for you
+	StickyHoney = { Display = "Sticky Honey", Emoji = "🍯", Weight = 15, Color = Color3.fromRGB(255, 170, 30) }, -- next tug starts at 80%
 	CoinBag = { Display = "Coin Bag", Emoji = "💰", Weight = 15, Seconds = 60, Color = Color3.fromRGB(255, 210, 60) }, -- 60 s of your income
 }
 YoinkConfig.LUCKY_CLOVER_MULT = 2 -- mutations x2 as likely
 YoinkConfig.SPEEDY_FLY_MULT = 1.6 -- walk speed
-YoinkConfig.MAGNET_INTERVAL = 0.4 -- the moth grabs one bug in reach this often
+YoinkConfig.MAGNET_INTERVAL = 0.4 -- how often the moth / Auto-Yoink looks for a bug (each one still takes a full tug)
+YoinkConfig.HONEY_START = 0.8
 YoinkConfig.COIN_BAG_MIN = 50
 
 -- how many of each thing live in a spawn area
 YoinkConfig.Spawning = {
 	Tutorial = { Bugs = 7, Critters = 1, GoldenChance = 0 }, -- tutorial pond: Fly + Duckling only
-	Default = { Bugs = 12, Critters = 3, Items = 1, GoldenChance = 0.08 },
+	Default = { Bugs = 14, Critters = 3, Items = 1, GoldenChance = 0.06 },
 	RESPAWN_MIN = 3,
 	RESPAWN_MAX = 7,
 	-- decor, items and blooms come back slower (they're the rare finds)

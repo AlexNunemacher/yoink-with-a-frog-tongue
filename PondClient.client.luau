@@ -95,6 +95,17 @@ local function popOver(part: BasePart, text: string, color: Color3)
 	task.delay(1.5, bb.Destroy, bb)
 end
 
+-- Phase 10: Bucky's signs ask first
+local ConfirmBox = require(ReplicatedStorage:WaitForChild("ConfirmBox"))
+remotes:WaitForChild("PondAsk").OnClientEvent:Connect(function(kind, text, cost)
+	local yes = ConfirmBox.Ask({
+		Title = if kind == "Slots" then "BUY POND SLOTS?" else "BIGGER POND?",
+		Text = tostring(text) .. '\nfor <font color="#FFD23F">' .. Econ.Short(tonumber(cost) or 0) .. " coins</font>",
+		Yes = "BUY", No = "NO",
+	})
+	if yes then remotes.PondBuy:FireServer(kind) end
+end)
+
 remotes:WaitForChild("PondFx").OnClientEvent:Connect(function(added, sold, kind)
 	if kind == "Upgrade" then
 		Sfx.Play("Unlock")

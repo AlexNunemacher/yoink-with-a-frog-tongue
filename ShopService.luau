@@ -111,7 +111,7 @@ local function giveLine(player, line, lines)
 	elseif line.Kind == "CoinPack" then
 		local coins = Econ.CoinPackAmount(Econ.Shop.CoinPacks[line.Pack], Econ.Income(DataService.Get(player)))
 		DataService.Update(player, function(d) d.Coins += coins end)
-		table.insert(lines, "🪙 +" .. Econ.Short(coins) .. " coins")
+		table.insert(lines, "💰 +" .. Econ.Short(coins) .. " coins")
 	elseif line.Kind == "Lollipop" then
 		local lolly = Econ.Lollipops[line.Index]
 		DataService.Update(player, function(d)
@@ -126,9 +126,9 @@ local function giveLine(player, line, lines)
 		local now = workspace:GetServerTimeNow()
 		workspace:SetAttribute("SwarmUntil", math.max(workspace:GetAttribute("SwarmUntil") or 0, now) + line.Seconds)
 		for _, plr in Players:GetPlayers() do
-			notice(plr, "🪰 " .. player.DisplayName .. " started a FLY SWARM! x2 tongue from bugs for everyone!")
+			notice(plr, "🦟 " .. player.DisplayName .. " started a FLY SWARM! x2 tongue from bugs for everyone!")
 		end
-		table.insert(lines, "🪰 Fly Swarm: x2 tongue for the whole server (" .. math.floor(line.Seconds / 60) .. " min)")
+		table.insert(lines, "🦟 Fly Swarm: x2 tongue for the whole server (" .. math.floor(line.Seconds / 60) .. " min)")
 	elseif line.Kind == "Skin" then
 		DataService.Update(player, function(d) d.Skin = line.Skin end)
 		table.insert(lines, "✨ " .. line.Skin .. " Tongue skin")

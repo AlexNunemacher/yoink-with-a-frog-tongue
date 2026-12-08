@@ -7,8 +7,11 @@
 	  - tug-of-war: tap / click / Space / A to pull, meter from TugUpdate
 	  - floating "+1 👅" text, bug and critter bobbing
 	  - sounds (FrogSounds); the slurp climbs in pitch on quick combos; the bug rides the tongue back
-	Phase 6: decor, Blooms (on giant flowers) and items are instant catches like bugs ("Pickup" results).
+	Phase 6: decor, Blooms (on giant flowers) and items are yoinkable too.
 	  The Phase 4 tongue swing was removed (the giant flowers grow Blooms instead).
+	Phase 10: NOTHING is instant: every yoink is a tug (bugs ~3 s, critters ~5 s+). CatchCinema locks the
+	  camera with letterbox bars and shows your luck + the rarity tier while you pull, then plays the win
+	  (egg hatch for critters, growing sprout for decor, big pops for bugs and items).
 	Inputs: left click, E, gamepad R2, the mobile YOINK button.
 ]]
 local CollectionService = game:GetService("CollectionService")
@@ -22,6 +25,7 @@ local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local YoinkRemote = remotes:WaitForChild("Yoink")
 local TugTap = remotes:WaitForChild("TugTap")
@@ -233,7 +237,7 @@ RunService.RenderStepped:Connect(function()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local snap = ClientDataReady and ClientData.Get()
-	if tugging or not root or not snap then
+	if tugging or Cinema.Busy() or not root or not snap then
 		if not tugging then highlight.Adornee = nil end
 		anneau.Visible = false
 		return
@@ -241,8 +245,8 @@ RunService.RenderStepped:Connect(function()
 	target = pickTarget(root, Econ.ReachOf(snap)) -- tongue length + Stickiness
 	highlight.Adornee = target
 
-	-- Perfect Yoink ring over critters
-	if target and target:GetAttribute("Type") == "Critter" then
+	-- Perfect Yoink ring over critters and decor
+	if target and (target:GetAttribute("Type") == "Critter" or target:GetAttribute("Type") == "Decor") then
 		local screen = camera:WorldToViewportPoint(basePos(target))
 		local inset = game:GetService("GuiService"):GetGuiInset()
 		anneau.Position = UDim2.fromOffset(screen.X, screen.Y - inset.Y)
@@ -258,9 +262,9 @@ RunService.RenderStepped:Connect(function()
 end)
 
 ---------------------------------------------------------------- firing
-local activeTongue
+local activeTongue, tugTarget
 local function fire()
-	if tugging then return end
+	if tugging or Cinema.Busy() then return end
 	local now = os.clock()
 	local m = target
 	if now - lastFire < (if ClientDataReady then Econ.StatValue(ClientData.Get(), "TongueSpeed") else Config.COOLDOWN) then return end -- Tongue Speed stat
@@ -287,15 +291,16 @@ local function fire()
 	end
 
 	local stamp = workspace:GetServerTimeNow()
-	local isCritter = m:GetAttribute("Type") == "Critter"
 	local lastPos = basePos(m)
 	local function follow()
 		if m.Parent then lastPos = (m :: Model):GetPivot().Position end
 		return lastPos
 	end
-	local handle = drawTongue(char, follow, isCritter)
+	local handle = drawTongue(char, follow, true) -- everything is a tug now: the tongue stays stuck on
 	activeTongue = handle
-	if isCritter then tugging = true; anneau.Visible = false end
+	tugTarget = m
+	tugging = true
+	anneau.Visible = false
 
 	task.spawn(function()
 		local ok, res = pcall(YoinkRemote.InvokeServer, YoinkRemote, m, stamp)
@@ -306,34 +311,19 @@ local function fire()
 			if reason == "far" then popText(lastPos, "Too far!", WHITE); Sfx.Play("Fail") end
 			return
 		end
-		if res.kind == "Bug" then
-			-- quick yoinks in a row climb in pitch: slurp, slurp, SLURP
-			local t = os.clock()
-			combo = if t - lastBugAt < 1.6 then math.min(combo + 1, 8) else 0
-			lastBugAt = t
-			Sfx.Play("Slurp", 1 + combo * 0.06 + math.random() * 0.05)
-			carryBack(m :: Model, handle)
-			popText(lastPos, "+" .. res.gain .. " 👅", if res.gain > 1 then Color3.fromRGB(255, 222, 60) else PINK)
-		elseif res.kind == "Pickup" then
-			-- decor, bloom or item: instant, with a sparkly sting
-			Sfx.Play("Slurp", 1.15)
-			Sfx.Play("Catch", 1.1, 0.6)
-			carryBack(m :: Model, handle)
-			popText(lastPos + Vector3.new(0, 1, 0), res.text or "!", typeof(res.color) == "Color3" and res.color or WHITE)
+		-- tug-of-war starts (bugs, items, decor and critters alike)
+		if res.perfect then
+			popText(lastPos + Vector3.new(0, 2, 0), "PERFECT!", Color3.fromRGB(255, 222, 60))
+			Sfx.Play("Perfect")
 		else
-			-- tug-of-war starts
-			if res.perfect then
-				popText(lastPos + Vector3.new(0, 2, 0), "PERFECT!", Color3.fromRGB(255, 222, 60))
-				Sfx.Play("Perfect")
-			else
-				Sfx.Play("Grab")
-			end
-			duel.Text = (res.emoji or "🐥") .. "  vs  🐸"
-			fill.Size = UDim2.fromScale(res.progress, 1)
-			valeur.Text = math.floor(res.progress * 100) .. "%"
-			tir.Visible = true
-			highlight.Adornee = m
+			Sfx.Play("Grab")
 		end
+		duel.Text = (res.emoji or "🐥") .. "  vs  🐸   HOLD TO PULL!"
+		fill.Size = UDim2.fromScale(res.progress, 1)
+		valeur.Text = math.floor(res.progress * 100) .. "%"
+		tir.Visible = true
+		highlight.Adornee = m
+		Cinema.BeginTug(res, m)
 	end)
 end
 
@@ -347,7 +337,16 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 	tugging = false
 	tir.Visible = false
 	highlight.Adornee = nil
-	if activeTongue then activeTongue.Release() end
+	if activeTongue then
+		activeTongue.Release()
+		-- small things ride the tongue back into your mouth
+		local t = type(catch) == "table" and catch.Type
+		if won and tugTarget and tugTarget.Parent and (t == "Bug" or t == "Item" or t == "Decor") then
+			carryBack(tugTarget :: Model, activeTongue)
+		end
+	end
+	tugTarget = nil
+	Cinema.EndTug(won, catch)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local at = root and root.Position + Vector3.new(0, 3, 0)
 	if not at then return end
@@ -357,10 +356,15 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 	elseif catch and catch.Full then
 		popText(at, "Belly full! Visit your pond", Color3.fromRGB(255, 140, 140))
 		Sfx.Play("Fail")
+	elseif type(catch) == "table" and catch.Type == "Bug" then
+		-- quick catches in a row climb in pitch: slurp, slurp, SLURP
+		local t = os.clock()
+		combo = if t - lastBugAt < 8 then math.min(combo + 1, 8) else 0
+		lastBugAt = t
+		Sfx.Play("Slurp", 1 + combo * 0.06 + math.random() * 0.05)
 	else
-		Sfx.Play("Catch")
+		Sfx.Play("Slurp", 1.1)
 	end
-	-- a real catch plays the reveal (UIController listens to TugEnd too)
 end)
 
 -- hold to pull (all ages): holding any tug button taps at HOLD_TAP_RATE; mashing still works (server caps 14/s)
@@ -380,6 +384,7 @@ end
 local tapCount = 0
 local function tugTap()
 	TugTap:FireServer()
+	Cinema.Shake()
 	lastTap = os.clock()
 	tapCount += 1
 	Sfx.Play("Pop", 1.3 + (tapCount % 4) * 0.08, 0.6)
@@ -417,7 +422,7 @@ local mobile = pg:WaitForChild("HudMobile", 10)
 local yoinkBtn = mobile and mobile:FindFirstChild("Yoink", true)
 if yoinkBtn then
 	yoinkBtn.Activated:Connect(function()
-		if not tugging then fire() end -- during a tug, the touch itself counts as a tap (InputBegan)
+		if not tugging and not Cinema.Busy() then fire() end -- during a tug, the touch itself counts as a tap (InputBegan)
 	end)
 end
 
@@ -436,4 +441,6 @@ end)
 player.CharacterAdded:Connect(function()
 	tugging = false
 	tir.Visible = false
+	tugTarget = nil
+	Cinema.EndTug(false, nil)
 end)

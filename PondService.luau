@@ -16,6 +16,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local YoinkCfg = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local CritterModels = require(script.Parent:WaitForChild("CritterModels"))
 
 local PondService = {}
@@ -184,7 +185,7 @@ local function rebuildCritters(pond, data)
 		local r = rng:NextNumber(4, 13)
 		local a = rng:NextNumber(0, math.pi * 2)
 		local cf = CFrame.new(c0.X + math.cos(a) * r, y, c0.Z + math.sin(a) * r)
-		local m = CritterModels.Build(c.Name, cf, { scale = math.sqrt(sizeMult(c.Size)), mutation = c.Mutation })
+		local m = CritterModels.Build(c.Name, cf, { scale = YoinkCfg.CritterScale(c.Size), mutation = c.Mutation })
 		m:SetAttribute("Id", id)
 		m:SetAttribute("Radius", r)
 		m:SetAttribute("Angle", a)
@@ -331,6 +332,30 @@ local function buySize(player, pond)
 	refresh(player)
 end
 
+-- Phase 10: a sign asks "Are you sure?" first (Remotes.PondAsk -> the client's ConfirmBox -> Remotes.PondBuy).
+-- If you can't buy it (no coins, maxed) the buy function just says why.
+local function askBuy(player, pond, kind)
+	if not owns(player, pond) then return notice(player, "That's not your pond!") end
+	local d = DataService.Get(player)
+	if not d then return end
+	local cost, what
+	if kind == "Slots" then
+		local slots = d.Pond.Slots
+		if slots >= P.MAX_SLOTS or slots >= P.Sizes[sizeIndex(d)].MaxSlots then return buySlots(player, pond) end
+		cost = Econ.SlotUpgradeCost(slots)
+		what = ("+%d pond slots (%d → %d)"):format(P.SLOTS_PER_UPGRADE, slots, math.min(slots + P.SLOTS_PER_UPGRADE, P.MAX_SLOTS))
+	else
+		local nextSize = P.Sizes[sizeIndex(d) + 1]
+		if not nextSize then return buySize(player, pond) end
+		cost = nextSize.Cost
+		what = ("Make your pond a %s (up to %d slots, more decor spots)"):format(nextSize.Name, nextSize.MaxSlots)
+	end
+	if d.Coins < cost then
+		if kind == "Slots" then return buySlots(player, pond) else return buySize(player, pond) end
+	end
+	remotes.PondAsk:FireClient(player, kind, what, cost)
+end
+
 local function addPrompt(sign, action, onBuy)
 	if not sign then return end
 	local old = sign:FindFirstChild("BuyPrompt")
@@ -345,7 +370,7 @@ local function addPrompt(sign, action, onBuy)
 	pp.MaxActivationDistance = 12
 	pp.RequiresLineOfSight = false
 	pp.Parent = sign
-	pp.Triggered:Connect(function(player) onBuy(player, sign.Parent) end)
+	pp.Triggered:Connect(function(player) askBuy(player, sign.Parent, if onBuy == buySlots then "Slots" else "Size") end)
 end
 
 ---------------------------------------------------------------- Critters menu actions (Remotes.CritterAction)
@@ -489,6 +514,16 @@ function PondService.Start(services, remoteFolder)
 	end)
 	if remotes and remotes:FindFirstChild("CritterAction") then
 		remotes.CritterAction.OnServerInvoke = onCritterAction
+	end
+	if remotes and remotes:FindFirstChild("PondBuy") then
+		local lastBuy = {}
+		remotes.PondBuy.OnServerEvent:Connect(function(player, kind)
+			local t = os.clock()
+			if t - (lastBuy[player] or 0) < 0.4 then return end
+			lastBuy[player] = t
+			local pond = PondService.GetPond(player)
+			if kind == "Slots" then buySlots(player, pond) elseif kind == "Size" then buySize(player, pond) end
+		end)
 	end
 	for _, plr in Players:GetPlayers() do assign(plr) end
 	if not DataService then return end

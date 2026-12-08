@@ -71,7 +71,10 @@ EconomyConfig.Pond = {
 ---------------------------------------------------------------- decor buffs (Phase 6)
 -- the decor that counts: your best ones, up to the pond size's DecorSlots
 local RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6 }
-local MUT_RANK = { Golden = 1, Rainbow = 2 }
+local function mutRank(name: string?): number
+	local Yoink = require(script.Parent:WaitForChild("YoinkConfig"))
+	return name and Yoink.MutationRank[name] or 0
+end
 function EconomyConfig.DecorSlots(data): number
 	for _, s in EconomyConfig.Pond.Sizes do
 		if s.Name == data.Pond.Size then return s.DecorSlots end
@@ -83,7 +86,7 @@ function EconomyConfig.ActiveDecor(data): { any }
 	table.sort(list, function(a, b)
 		local ra, rb = RANK[a.Rarity] or 0, RANK[b.Rarity] or 0
 		if ra ~= rb then return ra > rb end
-		return (MUT_RANK[a.Mutation or ""] or 0) > (MUT_RANK[b.Mutation or ""] or 0)
+		return mutRank(a.Mutation) > mutRank(b.Mutation)
 	end)
 	local n = EconomyConfig.DecorSlots(data)
 	for i = #list, n + 1, -1 do list[i] = nil end
@@ -96,7 +99,7 @@ function EconomyConfig.DecorBonus(data, buff: string): number
 	for _, d in EconomyConfig.ActiveDecor(data) do
 		local info = Yoink.Decor[d.Name]
 		if info and info.Buff == buff then
-			sum += info.Value * (d.Mutation and Yoink.DECOR_MUTATION_MULT[d.Mutation] or 1)
+			sum += info.Value * Yoink.DecorMutationMult(d.Mutation)
 		end
 	end
 	return sum
@@ -220,8 +223,20 @@ function EconomyConfig.Pull(zone: number, rarity: string?): number
 	local base = math.max(EconomyConfig.HOLD_TAP_RATE * EconomyConfig.TapPower(z.Strength) - 0.30, 0.16)
 	return base * (EconomyConfig.RarityPull[rarity or "Common"] or 1)
 end
--- way stronger than needed: the critter just pops off (old zones feel easy = you got better)
-EconomyConfig.INSTANT_WIN_RATIO = 3
+-- Phase 10 tugs: every catch is a fight of about `seconds` of holding (YoinkConfig Tug / TugByRarity).
+-- Your Strength vs the zone's usual Strength nudges it: up to 15% faster, or up to 40% slower if you're weak.
+-- Holding taps ~5.5x a second; letting go loses TUG_DRAIN per second. Mashing (up to 14/s) wins faster.
+EconomyConfig.TUG_DRAIN = 0.12
+EconomyConfig.HOLD_TAPS_REAL = 5.5
+function EconomyConfig.TugSeconds(seconds: number, zone: number, strength: number): number
+	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
+	local f = math.clamp((math.max(strength, 1) / math.max(z.Strength, 1)) ^ 0.1, 0.6, 1.15)
+	return seconds / f
+end
+-- progress one tap adds so that holding from `start` wins in `seconds` against the drain
+function EconomyConfig.TugTap(seconds: number, start: number): number
+	return (1 - start + EconomyConfig.TUG_DRAIN * seconds) / (seconds * EconomyConfig.HOLD_TAPS_REAL)
+end
 
 ---------------------------------------------------------------- luck and pity (Phase 6)
 -- after this many catches without one, the next catch is at least that rarity

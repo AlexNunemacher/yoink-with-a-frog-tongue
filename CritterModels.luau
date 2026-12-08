@@ -11,10 +11,11 @@
 ]]
 local CritterModels = {}
 
-local MUTATION_COLORS = {
-	Golden = Color3.fromRGB(255, 205, 40),
-	Rainbow = Color3.fromRGB(255, 123, 224),
-}
+-- every mutation's color (50 of them, YoinkConfig.Mutations)
+local MUTATION_COLORS = {}
+for _, mu in require(game:GetService("ReplicatedStorage"):WaitForChild("YoinkConfig")).Mutations do
+	MUTATION_COLORS[mu.Name] = Color3.fromHex(mu.Color)
+end
 
 local BLOCK, BALL, WEDGE, CYL = Enum.PartType.Block, Enum.PartType.Ball, Enum.PartType.Wedge, Enum.PartType.Cylinder
 local BLACK = Color3.fromRGB(25, 25, 30)
@@ -268,6 +269,78 @@ decorBuilders.ToadStatue = function(add, tint)
 	add("Eye", BALL, Vector3.new(0.4, 0.4, 0.4), gold, -0.35, 2.3, -0.35)
 	add("Eye", BALL, Vector3.new(0.4, 0.4, 0.4), gold, 0.35, 2.3, -0.35)
 	add("Crown", BLOCK, Vector3.new(0.7, 0.3, 0.5), rgb(255, 120, 200), 0, 2.45, -0.1)
+	return body
+end
+
+-- Phase 10 decor
+decorBuilders.TulipPatch = function(add, tint)
+	local body = add("Body", CYL, Vector3.new(0.2, 2.4, 2.4), rgb(110, 75, 50), 0, 0.1, 0, CFrame.Angles(0, 0, math.rad(90)))
+	for i = 0, 4 do
+		local a = i / 5 * math.pi * 2
+		local x, z = math.cos(a) * 0.7, math.sin(a) * 0.7
+		add("Stem", BLOCK, Vector3.new(0.12, 1, 0.12), rgb(70, 170, 60), x, 0.6, z)
+		add("Bud", BALL, Vector3.new(0.45, 0.6, 0.45), tint or ({ rgb(255, 80, 120), rgb(255, 200, 60), rgb(200, 110, 255) })[i % 3 + 1], x, 1.2, z)
+	end
+	return body
+end
+decorBuilders.Sunflower = function(add, tint)
+	local body = add("Body", BLOCK, Vector3.new(0.3, 3.4, 0.3), rgb(70, 160, 60), 0, 1.7, 0)
+	add("Leaf", BLOCK, Vector3.new(1, 0.1, 0.5), rgb(80, 180, 70), 0.45, 1.4, 0, CFrame.Angles(0, 0, math.rad(-20)))
+	add("Petals", CYL, Vector3.new(0.15, 2.2, 2.2), tint or rgb(255, 210, 40), 0, 3.6, -0.1, CFrame.Angles(0, math.rad(90), 0))
+	add("Face", CYL, Vector3.new(0.2, 1.1, 1.1), rgb(110, 70, 30), 0, 3.6, -0.2, CFrame.Angles(0, math.rad(90), 0))
+	return body
+end
+decorBuilders.FireflyJar = function(add, tint)
+	local body = add("Body", CYL, Vector3.new(1.4, 1.1, 1.1), rgb(200, 240, 255), 0, 0.7, 0, CFrame.Angles(0, 0, math.rad(90)), 0.5)
+	add("Lid", CYL, Vector3.new(0.2, 1.15, 1.15), rgb(150, 110, 60), 0, 1.5, 0, CFrame.Angles(0, 0, math.rad(90)))
+	for _, p in { { -0.2, 0.5, 0.1 }, { 0.2, 0.9, -0.1 }, { 0, 0.7, 0.2 } } do
+		local f = add("Firefly", BALL, Vector3.new(0.25, 0.25, 0.25), tint or rgb(255, 250, 120), p[1], p[2], p[3])
+		f.Material = Enum.Material.Neon
+	end
+	return body
+end
+decorBuilders.BirdBath = function(add, tint)
+	local stone = tint or rgb(200, 200, 210)
+	local body = add("Body", BLOCK, Vector3.new(1.2, 0.3, 1.2), stone, 0, 0.15, 0)
+	add("Pillar", CYL, Vector3.new(1.6, 0.5, 0.5), stone, 0, 1, 0, CFrame.Angles(0, 0, math.rad(90)))
+	add("Bowl", CYL, Vector3.new(0.4, 2.2, 2.2), stone, 0, 1.9, 0, CFrame.Angles(0, 0, math.rad(90)))
+	add("Water", CYL, Vector3.new(0.1, 1.9, 1.9), rgb(90, 190, 255), 0, 2.12, 0, CFrame.Angles(0, 0, math.rad(90)))
+	add("Bird", BALL, Vector3.new(0.5, 0.45, 0.6), rgb(90, 160, 255), 0.6, 2.4, 0)
+	return body
+end
+decorBuilders.LotusLantern = function(add, tint)
+	local body = add("Body", CYL, Vector3.new(0.15, 2.2, 2.2), rgb(80, 180, 90), 0, 0.08, 0, CFrame.Angles(0, 0, math.rad(90)))
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		add("Petal", BALL, Vector3.new(0.9, 0.35, 0.45), tint or rgb(255, 150, 200), math.cos(a) * 0.5, 0.4, math.sin(a) * 0.5, CFrame.Angles(0, -a, math.rad(30)))
+	end
+	local glow = add("Glow", BALL, Vector3.new(0.6, 0.6, 0.6), rgb(255, 240, 150), 0, 0.55, 0)
+	glow.Material = Enum.Material.Neon
+	return body
+end
+decorBuilders.RoseArch = function(add, tint)
+	local wood = rgb(120, 85, 55)
+	local body = add("Body", BLOCK, Vector3.new(0.3, 3.4, 0.3), wood, -1.4, 1.7, 0)
+	add("Post", BLOCK, Vector3.new(0.3, 3.4, 0.3), wood, 1.4, 1.7, 0)
+	add("Top", BLOCK, Vector3.new(3.2, 0.3, 0.4), wood, 0, 3.5, 0)
+	for _, x in { -1.4, -0.7, 0, 0.7, 1.4 } do
+		add("Rose", BALL, Vector3.new(0.45, 0.45, 0.45), tint or rgb(230, 40, 70), x, 3.75, 0)
+	end
+	add("Rose", BALL, Vector3.new(0.4, 0.4, 0.4), tint or rgb(230, 40, 70), -1.4, 2.4, -0.2)
+	add("Rose", BALL, Vector3.new(0.4, 0.4, 0.4), tint or rgb(230, 40, 70), 1.4, 1.6, -0.2)
+	return body
+end
+decorBuilders.CrystalLily = function(add, tint)
+	local body = add("Body", CYL, Vector3.new(0.2, 1.8, 1.8), rgb(80, 180, 90), 0, 0.1, 0, CFrame.Angles(0, 0, math.rad(90)))
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		local p = add("Petal", BLOCK, Vector3.new(0.35, 1.6, 0.35), tint or rgb(170, 230, 255), math.cos(a) * 0.35, 0.9, math.sin(a) * 0.35,
+			CFrame.Angles(math.sin(a) * 0.5, 0, -math.cos(a) * 0.5))
+		p.Material = Enum.Material.Glass
+		p.Transparency = 0.15
+	end
+	local core = add("Core", BALL, Vector3.new(0.5, 0.5, 0.5), rgb(255, 255, 255), 0, 0.7, 0)
+	core.Material = Enum.Material.Neon
 	return body
 end
 

@@ -20,6 +20,10 @@ local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local CritterAction = remotes:WaitForChild("CritterAction")
+local ConfirmBox = require(ReplicatedStorage:WaitForChild("ConfirmBox"))
+local function sellValue(c) -- same as PondService (60 s of its income, at least 5)
+	return math.max(5, math.floor((tonumber(c.Rate) or 0) * Econ.Pond.SELL_SECONDS))
+end
 
 local function hex(c: Color3): string
 	return string.format("#%02X%02X%02X", c.R * 255, c.G * 255, c.B * 255)
@@ -158,6 +162,25 @@ do
 
 	local function act(action)
 		if action ~= "SellAll" and not selected then return flash("Tap a critter first") end
+		-- Phase 10: "Are you sure?" before selling
+		if action == "Sell" then
+			local c = byId[selected]
+			if c and not c.Favorite then
+				local name = (if c.Mutation then c.Mutation .. " " else "") .. (c.Size and c.Size ~= "Normal" and (c.Size .. " ") or "") .. c.Name
+				if not ConfirmBox.Ask({ Title = "SELL " .. string.upper(c.Name) .. "?",
+					Text = "Sell your " .. name .. " " .. (c.Emoji or "") .. ' for <font color="#FFD23F">' .. Econ.Short(sellValue(c)) .. " coins</font>?\nYou can't get it back!",
+					Yes = "SELL", No = "KEEP", Color = Color3.fromRGB(255, 120, 80) }) then return false end
+			end
+		elseif action == "SellAll" then
+			local snap = ClientData.Get()
+			local n, coins = 0, 0
+			for _, c in (snap and snap.Carried) or {} do
+				if not c.Favorite then n += 1; coins += sellValue(c) end
+			end
+			if n > 0 and not ConfirmBox.Ask({ Title = "SELL ALL?",
+				Text = "Sell " .. n .. " critter" .. (if n > 1 then "s" else "") .. ' in your belly for <font color="#FFD23F">' .. Econ.Short(coins) .. " coins</font>?\n(♥ favorites are kept)",
+				Yes = "SELL", No = "KEEP", Color = Color3.fromRGB(255, 120, 80) }) then return false end
+		end
 		local ok, msg = CritterAction:InvokeServer(action, selected)
 		flash(msg)
 		return ok

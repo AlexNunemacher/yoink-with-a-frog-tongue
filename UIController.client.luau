@@ -230,7 +230,8 @@ local function refresh(snap)
 	setText(stats.Coins.Ligne.Valeur, fmt(snap.Coins))
 	setText(stats.Coins.Ligne.Taux, "+" .. fmt(snap.CoinsPerSecond or 0) .. "/s")
 	local step = OBJECTIVES[(snap.Tutorial or 0) + 1]
-	pg.HudObjective.Enabled = step ~= nil
+	-- Phase 10: during the tutorial TutorialClient's big headline shows the objective instead
+	pg.HudObjective.Enabled = false
 	if step then
 		local done = math.min(snap.TutorialProgress or 0, step[2])
 		setText(obj.Objectif, step[1])
@@ -332,13 +333,7 @@ local function playReveal(catch)
 	end)
 end
 
--- real catches (Phase 3): the server sends the rolled critter when a tug is won
-ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TugEnd").OnClientEvent:Connect(function(won, catch)
-	if won and type(catch) == "table" and not catch.Full then
-		task.wait(0.2) -- let the tongue snap back first
-		playReveal(catch)
-	end
-end)
+-- real catches: since Phase 10 CatchCinema (driven by YoinkClient) plays the egg hatch + reveal
 
 local banner = pg:WaitForChild("RewardBanner").Banniere
 local tuto = pg:WaitForChild("Tutorial")
@@ -350,8 +345,10 @@ if RunService:IsStudio() then
 		if processed then return end
 		local k = input.KeyCode
 		if k == Enum.KeyCode.Z then
-			playReveal({ Name = "Duckling", Emoji = "🐥", Rarity = "Common", Size = "Large", Rate = 1.5,
-				Mutation = "Golden", OneIn = 30, Perfect = math.random() < 0.5 })
+			-- Phase 10 catch cinematic preview (egg hatch)
+			require(ReplicatedStorage:WaitForChild("CatchCinema"))._hatch({ Type = "Critter", Name = "Duckling", Emoji = "🐥",
+				Rarity = "Common", Size = "Giant", SizeOneIn = 83, Rate = 4.5, Mutation = "Golden", MutationColor = "#FFD23F",
+				OneIn = 31, SpeciesOneIn = 3, TotalOneIn = 3 * 83 * 31, Luck = 2, Perfect = math.random() < 0.5 })
 		elseif k == Enum.KeyCode.X then task.spawn(Motion.ShowBanner, banner, 3.2)
 		elseif k == Enum.KeyCode.C then tuto.Dialogue.Visible = not tuto.Dialogue.Visible
 		elseif k == Enum.KeyCode.V then tug.Tir.Visible = not tug.Tir.Visible

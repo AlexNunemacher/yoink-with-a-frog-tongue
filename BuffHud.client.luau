@@ -1,0 +1,160 @@
+--[[
+	BuffHud (StarterPlayer.StarterPlayerScripts, LocalScript)
+	Phase 10: every buff you have, big and on screen (left side), so you SEE what your decor and items give.
+	  Timed (with a countdown): 🍀 x2 Luck (Lucky Clover / x2 Luck product), ⚡ Speed, 🧲 Auto-Tug (Magnet Moth),
+	                            🦟 Fly Swarm (whole server). From player attributes LuckUntil / SpeedUntil /
+	                            MagnetUntil and workspace SwarmUntil (server time).
+	  Lasting: decor totals (EconomyConfig.DecorBonus: Coins, Luck, Size, Offline), Sticky Honey and Lucky Yoinks.
+	A pill pops (grows, then settles) when a buff starts or gets bigger.
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+local camera = workspace.CurrentCamera
+
+local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "BuffHud"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 5
+gui.Parent = pg
+local list = Instance.new("Frame")
+list.Name = "Liste"
+list.BackgroundTransparency = 1
+list.Position = UDim2.fromOffset(14, 400) -- moved under the left menu buttons every frame (see the loop)
+list.Size = UDim2.fromOffset(300, 200)
+list.Parent = gui
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 6)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.VerticalAlignment = Enum.VerticalAlignment.Top
+layout.Parent = list
+local listScale = Instance.new("UIScale")
+listScale.Parent = list
+
+-- key -> { order, emoji, color }
+local KINDS = {
+	luck = { 1, "🍀", Color3.fromRGB(110, 235, 80) },
+	swarm = { 2, "🦟", Color3.fromRGB(255, 120, 170) },
+	speed = { 3, "⚡", Color3.fromRGB(255, 230, 60) },
+	magnet = { 4, "🧲", Color3.fromRGB(220, 110, 255) },
+	honey = { 5, "🍯", Color3.fromRGB(255, 170, 30) },
+	lucky = { 6, "🌟", Color3.fromRGB(255, 210, 60) },
+	Coins = { 10, "💰", Color3.fromRGB(255, 210, 60) },
+	Luck = { 11, "🍀", Color3.fromRGB(110, 235, 80) },
+	Size = { 12, "🍄", Color3.fromRGB(255, 140, 110) },
+	Offline = { 13, "🌙", Color3.fromRGB(140, 190, 255) },
+}
+
+local pills = {} -- key -> { frame, label, last text }
+local function pill(key: string)
+	local p = pills[key]
+	if p then return p end
+	local k = KINDS[key]
+	local f = Instance.new("Frame")
+	f.Name = key
+	f.LayoutOrder = k[1]
+	f.AutomaticSize = Enum.AutomaticSize.X
+	f.Size = UDim2.fromOffset(0, 36)
+	f.BackgroundColor3 = Color3.fromRGB(24, 26, 40)
+	f.BackgroundTransparency = 0.2
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = f
+	local s = Instance.new("UIStroke")
+	s.Color = k[3]
+	s.Thickness = 3
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = f
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 12), UDim.new(0, 16)
+	pad.Parent = f
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.AutomaticSize = Enum.AutomaticSize.X
+	t.Size = UDim2.fromScale(0, 1)
+	t.FontFace = FONT
+	t.TextSize = 23
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.RichText = true
+	local ts = Instance.new("UIStroke")
+	ts.Thickness = 2.5
+	ts.Color = Color3.fromRGB(18, 18, 26)
+	ts.Parent = t
+	t.Parent = f
+	local sc = Instance.new("UIScale")
+	sc.Parent = f
+	f.Parent = list
+	p = { frame = f, label = t, scale = sc, text = nil, value = nil }
+	pills[key] = p
+	return p
+end
+
+local function set(key: string, text: string?, value: number?)
+	if not text then
+		if pills[key] then pills[key].frame:Destroy(); pills[key] = nil end
+		return
+	end
+	local isNew = pills[key] == nil
+	local p = pill(key)
+	p.label.Text = KINDS[key][2] .. " " .. text
+	-- pop when it starts or gets bigger
+	if isNew or (value and p.value and value > p.value + 1e-6) then
+		p.scale.Scale = 1.5
+		TweenService:Create(p.scale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
+	p.value = value
+end
+
+local function clock(sec: number): string
+	sec = math.max(0, math.floor(sec))
+	return string.format("%d:%02d", sec // 60, sec % 60)
+end
+local function pct(v: number): string
+	return "+" .. math.floor(v * 100 + 0.5) .. "%"
+end
+
+local snap
+ClientData.Changed:Connect(function(s) snap = s end)
+task.spawn(function() snap = ClientData.Get() end)
+
+while true do
+	local v = camera.ViewportSize
+	listScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.55, 1)
+	-- sit right under the left menu buttons (HudLeft), above the tongue/coins counters
+	local left = pg:FindFirstChild("HudLeft")
+	local panel = left and left:FindFirstChild("Panneau")
+	if panel and panel:IsA("GuiObject") then
+		list.Position = UDim2.fromOffset(14, panel.AbsolutePosition.Y + panel.AbsoluteSize.Y + 8)
+	end
+	local now = workspace:GetServerTimeNow()
+	local function timed(key, attrUntil, label)
+		local left = (attrUntil or 0) - now
+		set(key, if left > 0 then label .. " " .. clock(left) else nil, attrUntil)
+	end
+	timed("luck", player:GetAttribute("LuckUntil"), "x2 LUCK")
+	timed("swarm", workspace:GetAttribute("SwarmUntil"), "x2 TONGUE")
+	timed("speed", player:GetAttribute("SpeedUntil"), "SPEED")
+	timed("magnet", player:GetAttribute("MagnetUntil"), "AUTO-TUG")
+	if snap then
+		local items = snap.Items or {}
+		set("honey", if (items.StickyHoney or 0) > 0 then "STICKY x" .. items.StickyHoney else nil, items.StickyHoney)
+		set("lucky", if (items.LuckyYoinks or 0) > 0 then "LUCKY YOINK x" .. items.LuckyYoinks else nil, items.LuckyYoinks)
+		if snap.Pond and snap.Pond.Decor then
+			local words = { Coins = "COINS", Luck = "LUCK", Size = "BIG CRITTERS", Offline = "OFFLINE" }
+			for _, b in { "Coins", "Luck", "Size", "Offline" } do
+				local ok, val = pcall(Econ.DecorBonus, snap, b)
+				val = if ok then val else 0
+				set(b, if val > 0 then pct(val) .. " " .. words[b] else nil, val)
+			end
+		end
+	end
+	task.wait(0.25)
+end
