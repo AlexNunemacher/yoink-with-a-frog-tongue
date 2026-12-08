@@ -16,6 +16,8 @@ return {
 
 	-- critters: { Id, Name, Rarity, Mutation?, Size?, Rate, Favorite? }
 	Carried = {},
+	Inventory = {}, -- critters kept out of the pond (EconomyConfig.INVENTORY_SLOTS); move them in when a slot frees up
+	Held = "", -- Id of the critter you hold in your hand ("" = none)
 	Pond = { Slots = 6, Size = "Lily Pond", Critters = {}, Decor = {}, Upgrades = {} }, -- Phase 5: EconomyConfig.Pond
 	LastSeen = 0, -- os.time() of the last income tick (offline earnings)
 	Frogedex = {}, -- [critterName or decorName] = true

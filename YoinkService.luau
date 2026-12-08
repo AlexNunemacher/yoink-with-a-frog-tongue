@@ -610,6 +610,18 @@ end
 function YoinkService.Extend(player, key: string, seconds: number)
 	extend(player, key, seconds)
 end
+-- Ladybug Lucy's wagon (EconomyConfig.Wagon entry)
+function YoinkService.WagonBuff(player, item)
+	if item.Buff then
+		extend(player, item.Buff, item.Seconds)
+		if item.Buff == "speed" then
+			local _, hum = characterRoot(player)
+			if hum and not tugs[player] then hum.WalkSpeed = walkFor(player) end
+		end
+	elseif item.Honey then
+		DataService.Update(player, function(d) d.Items.StickyHoney = (d.Items.StickyHoney or 0) + item.Honey end)
+	end
+end
 function YoinkService.GiveDecor(player, name: string, zone: number?)
 	return catchDecor(player, name, zone or 1)
 end

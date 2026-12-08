@@ -34,7 +34,7 @@ end
 local function glow(ring: Instance, bright: boolean)
 	local g = ring:FindFirstChild("Glow")
 	if g and g:IsA("BasePart") then
-		TweenService:Create(g, TweenInfo.new(0.25), { Transparency = if bright then 0.55 else 0.82 }):Play()
+		TweenService:Create(g, TweenInfo.new(0.25), { Transparency = if bright then 0.3 else 0.6 }):Play()
 	end
 end
 

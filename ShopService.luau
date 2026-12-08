@@ -275,6 +275,26 @@ function ShopService.Start(services, remoteFolder)
 	YoinkService = require(ServerScriptService.Services:WaitForChild("YoinkService"))
 	remotes:WaitForChild("Buy").OnServerInvoke = onBuy
 
+	-- Ladybug Lucy's wagon: coin boosts priced at a few minutes of your income
+	local wagonRemote = remotes:FindFirstChild("WagonBuy") or Instance.new("RemoteFunction")
+	wagonRemote.Name = "WagonBuy"
+	wagonRemote.Parent = remotes
+	local lastWagon = {}
+	wagonRemote.OnServerInvoke = function(player, key)
+		local t = os.clock()
+		if t - (lastWagon[player] or 0) < 0.5 then return false, "" end
+		lastWagon[player] = t
+		local item
+		for _, w in Econ.Wagon do if w.Key == key then item = w end end
+		local d = DataService.Get(player)
+		if not (item and d) then return false, "" end
+		local price = Econ.WagonPrice(item.Key, Econ.Income(d))
+		if d.Coins < price then return false, ("Need %s coins (you have %s)"):format(Econ.Short(price), Econ.Short(d.Coins)) end
+		DataService.Update(player, function(dd) dd.Coins -= price end)
+		YoinkService.WagonBuff(player, item)
+		return true, item.Emoji .. " " .. item.Name .. "! " .. item.Text:gsub("\n", " ")
+	end
+
 	-- GIFT: pick who your next purchase goes to (nil = yourself). Lasts 2 minutes.
 	local giftRemote = remotes:FindFirstChild("GiftTarget") or Instance.new("RemoteFunction")
 	giftRemote.Name = "GiftTarget"

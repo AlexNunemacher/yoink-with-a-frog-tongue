@@ -89,7 +89,81 @@ do
 	local lastSig = ""
 	local cards = {}
 	local byId = {}
+	local whereOf = {} -- id -> "Belly" | "Pond" | "Inventory"
 	local flashUntil = 0
+	local tab = "All" -- All | Belly | Pond | Inventory
+	local lastSnap = nil
+
+	-- action row: [selection] [To Pond / To Inventory] [Sell] [✋ Hold] [♥]
+	actions.Placer.Position = UDim2.fromOffset(305, 42); actions.Placer.Size = UDim2.fromOffset(140, 58)
+	actions.Vendre.Position = UDim2.fromOffset(438, 42); actions.Vendre.Size = UDim2.fromOffset(110, 58)
+	actions.Favori.Position = UDim2.fromOffset(600, 42)
+	local holdBtn = actions.Favori:Clone()
+	holdBtn.Name = "Tenir"
+	holdBtn.Position = UDim2.fromOffset(535, 42)
+	holdBtn.Parent = actions
+	UI.SetButtonText(holdBtn, "✋")
+	local function paintBtn(btn, theme: string)
+		pcall(UI.Recolor, btn, theme)
+	end
+	paintBtn(holdBtn, "orange")
+
+	-- tabs over the grid: All · Belly · Pond · 📦 Inventory
+	grid.Position = UDim2.fromOffset(grid.Position.X.Offset, 60)
+	grid.Size = UDim2.fromOffset(grid.Size.X.Offset, 248)
+	local tabBar = Instance.new("Frame")
+	tabBar.Name = "Onglets"
+	tabBar.BackgroundTransparency = 1
+	tabBar.Position = UDim2.fromOffset(14, 16)
+	tabBar.Size = UDim2.fromOffset(632, 40)
+	tabBar.Parent = fen.Corps
+	local tl = Instance.new("UIListLayout")
+	tl.FillDirection = Enum.FillDirection.Horizontal
+	tl.Padding = UDim.new(0, 8)
+	tl.SortOrder = Enum.SortOrder.LayoutOrder
+	tl.VerticalAlignment = Enum.VerticalAlignment.Center
+	tl.Parent = tabBar
+	local tabBtns = {}
+	local TAB_COLORS = { All = "gray", Belly = "yellow", Pond = "blue", Inventory = "purple" }
+	local TAB_W = { All = 100, Belly = 140, Pond = 140, Inventory = 220 }
+	local rebuild -- forward
+	for i, name in { "All", "Belly", "Pond", "Inventory" } do
+		local b = actions.Vendre:Clone()
+		b.Name = "Onglet_" .. name
+		b.AnchorPoint = Vector2.new(0, 0)
+		b.Position = UDim2.new()
+		b.Size = UDim2.fromOffset(TAB_W[name], 38)
+		b.LayoutOrder = i
+		b.Parent = tabBar
+		paintBtn(b, TAB_COLORS[name])
+		b.Activated:Connect(function()
+			tab = name
+			lastSig = ""
+			if lastSnap then rebuild(lastSnap) end
+		end)
+		tabBtns[name] = b
+	end
+	local function paintTabs(counts)
+		for name, b in tabBtns do
+			local label = (if name == "Inventory" then "📦 Inventory" else name) .. (if counts[name] then " (" .. counts[name] .. ")" else "")
+			UI.SetButtonText(b, label)
+			for _, n in { "Texte", "Ombre" } do
+				local t = b:FindFirstChild(n)
+				if t and t:IsA("TextLabel") then
+					t.TextWrapped = false
+					t.TextScaled = true
+					t.AnchorPoint = Vector2.new(0.5, 0.5)
+					t.Size = UDim2.new(1, -18, 0, 26)
+					t.Position = UDim2.new(0.5, 0, 0.5, if n == "Ombre" then -1 else -3)
+				end
+			end
+			b.ImageTransparency = 0
+			local scale = b:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", b)
+			scale.Scale = if name == tab then 1.06 else 0.92
+			local face = b:FindFirstChild("Face")
+			if face and face:IsA("CanvasGroup") then face.GroupTransparency = if name == tab then 0 else 0.3 end
+		end
+	end
 
 	local function describe(c)
 		local tag = (if c.Mutation then c.Mutation .. " " else "") .. c.Name
@@ -103,6 +177,11 @@ do
 			local s = card:FindFirstChild("Lisere") and card.Lisere:FindFirstChild("Selection")
 			if s then s.Enabled = id == selected end
 		end
+		local where = selected and whereOf[selected]
+		UI.SetButtonText(actions.Placer, if where == "Pond" then "To Inventory" else "To Pond")
+		paintBtn(actions.Placer, if where == "Pond" then "purple" else "blue")
+		local snap = ClientData.Get()
+		UI.SetButtonText(holdBtn, if c and snap and snap.Held == c.Id then "✋✓" else "✋")
 		if os.clock() < flashUntil then return end
 		selLabel.RichText = true
 		selLabel.Text = if c then describe(c) else "Tap a critter"
@@ -119,13 +198,18 @@ do
 		end)
 	end
 
-	local function rebuild(snap)
+	function rebuild(snap)
+		if not snap then return end
+		lastSnap = snap
 		local carried, pond = snap.Carried or {}, (snap.Pond and snap.Pond.Critters) or {}
+		local inv = snap.Inventory or {}
 		local sig = {}
 		for _, c in carried do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
 		table.insert(sig, "|")
 		for _, c in pond do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
-		local s = table.concat(sig, ",") .. "#" .. tostring(snap.Pond and snap.Pond.Slots) .. "#" .. #((snap.Pond and snap.Pond.Decor) or {}) .. tostring(snap.Pond and snap.Pond.Size)
+		table.insert(sig, "|")
+		for _, c in inv do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
+		local s = table.concat(sig, ",") .. "#" .. tostring(snap.Pond and snap.Pond.Slots) .. "#" .. #((snap.Pond and snap.Pond.Decor) or {}) .. tostring(snap.Pond and snap.Pond.Size) .. tostring(snap.Held) .. tab
 		if s == lastSig then return end
 		lastSig = s
 
@@ -133,7 +217,11 @@ do
 		table.clear(cards)
 		table.clear(byId)
 		local order = 0
-		local function addCard(c, inPond)
+		table.clear(whereOf)
+		local function addCard(c, where)
+			local inPond = where == "Pond"
+			whereOf[c.Id] = where
+			if tab ~= "All" and tab ~= where then return end
 			order += 1
 			byId[c.Id] = c
 			local card = template:Clone()
@@ -156,6 +244,18 @@ do
 			setText(card:FindFirstChild("Quantite"), Econ.Short(c.Rate or 0) .. "/s")
 			if card:FindFirstChild("Coche") then card.Coche.Visible = inPond end
 			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = c.Favorite == true end
+			local mark = (if where == "Inventory" then "📦" else "") .. (if snap.Held == c.Id then "✋" else "")
+			if mark ~= "" then
+				local m = Instance.new("TextLabel")
+				m.Name = "Marque"
+				m.BackgroundTransparency = 1
+				m.Size = UDim2.fromOffset(40, 26)
+				m.Position = UDim2.new(0, 4, 1, -52)
+				m.TextScaled = true
+				m.Text = mark
+				m.ZIndex = 10
+				m.Parent = card
+			end
 			card.Parent = grid
 			card.Activated:Connect(function()
 				selected = c.Id
@@ -163,9 +263,11 @@ do
 			end)
 			cards[c.Id] = card
 		end
-		for _, c in carried do addCard(c, false) end
-		for _, c in pond do addCard(c, true) end
+		for _, c in carried do addCard(c, "Belly") end
+		for _, c in pond do addCard(c, "Pond") end
+		for _, c in inv do addCard(c, "Inventory") end
 		if selected and not byId[selected] then selected = nil end
+		paintTabs({ Belly = #carried, Pond = #pond, Inventory = #inv })
 
 		local sellable = 0
 		for _, c in carried do if not c.Favorite then sellable += 1 end end
@@ -173,8 +275,8 @@ do
 		if capacity then
 			capacity.RichText = true
 			local decor = (snap.Pond and snap.Pond.Decor) or {}
-			capacity.Text = ('Belly <font color="#FFD23F">%d / %d</font>   ·   Pond <font color="#7CFF6B">%d / %d</font>   ·   Decor <font color="#FF9BD0">%d / %d</font>')
-				:format(#carried, Econ.BellyOf(snap), #pond, snap.Pond and Econ.PondSlots(snap) or 0,
+			capacity.Text = ('Belly <font color="#FFD23F">%d / %d</font>   ·   Pond <font color="#7CFF6B">%d / %d</font>   ·   Inventory <font color="#C99BFF">%d / %d</font>   ·   Decor <font color="#FF9BD0">%d / %d</font>')
+				:format(#carried, Econ.BellyOf(snap), #pond, snap.Pond and Econ.PondSlots(snap) or 0, #inv, Econ.INVENTORY_SLOTS or 100,
 					math.min(#decor, snap.Pond and Econ.DecorSlots(snap) or 0), snap.Pond and Econ.DecorSlots(snap) or 0)
 		end
 		showSelection()
@@ -205,7 +307,10 @@ do
 		flash(msg)
 		return ok
 	end
-	actions.Placer.Activated:Connect(function() act("ToPond") end)
+	actions.Placer.Activated:Connect(function()
+		act(if selected and whereOf[selected] == "Pond" then "ToInventory" else "ToPond")
+	end)
+	holdBtn.Activated:Connect(function() act("Hold") end)
 	actions.Vendre.Activated:Connect(function() if act("Sell") then selected = nil end end)
 	actions.Favori.Activated:Connect(function() act("Favorite") end)
 	if sellAll then sellAll.Activated:Connect(function() act("SellAll") end) end

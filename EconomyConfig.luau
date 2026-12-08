@@ -48,6 +48,7 @@ EconomyConfig.Evolutions = {
 }
 
 ---------------------------------------------------------------- pond (Phase 5)
+EconomyConfig.INVENTORY_SLOTS = 100 -- critters you can keep out of the pond
 EconomyConfig.Pond = {
 	START_SLOTS = 6,
 	SLOTS_PER_UPGRADE = 2,
@@ -256,8 +257,15 @@ EconomyConfig.Shop = {
 	},
 	COIN_PACK_INCOME_CAP = 30_000, -- coins/s used at most when sizing a pack
 	-- Ladybug Lucy's wagon (coins): price = a few minutes of your income, effect is strong
-	WagonPriceMinutes = { Lure = 2, LuckSnack = 4, GoldenBait = 8 },
+	WagonPriceMinutes = { SpeedyFly = 2, LuckyClover = 4, StickyHoney = 6, MagnetMoth = 8 },
 	WAGON_MIN_PRICE = 25,
+}
+-- Ladybug Lucy's wagon, in shelf order (ShopService "WagonBuy" -> YoinkService.WagonBuff)
+EconomyConfig.Wagon = {
+	{ Key = "SpeedyFly", Name = "Speedy Fly", Emoji = "⚡", Rarity = "Common", Buff = "speed", Seconds = 120, Text = "Super speed\nfor 2 minutes!" },
+	{ Key = "LuckyClover", Name = "Lucky Clover", Emoji = "🍀", Rarity = "Uncommon", Buff = "luck", Seconds = 300, Text = "x2 Luck\nfor 5 minutes!" },
+	{ Key = "StickyHoney", Name = "Sticky Honey x3", Emoji = "🍯", Rarity = "Rare", Honey = 3, Text = "Your next 3 tugs\nstart almost won!" },
+	{ Key = "MagnetMoth", Name = "Magnet Moth", Emoji = "🧲", Rarity = "Epic", Buff = "magnet", Seconds = 180, Text = "Pulls in bugs for you\nfor 3 minutes!" },
 }
 function EconomyConfig.CoinPackAmount(pack, incomePerSecond: number): number
 	local income = math.min(incomePerSecond, EconomyConfig.Shop.COIN_PACK_INCOME_CAP)
