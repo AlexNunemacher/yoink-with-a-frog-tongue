@@ -41,6 +41,8 @@ Every script in the Studio place, where it lives, and what it does. New ones use
 | CritterTags | LocalScript | `StarterPlayerScripts` (copy: `Scripts/CritterTags.client.luau`) | [[Zones and Rarity]] | Name / size / rarity / coins-per-second tag over every `CritterTag` model |
 | LeaderboardService | Module | `ServerScriptService.Services` (copy: `Scripts/LeaderboardService.luau`) | [[Shops]] | 3 hub boards from OrderedDataStores (Tongue, coins/s, rarest catch), every 2 min |
 | PondLooks | Module | `ServerScriptService.Services` (copy: `Scripts/PondLooks.luau`) | [[Pen and Passive Income]] | Makes Pond Size / Slot upgrades visible: grows the pond, fancier rim, lanterns, fountain, lily flowers, splash |
+| FreeChestClient | LocalScript | `StarterPlayerScripts` (copy: `Scripts/FreeChestClient.client.luau`) | [[Gamepasses]] | Free Chest menu: favorite prompt (AvatarEditorService), CLAIM → `Remotes.ClaimFree`, opens the chest lid |
+| GiftClient | LocalScript | `StarterPlayerScripts` (copy: `Scripts/GiftClient.client.luau`) | [[Gamepasses]] | GIFT button in the Robux shop: pick a player → `Remotes.GiftTarget`; next product goes to them |
 | ~~MockData~~ | — | deleted (copy kept: `Scripts/MockData.luau`) | [[UI and HUD]] | Phase 1 fake data, replaced by ClientData in Phase 2 |
 | StudUI / StudMotion / CheckUIIcons | Module | `ReplicatedStorage` | [[UI and HUD]] | Stud UI Clean Roblox kit (MIT): UI builders, motion, 1,022 icons |
 | StudKit.Build | Module | `ServerStorage.StudKit` | [[Map Design]] | Edit-time map builders (studded floors, cliffs, pines, rocks, palette) |
