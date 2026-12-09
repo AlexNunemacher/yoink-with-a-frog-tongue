@@ -25,24 +25,25 @@ YoinkConfig.CARRY_LIMIT = 4 -- starting belly; the Belly Size stat raises it to 
 -- GoldenChance + pity, the rest are picked by Weight (rarer bugs: more tongue, longer fight).
 -- Average ~2.2 tongue per ~3.6 s fight (was ~1.3 per 0.4 s click: tongue is ~3x harder to earn).
 YoinkConfig.Bugs = {
-	Fly = { Gain = 1, Weight = 34, Tug = 3, Color = Color3.fromRGB(40, 40, 48) },
-	Gnat = { Gain = 1, Weight = 20, Tug = 2.5, Color = Color3.fromRGB(120, 110, 90) },
-	Mosquito = { Gain = 2, Weight = 14, Tug = 3.5, Color = Color3.fromRGB(150, 60, 60) },
-	Moth = { Gain = 3, Weight = 10, Tug = 4, Color = Color3.fromRGB(200, 190, 160) },
-	Butterfly = { Gain = 4, Weight = 8, Tug = 4.5, Color = Color3.fromRGB(255, 150, 40) },
-	Ladybug = { Gain = 5, Weight = 6, Tug = 4.5, Color = Color3.fromRGB(230, 40, 40) },
-	Dragonfly = { Gain = 7, Weight = 4, Tug = 5, Color = Color3.fromRGB(60, 150, 255) },
-	Grasshopper = { Gain = 9, Weight = 2.5, Tug = 5.5, Color = Color3.fromRGB(120, 210, 60) },
-	Beetle = { Gain = 12, Weight = 1.2, Tug = 6, Color = Color3.fromRGB(40, 170, 90) },
-	Firefly = { Gain = 20, Weight = 0.3, Tug = 6.5, Color = Color3.fromRGB(255, 250, 140) },
-	GoldenFly = { Gain = 25, Weight = 0, Tug = 5, Color = Color3.fromRGB(255, 205, 40), Display = "Golden Fly" },
+	-- (session 30b: every bug gives about 1.6x more tongue)
+	Fly = { Gain = 2, Weight = 34, Tug = 3, Color = Color3.fromRGB(40, 40, 48) },
+	Gnat = { Gain = 2, Weight = 20, Tug = 2.5, Color = Color3.fromRGB(120, 110, 90) },
+	Mosquito = { Gain = 3, Weight = 14, Tug = 3.5, Color = Color3.fromRGB(150, 60, 60) },
+	Moth = { Gain = 5, Weight = 10, Tug = 4, Color = Color3.fromRGB(200, 190, 160) },
+	Butterfly = { Gain = 6, Weight = 8, Tug = 4.5, Color = Color3.fromRGB(255, 150, 40) },
+	Ladybug = { Gain = 8, Weight = 6, Tug = 4.5, Color = Color3.fromRGB(230, 40, 40) },
+	Dragonfly = { Gain = 11, Weight = 4, Tug = 5, Color = Color3.fromRGB(60, 150, 255) },
+	Grasshopper = { Gain = 14, Weight = 2.5, Tug = 5.5, Color = Color3.fromRGB(120, 210, 60) },
+	Beetle = { Gain = 19, Weight = 1.2, Tug = 6, Color = Color3.fromRGB(40, 170, 90) },
+	Firefly = { Gain = 32, Weight = 0.3, Tug = 6.5, Color = Color3.fromRGB(255, 250, 140) },
+	GoldenFly = { Gain = 40, Weight = 0, Tug = 5, Color = Color3.fromRGB(255, 205, 40), Display = "Golden Fly" },
 }
 YoinkConfig.BUG_ORDER = { "Fly", "Gnat", "Mosquito", "Moth", "Butterfly", "Ladybug", "Dragonfly", "Grasshopper", "Beetle", "Firefly", "GoldenFly" }
 do -- rarity tier and "1 in N" of each bug (Golden Flies: ~1 in 17 from GoldenChance)
 	local tiers = { Fly = "Common", Gnat = "Common", Mosquito = "Uncommon", Moth = "Uncommon", Butterfly = "Rare", Ladybug = "Rare",
 		Dragonfly = "Epic", Grasshopper = "Epic", Beetle = "Legendary", Firefly = "Legendary", GoldenFly = "Mythic" }
 	-- session 30: rare finds a bit easier (Rare x1.4, Epic x1.6, Legendary x1.8 of their old weight)
-	local BOOST = { Rare = 1.4, Epic = 1.6, Legendary = 1.8 }
+	local BOOST = { Rare = 1.7, Epic = 2.1, Legendary = 2.5 } -- (session 30b: a bit easier again)
 	for name, b in YoinkConfig.Bugs do b.Weight *= (BOOST[tiers[name] or ""] or 1) end
 	local total = 0
 	for _, b in YoinkConfig.Bugs do total += b.Weight end
@@ -110,7 +111,7 @@ YoinkConfig.Critters = {
 	["Ice Dragon"] = { Emoji = "🐲", Rarity = "Legendary", Zone = 6, Weight = 0.5 },
 }
 do -- session 30: rare critters a bit easier to find (same boost as the bugs)
-	local BOOST = { Rare = 1.4, Epic = 1.6, Legendary = 1.8, Mythic = 1.8 }
+	local BOOST = { Rare = 1.7, Epic = 2.1, Legendary = 2.5, Mythic = 2.5 } -- (session 30b: a bit easier again)
 	for _, c in YoinkConfig.Critters do c.Weight = (c.Weight or 0) * (BOOST[c.Rarity] or 1) end
 end
 YoinkConfig.RARITY_ORDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
@@ -280,7 +281,7 @@ YoinkConfig.Items = {
 }
 YoinkConfig.LUCKY_CLOVER_MULT = 2 -- mutations x2 as likely
 YoinkConfig.SPEEDY_FLY_MULT = 1.6 -- walk speed
-YoinkConfig.MAGNET_INTERVAL = 0.4 -- how often the moth / Auto-Yoink looks for a bug (each one still takes a full tug)
+YoinkConfig.MAGNET_INTERVAL = 0.1 -- how often the moth / Auto-Yoink looks for a bug (each one still takes a full tug)
 YoinkConfig.HONEY_START = 0.8
 YoinkConfig.COIN_BAG_MIN = 50
 

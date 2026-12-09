@@ -128,6 +128,7 @@ local function makeBug(kind, cf)
 		s.Parent = body
 	end
 	m.PrimaryPart = body
+	pcall(function() m:ScaleTo(1.8) end) -- session 30b: bugs are bigger so you can spot them
 	return m
 end
 
@@ -462,7 +463,7 @@ local function endTug(player, won)
 					if #options > 0 then kind = options[rng:NextInteger(1, #options)] end
 				end
 			end
-			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size"))
+			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size") + Econ.StrengthSizeBonus(d.Strength or 1))
 			catch.Kind = kind
 			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
@@ -628,7 +629,7 @@ end
 -- a rolled critter (not given yet). forceMutation = "Rainbow" for the Rainbow Jar
 function YoinkService.MakeCritter(player, kind: string, zone: number, forceMutation: string?)
 	local d = DataService.Get(player)
-	local c = rollCatch(kind, false, zone, if d then luckMult(player, d) else 1, if d then Econ.DecorBonus(d, "Size") else 0)
+	local c = rollCatch(kind, false, zone, if d then luckMult(player, d) else 1, if d then Econ.DecorBonus(d, "Size") + Econ.StrengthSizeBonus(d.Strength or 1) else 0)
 	if forceMutation then
 		for _, mu in Config.Mutations do
 			if mu.Name == forceMutation then
@@ -788,20 +789,29 @@ function YoinkService.Start(services, remoteFolder)
 				if at then
 					if not at.target.Parent then
 						autoTugs[plr] = nil
-					elseif os.clock() >= at.done then
+					elseif os.clock() < at.done then
+						-- session 30b: you can SEE the magnet work: the bug glides to you while it's tugged
+						if root and at.from then
+							local k = math.clamp((os.clock() - at.start) / (at.done - at.start), 0, 1)
+							local goal = root.Position + Vector3.new(0, 2, 0)
+							at.target:PivotTo(CFrame.new(at.from:Lerp(goal, k * 0.85)) * at.target:GetPivot().Rotation)
+						end
+					else
 						autoTugs[plr] = nil
 						lastAuto[plr] = os.clock()
 						local inReach = root and pdata
 							and (at.target:GetPivot().Position - root.Position).Magnitude <= Econ.ReachOf(pdata) + Config.REACH_LAG_MARGIN
-						if inReach then catchBug(plr, at.target, true) else at.target:SetAttribute("Busy", nil) end
+						if inReach or at.magnet then catchBug(plr, at.target, true) else at.target:SetAttribute("Busy", nil) end
 					end
 					continue
 				end
 				local auto = pdata ~= nil and Econ.HasPass(pdata, "AutoYoink")
 				if not buffs[plr] and not auto then continue end
 				if root and pdata and (active(plr, "magnet") or auto) and not tugs[plr]
-					and os.clock() - (lastAuto[plr] or 0) >= 0.5 then
-					local reach = Econ.ReachOf(pdata)
+					and os.clock() - (lastAuto[plr] or 0) >= (if active(plr, "magnet") then 0.1 else 0.5) then
+					local magnet = active(plr, "magnet")
+					-- the moth reaches much farther than your tongue
+					local reach = Econ.ReachOf(pdata) + (if magnet then 25 else 0)
 					local best, bd
 					for _, m in folder:GetChildren() do
 						if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") then
@@ -812,7 +822,10 @@ function YoinkService.Start(services, remoteFolder)
 					if best then
 						best:SetAttribute("Busy", true)
 						local b = Config.Bugs[best:GetAttribute("Kind")] or Config.Bugs.Fly
-						autoTugs[plr] = { target = best, done = os.clock() + Econ.TugSeconds(b.Tug, best:GetAttribute("Zone") or 1, pdata.Strength or 1) }
+						local secs = Econ.TugSeconds(b.Tug, best:GetAttribute("Zone") or 1, pdata.Strength or 1)
+						if magnet then secs = math.min(secs * 0.35, 1.2) end -- the moth is quick: about one bug a second
+						autoTugs[plr] = { target = best, done = os.clock() + secs, start = os.clock(),
+							from = if magnet then best:GetPivot().Position else nil, magnet = magnet }
 						remotes.YoinkFx:FireAllClients(plr, best:GetPivot().Position) -- a tongue flick so you see it working
 					end
 				end

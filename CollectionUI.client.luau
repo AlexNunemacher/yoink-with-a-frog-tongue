@@ -160,12 +160,13 @@ do
 	layoutActions(nil)
 
 	-- tabs over the grid: Belly · Pond · 📦 Inventory
-	grid.Position = UDim2.fromOffset(grid.Position.X.Offset, 60)
-	grid.Size = UDim2.fromOffset(grid.Size.X.Offset, 248)
+	-- (session 30b: everything starts 12 px lower so the stats bar never covers the tabs)
+	grid.Position = UDim2.fromOffset(grid.Position.X.Offset, 72)
+	grid.Size = UDim2.fromOffset(grid.Size.X.Offset, 236)
 	local tabBar = Instance.new("Frame")
 	tabBar.Name = "Onglets"
 	tabBar.BackgroundTransparency = 1
-	tabBar.Position = UDim2.fromOffset(14, 16)
+	tabBar.Position = UDim2.fromOffset(14, 28)
 	tabBar.Size = UDim2.fromOffset(632, 40)
 	tabBar.Parent = fen.Corps
 	local tl = Instance.new("UIListLayout")

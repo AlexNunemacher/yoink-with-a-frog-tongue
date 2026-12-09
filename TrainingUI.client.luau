@@ -362,6 +362,7 @@ end)
 -- for extra licks; tap a floating x2 bubble for 3 s of double licks. LEAVE puts everything back.
 -- (Ref: Snipe For Animals' range target: locked view, big tap button, LEAVE.)
 local RunService = game:GetService("RunService")
+local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema")) -- shared "clean screen" while locked in
 local ShopConfig = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local INK = Color3.fromRGB(25, 15, 35)
@@ -442,6 +443,7 @@ glabel(tap, "👆", 80, WHITE, { Size = UDim2.fromScale(1, 0.8), Position = UDim
 glabel(tap, "TAP!", 28, WHITE, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 6, 1, 4), Size = UDim2.fromOffset(70, 32) })
 local tapScale = Instance.new("UIScale"); tapScale.Parent = tap
 tap.Parent = gymGui
+tap.Visible = false -- session 30b: no TAP button (licking is automatic; pop the x2 bubbles)
 
 -- LEAVE (orange: no red buttons)
 local leaveBtn = Instance.new("TextButton")
@@ -467,17 +469,15 @@ local function paintTop(snap)
 	if not snap then return end
 	local s = snap.Strength or 1
 	topLbl.Text = '💪 STRENGTH: <font color="#FFD23F">' .. short(s) .. "</font>"
-	-- next goal: the first zone that wants more Strength than you have
-	local goalName, goal = nil, nil
-	for i, z in Econ.Zones do
-		if (z.Strength or 0) > s then goalName, goal = string.upper(z.Name), z.Strength break end
-	end
+	-- next goal: the next Strength tier (each tier = bigger critters more often)
+	local tier = Econ.StrengthTier(s)
+	local goal = Econ.StrengthTiers[tier + 1]
 	if goal then
-		nextLbl.Text = 'NEXT: <font color="#FF7BE0">' .. goalName .. "</font>"
+		nextLbl.Text = ('TIER %d · NEXT: <font color="#FF7BE0">+%d%% BIG CRITTERS</font>'):format(tier, math.floor((tier + 1) * Econ.TIER_SIZE_BONUS * 100 + 0.5))
 		barFill.Size = UDim2.fromScale(math.clamp(s / goal, 0.02, 1), 1)
 		barText.Text = short(s) .. " / " .. short(goal)
 	else
-		nextLbl.Text = "YOU ARE SUPER STRONG!"
+		nextLbl.Text = ("MAX TIER! +%d%% BIG CRITTERS"):format(math.floor(tier * Econ.TIER_SIZE_BONUS * 100 + 0.5))
 		barFill.Size = UDim2.fromScale(1, 1)
 		barText.Text = short(s)
 	end
@@ -572,6 +572,7 @@ local function enter()
 		{ CFrame = CFrame.lookAt(camPos, mid - Vector3.new(0, 2.5, 0)) }):Play()
 	paintTop(ClientData.Get())
 	gymGui.Enabled = true
+	Cinema.Focus(true) -- hide the HUD, buttons and the big floating labels
 	-- the pad's floating labels would cover the lollipop: hide them while training
 	for _, b in padModel.Parent:GetDescendants() do
 		if b:IsA("BillboardGui") and b.Enabled then b:SetAttribute("GymHid", true); b.Enabled = false end
@@ -582,6 +583,7 @@ local function leave()
 	training = false
 	mustStepOff = true
 	gymGui.Enabled = false
+	Cinema.Focus(false)
 	if tongue then tongue:Destroy(); tongue = nil end
 	for _, c in gymGui:GetChildren() do if c.Name == "Bubble" then c:Destroy() end end
 	for _, b in padModel.Parent:GetDescendants() do
@@ -609,7 +611,7 @@ local function leave()
 end
 leaveBtn.Activated:Connect(leave)
 player.CharacterAdded:Connect(function()
-	if training then training = false; gymGui.Enabled = false; camera.CameraType = Enum.CameraType.Custom end
+	if training then training = false; gymGui.Enabled = false; camera.CameraType = Enum.CameraType.Custom; Cinema.Focus(false) end
 end)
 
 local lastTapAt = 0

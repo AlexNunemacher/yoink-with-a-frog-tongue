@@ -28,8 +28,19 @@ EconomyConfig.Zones = {
 	{ Name = "Jungle", Gate = 6_000, BugGain = 30, CritterRate = 65, Strength = 3_000 },
 	{ Name = "Safari", Gate = 50_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
 	{ Name = "Arctic", Gate = 400_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
-	{ Name = "Zone 7", Gate = 3_000_000, BugGain = 800, CritterRate = 4_200, Strength = 3_000_000 },
 }
+-- session 30b: Strength TIERS. Every tier you reach makes bigger critters (Big, Huge, Giant...) more
+-- likely: +15% weight on every size above normal per tier. Shown in the gym as "NEXT TIER".
+EconomyConfig.StrengthTiers = { 30, 300, 3_000, 30_000, 300_000, 3_000_000, 30_000_000, 300_000_000 }
+EconomyConfig.TIER_SIZE_BONUS = 0.15
+function EconomyConfig.StrengthTier(strength: number): number
+	local t = 0
+	for i, need in EconomyConfig.StrengthTiers do if (strength or 0) >= need then t = i end end
+	return t
+end
+function EconomyConfig.StrengthSizeBonus(strength: number): number
+	return EconomyConfig.StrengthTier(strength) * EconomyConfig.TIER_SIZE_BONUS
+end
 EconomyConfig.RarityRate = { Common = 1, Uncommon = 2, Rare = 4, Epic = 10, Legendary = 30, Mythic = 100 }
 EconomyConfig.RarityPull = { Common = 1, Uncommon = 1.15, Rare = 1.3, Epic = 1.5, Legendary = 1.75, Mythic = 2 }
 

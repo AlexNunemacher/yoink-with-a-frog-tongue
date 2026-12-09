@@ -109,19 +109,60 @@ local function screenScale(): number
 end
 
 ---------------------------------------------------------------- HUD + camera lock
+-- session 30b: while you're locked in (catching, training) EVERYTHING else hides: the HUD buttons, the
+-- 🏠 POND button, buff pills, and the big floating labels in the world (FREE! chest, shop names...).
 local hidden = {}
+local KEEP = { CatchCinema = true, GymTraining = true, Popups = true, Freecam = true, PortalPicker = false }
 local function hideHud(keepTug: boolean)
+	if #hidden > 0 then
+		-- already hidden (training -> a catch): only the tug meter may need to go
+		if not keepTug then
+			local tm = pg:FindFirstChild("TugMeter")
+			if tm and tm.Enabled then tm.Enabled = false; table.insert(hidden, tm) end
+		end
+		return
+	end
 	for _, g in pg:GetChildren() do
-		if g:IsA("ScreenGui") and g.Enabled and (g.Name:match("^Hud") or g.Name == "Hotbar" or g.Name == "BuffHud"
-			or g.Name == "TutorialHeadline" or (not keepTug and g.Name == "TugMeter")) then
+		if g:IsA("ScreenGui") and g.Enabled and not KEEP[g.Name] and not (keepTug and g.Name == "TugMeter") then
 			g.Enabled = false
 			table.insert(hidden, g)
 		end
 	end
+	-- the Popups gui keeps its banners; only the POND button goes
+	local pop = pg:FindFirstChild("Popups")
+	local home = pop and pop:FindFirstChild("TeleportPond")
+	if home and home.Visible then home.Visible = false; table.insert(hidden, home) end
+	-- floating labels in the world (not the critters/bugs or players)
+	local yo = workspace:FindFirstChild("Yoinkables")
+	for _, b in workspace:GetDescendants() do
+		if b:IsA("BillboardGui") and b.Enabled and not (yo and b:IsDescendantOf(yo)) then
+			local model = b:FindFirstAncestorWhichIsA("Model")
+			if not (model and game:GetService("Players"):GetPlayerFromCharacter(model)) then
+				b.Enabled = false
+				table.insert(hidden, b)
+			end
+		end
+	end
+	for _, b in pg:GetChildren() do -- billboards some scripts parent to PlayerGui (gate signs)
+		if b:IsA("BillboardGui") and b.Enabled then b.Enabled = false; table.insert(hidden, b) end
+	end
 end
 local function showHud()
-	for _, g in hidden do g.Enabled = true end
+	for _, g in hidden do
+		if g:IsA("GuiObject") then g.Visible = true else g.Enabled = true end
+	end
 	table.clear(hidden)
+end
+-- TrainingUI (the Strength Pad) uses the same clean screen
+local focusCount = 0
+function CatchCinema.Focus(on: boolean)
+	if on then
+		focusCount += 1
+		hideHud(true)
+	else
+		focusCount = math.max(0, focusCount - 1)
+		if focusCount == 0 and not tugOn then showHud() end
+	end
 end
 
 local camConn, camGoal
@@ -246,7 +287,7 @@ local function finish()
 	clearStage()
 	unlockCamera()
 	barsOut()
-	showHud()
+	if focusCount == 0 then showHud() end -- still training? keep the screen clean
 end
 
 -- a big label that pops in on the stage
