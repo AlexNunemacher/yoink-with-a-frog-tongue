@@ -17,7 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local YoinkCfg = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
-local CritterModels = require(script.Parent:WaitForChild("CritterModels"))
+local CritterModels = require(game:GetService("ReplicatedStorage"):WaitForChild("CritterModels")) -- session 35b: shared with the client (3D menu icons)
 local PondLooks = require(script.Parent:WaitForChild("PondLooks")) -- upgrades you can see: bigger, fancier pond
 
 local PondService = {}

@@ -3,7 +3,7 @@
 	The water reacts to you (only on your screen, nothing on the server):
 	  - walking / hopping across water leaves expanding ripple rings behind your feet
 	  - landing in water (after a jump or a fall) makes a splash: 3 rings + a burst of drops
-	  - the low-poly water near you gently bobs, and dips a little right where you stand
+	  - the low-poly lake near you gently bobs (all tiles together, so no seams show)
 	Water = anything tagged "WaterSurface" (the old water parts, now invisible, and the new water meshes).
 	Ring mesh: ReplicatedStorage.WaterFx.Ripple (from the Blender structure kit).
 ]]
@@ -98,17 +98,15 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 	wasOnWater = onWater
-	-- gentle bob for water near the camera, and a small dip under you
+	-- gentle bob for the lake near you (all tiles in step)
 	local cam = workspace.CurrentCamera
 	local focus = (root and root.Position) or (cam and cam.CFrame.Position) or Vector3.zero
 	for p, rest in bobbers do
 		if p.Parent == nil then bobbers[p] = nil; continue end
 		local d = (rest.Position - focus).Magnitude
 		if d < 160 then
-			local y = math.sin(t * 1.4 + rest.Position.X * 0.05 + rest.Position.Z * 0.04) * 0.12
-			if onWater and d < math.max(p.Size.X, p.Size.Z) * 0.5 then
-				y -= 0.08
-			end
+			-- every tile moves together, so the edges always line up (no seams between tiles)
+			local y = math.sin(t * 1.4) * 0.12
 			p.CFrame = rest + Vector3.new(0, y, 0)
 		end
 	end

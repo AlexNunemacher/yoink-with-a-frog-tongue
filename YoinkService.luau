@@ -29,7 +29,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
-local CritterModels = require(script.Parent:WaitForChild("CritterModels"))
+local CritterModels = require(game:GetService("ReplicatedStorage"):WaitForChild("CritterModels")) -- session 35b: shared with the client (3D menu icons)
 
 local YoinkService = {}
 local DataService

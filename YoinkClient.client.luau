@@ -36,6 +36,21 @@ local YoinkFx = remotes:WaitForChild("YoinkFx")
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
+-- session 35: no fights while a menu is open (a click "through" the window used to start a tug; the catch
+-- cinematic and the menu then both hid/restored the HUD and the blur stayed on)
+local function menuOpen(): boolean
+	for _, g in pg:GetChildren() do
+		if g:IsA("ScreenGui") and g.Enabled then
+			if g.Name == "PortalPicker" or g.Name == "ConfirmBox" then return true end
+			if g.Name:match("^Menu") then
+				local f = g:FindFirstChild("Fenetre")
+				if not f or f.Visible then return true end
+			end
+		end
+	end
+	local blur = game:GetService("Lighting"):FindFirstChild("Flou_Menu")
+	return blur ~= nil and blur.Size > 1
+end
 local camera = workspace.CurrentCamera
 local tugGui = pg:WaitForChild("TugMeter")
 local tir, anneau = tugGui:WaitForChild("Tir"), tugGui:WaitForChild("Anneau")
@@ -251,7 +266,7 @@ RunService.RenderStepped:Connect(function()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local snap = ClientDataReady and ClientData.Get()
-	if tugging or Cinema.Busy() or not root or not snap then
+	if tugging or Cinema.Busy() or menuOpen() or not root or not snap then
 		if not tugging then highlight.Adornee = nil end
 		anneau.Visible = false
 		return
@@ -278,7 +293,7 @@ end)
 ---------------------------------------------------------------- firing
 local activeTongue, tugTarget
 local function fire()
-	if tugging or Cinema.Busy() then return end
+	if tugging or Cinema.Busy() or menuOpen() then return end
 	local now = os.clock()
 	local m = target
 	if now - lastFire < (if ClientDataReady then Econ.StatValue(ClientData.Get(), "TongueSpeed") else Config.COOLDOWN) then return end -- Tongue Speed stat

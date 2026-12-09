@@ -6,6 +6,9 @@
 	   the emoji is hidden and a spinning, flapping 3D duck (ViewportFrame) takes its place. When the label shows
 	   something else again, the emoji comes back.
 	Session 35: the same for the brick Snail 🐌, Koi 🐟, Turtle 🐢, Newt 🦎, Crayfish 🦞 and Swan 🦢 (BrickCritters).
+	Session 35b: every other critter emoji too (Garden, Farm, Jungle, Safari, Arctic): its in-game model from
+	CritterModels (now in ReplicatedStorage) spins in the card instead of the flat emoji. Icons are framed by
+	the model's size, looking down a little more on long, low critters (Newt, Crayfish...) so they fill the card.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +19,15 @@ local DuckModel = require(ReplicatedStorage:WaitForChild("DuckModel"))
 local BrickCritters = require(ReplicatedStorage:WaitForChild("BrickCritters"))
 local BrickBugs = require(ReplicatedStorage:WaitForChild("BrickBugs")) -- the 11 brick bugs: wings flap, shells open, legs kick
 local NO_ICONS = { MenuEvolve = true } -- the Evolve menu uses 🐟 for the Tadpole
+-- session 35b: every critter's emoji -> its kind (the in-game models, CritterModels, now live in ReplicatedStorage)
+local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
+local YoinkConfig = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+local EMOJI_KIND = {}
+for kind, info in YoinkConfig.Critters do
+	local e = info.Emoji and info.Emoji:gsub("%s", "")
+	if e and not EMOJI_KIND[e] and CritterModels.Has(kind) then EMOJI_KIND[e] = kind end
+end
+for e, kind in BrickCritters.Emoji do EMOJI_KIND[e] = kind end
 
 local DUCK = "🐥"
 local NEAR = 140 -- studs: ducks farther away stay still
@@ -77,14 +89,21 @@ local function attach(label, kind)
 	vf.Ambient = Color3.fromRGB(200, 200, 200)
 	vf.LightColor = Color3.fromRGB(255, 250, 235)
 	vf.LightDirection = Vector3.new(-1, -1.4, -1.2)
-	local model = if kind == "Duckling" then DuckModel.BuildModel() else BrickCritters.BuildModel(kind)
-	-- frame the whole critter (the duck is 3.9 tall: camera 8.4 away); a 3/4 front view
+	local model
+	if kind == "Duckling" then model = DuckModel.BuildModel()
+	elseif BrickCritters.Kinds[kind] then model = BrickCritters.BuildModel(kind)
+	else model = CritterModels.Build(kind, CFrame.new(0, 0.95, 0)) end
 	model:PivotTo(CFrame.new(0, 0.95, 0))
+	-- frame the whole critter by its size (bounding sphere); long, low ones get a higher view and a closer camera
 	local ext = model:GetExtentsSize()
-	local reach = math.max(ext.X, ext.Y, ext.Z)
+	local r = ext.Magnitude / 2
+	local flat = ext.Y < math.max(ext.X, ext.Z) * 0.6
+	local elev = math.rad(if flat then 32 else 14)
+	local dist = r / math.tan(math.rad(15)) * (if flat then 0.74 else 0.9)
+	local center = Vector3.new(0, ext.Y * 0.45, 0)
 	local cam = Instance.new("Camera")
 	cam.FieldOfView = 30
-	cam.CFrame = CFrame.lookAt(Vector3.new(0, ext.Y * 0.45 + reach * 0.2, -reach * 2.15), Vector3.new(0, ext.Y * 0.45, 0))
+	cam.CFrame = CFrame.lookAt(center + Vector3.new(0, math.sin(elev), -math.cos(elev)) * dist, center)
 	cam.Parent = vf
 	vf.CurrentCamera = cam
 	model.Parent = vf
@@ -95,7 +114,7 @@ end
 
 local function check(label)
 	local text = label.Text:gsub("%s", "")
-	local kind = if text == DUCK then "Duckling" else BrickCritters.Emoji[text]
+	local kind = if text == DUCK then "Duckling" else EMOJI_KIND[text]
 	local gui = label:FindFirstAncestorWhichIsA("ScreenGui")
 	if kind and gui and NO_ICONS[gui.Name] then kind = nil end
 	if kind then attach(label, kind) else detach(label) end
