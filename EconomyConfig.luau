@@ -194,7 +194,7 @@ end
 -- tongue reach in studs: tongue length (YoinkConfig.Reach) + Stickiness
 function EconomyConfig.ReachOf(data): number
 	local Yoink = require(script.Parent:WaitForChild("YoinkConfig"))
-	return Yoink.Reach(data.Tongue or 0) + EconomyConfig.StatValue(data, "Stickiness")
+	return Yoink.Reach(data.Tongue or 0) + EconomyConfig.StatValue(data, "Stickiness") + EconomyConfig.TongueReach(data.TongueLevel)
 end
 function EconomyConfig.EvolutionIndex(name: string?): number
 	for i, e in EconomyConfig.Evolutions do
@@ -242,10 +242,51 @@ end
 -- Holding taps ~5.5x a second; letting go loses TUG_DRAIN per second. Mashing (up to 14/s) wins faster.
 EconomyConfig.TUG_DRAIN = 0.12
 EconomyConfig.HOLD_TAPS_REAL = 5.5
-function EconomyConfig.TugSeconds(seconds: number, zone: number, strength: number): number
+function EconomyConfig.TugSeconds(seconds: number, zone: number, strength: number, tongueLevel: number?): number
 	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
 	local f = math.clamp((math.max(strength, 1) / math.max(z.Strength, 1)) ^ 0.1, 0.6, 1.15)
-	return seconds / f
+	return seconds / f * EconomyConfig.TongueTug(tongueLevel)
+end
+
+---------------------------------------------------------------- Tongue upgrades (session 35, Phase 10)
+-- 50 tongues bought in order at the Tongue Tailor (⬆ UPGRADE tab) with coins. data.TongueLevel = 0..50.
+-- 10 tiers x 5 grades: "Wobbly Tongue I" .. "Legendary Tongue V". Each level, big first then smaller:
+--   tug time x(1 - 0.45 * (1 - 0.94^L))  -> L1 -2.7%, L10 -20%, L25 -35%, L50 -43%
+--   reach    + 8 * (1 - 0.95^L) studs     -> L1 +0.4, L10 +3.2, L50 +7.4
+--   luck     x(1 + 0.02 * L)              -> L50 x2 mutation luck
+-- Cost = 60 x 1.42^(L-1) coins: L5 ~240, L10 ~1.4K (Garden), L20 ~47K (Jungle), L30 ~1.6M (Safari),
+-- L40 ~52M (Arctic), L50 ~1.7B (endgame). Gains grow slower than prices, like every other upgrade.
+EconomyConfig.TONGUE_LEVELS = 50
+EconomyConfig.TongueTiers = {
+	{ Name = "Wobbly", Color = Color3.fromRGB(255, 150, 170) }, { Name = "Sticky", Color = Color3.fromRGB(255, 110, 140) },
+	{ Name = "Springy", Color = Color3.fromRGB(130, 220, 90) }, { Name = "Zippy", Color = Color3.fromRGB(90, 200, 255) },
+	{ Name = "Super", Color = Color3.fromRGB(80, 130, 255) }, { Name = "Mega", Color = Color3.fromRGB(170, 90, 255) },
+	{ Name = "Turbo", Color = Color3.fromRGB(255, 140, 40) }, { Name = "Hyper", Color = Color3.fromRGB(255, 70, 70) },
+	{ Name = "Ultra", Color = Color3.fromRGB(255, 220, 60) }, { Name = "Legendary", Color = Color3.fromRGB(255, 240, 150) },
+}
+local ROMAN = { "I", "II", "III", "IV", "V" }
+function EconomyConfig.TongueLevelName(level: number): string
+	if level <= 0 then return "Baby Tongue" end
+	local tier = EconomyConfig.TongueTiers[math.ceil(level / 5)]
+	return tier.Name .. " Tongue " .. ROMAN[(level - 1) % 5 + 1]
+end
+function EconomyConfig.TongueLevelColor(level: number): Color3
+	if level <= 0 then return Color3.fromRGB(255, 190, 200) end
+	return EconomyConfig.TongueTiers[math.ceil(level / 5)].Color
+end
+function EconomyConfig.TongueLevelCost(level: number): number -- price of buying `level`
+	local raw = 60 * 1.42 ^ (level - 1)
+	local mag = 10 ^ math.max(math.floor(math.log10(raw)) - 1, 0) -- 2 significant figures
+	return math.floor(raw / mag + 0.5) * mag
+end
+function EconomyConfig.TongueTug(level: number?): number
+	return 1 - 0.45 * (1 - 0.94 ^ (level or 0))
+end
+function EconomyConfig.TongueReach(level: number?): number
+	return 8 * (1 - 0.95 ^ (level or 0))
+end
+function EconomyConfig.TongueLuck(level: number?): number
+	return 1 + 0.02 * (level or 0)
 end
 -- progress one tap adds so that holding from `start` wins in `seconds` against the drain
 function EconomyConfig.TugTap(seconds: number, start: number): number

@@ -3,6 +3,8 @@
 	Phase 4 movement that isn't the tongue swing (that one lives in YoinkClient):
 	  - SUPER HOP: keep holding Jump after takeoff to hop up to ~2x higher (MovementConfig.HOP_*).
 	    Tap = normal jump. Works on keyboard, gamepad and the touch jump button.
+	  - DOUBLE JUMP + BELLY FLOP (Bullfrog, session 35): Jump again in the air; Q / gamepad B / FLOP button slams down
+	    and shakes nearby bugs loose (Remotes.BellyFlop).
 	  - TRAMPOLINES: landing on a part tagged "Trampoline" launches you at its BouncePower (studs/s).
 	  - ZONE GATES: your own copy of a gate's Barrier opens once your tongue is long enough,
 	    and the gate's sign shows "need / have". The server (GateService) stops people sneaking in.
@@ -143,6 +145,109 @@ RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 end)
+
+---------------------------------------------------------------- Double Jump + Belly Flop (Bullfrog, session 35)
+-- DOUBLE JUMP: press Jump again in the air (once per jump). BELLY FLOP: in the air press Q / gamepad B / the
+-- FLOP button (phones, shows while you're in the air): you slam down, and on landing a shockwave shakes up to 4
+-- bugs within 16 studs loose (server: Remotes.BellyFlop, 5 s cooldown).
+do
+	local flopRemote = remotes:WaitForChild("BellyFlop", 30)
+	local airJumped, releasedInAir, flopping, lastFlop = false, false, false, 0
+	local function airborne(hum: Humanoid): boolean
+		local s = hum:GetState()
+		return s == Enum.HumanoidStateType.Freefall or s == Enum.HumanoidStateType.Jumping
+	end
+	local function has(ability: string): boolean
+		local snap = ClientData.Get()
+		return snap ~= nil and Econ.HasAbility(snap, ability)
+	end
+	local function puff(pos: Vector3, color: Color3, size: number)
+		local ring = Instance.new("Part")
+		ring.Anchored, ring.CanCollide, ring.CanQuery, ring.CanTouch, ring.CastShadow = true, false, false, false, false
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Material = Enum.Material.Neon
+		ring.Color = color
+		ring.Size = Vector3.new(0.3, 2, 2)
+		ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90))
+		ring.Transparency = 0.2
+		ring.Parent = workspace
+		TweenService:Create(ring, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(0.3, size, size), Transparency = 1 }):Play()
+		task.delay(0.5, ring.Destroy, ring)
+	end
+	local function flop()
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not (hum and root and airborne(hum)) or flopping or os.clock() - lastFlop < 5 or not has("Belly Flop") then return end
+		flopping = true
+		lastFlop = os.clock()
+		hopStart = nil
+		local v = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(v.X * 0.3, -110, v.Z * 0.3)
+		Sfx.Play("Swoosh", 0.7)
+	end
+	UserInputService.JumpRequest:Connect(function()
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not (hum and root and hum.Health > 0) or not airborne(hum) then return end
+		if airJumped or not releasedInAir or flopping or not has("Double Jump") then return end
+		airJumped = true
+		local v = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(v.X, math.max(v.Y, 0) + hum.JumpPower, v.Z)
+		Sfx.Play("Boing", 1.25)
+		puff(root.Position - Vector3.new(0, 2.5, 0), Color3.fromRGB(140, 255, 120), 7)
+	end)
+	UserInputService.InputBegan:Connect(function(input, gp)
+		if gp then return end
+		if input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonB then flop() end
+	end)
+	-- phones: a FLOP button that only shows in the air
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "HudFlop"
+	gui.ResetOnSpawn = false
+	gui.Parent = player:WaitForChild("PlayerGui")
+	local btn = Instance.new("TextButton")
+	btn.Name = "Flop"
+	btn.AnchorPoint = Vector2.new(1, 1)
+	btn.Position = UDim2.new(1, -200, 1, -150)
+	btn.Size = UDim2.fromOffset(78, 78)
+	btn.BackgroundColor3 = Color3.fromRGB(255, 120, 60)
+	btn.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json", Enum.FontWeight.Bold)
+	btn.Text = "💥\nFLOP"
+	btn.TextSize = 20
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.Visible = false
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(1, 0)
+	local st = Instance.new("UIStroke"); st.Thickness = 3; st.Color = Color3.fromRGB(90, 30, 10); st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = btn
+	btn.Parent = gui
+	btn.Activated:Connect(flop)
+	local touch = UserInputService.TouchEnabled
+	RunService.Heartbeat:Connect(function()
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not (hum and root) then return end
+		local air = airborne(hum)
+		if air and not jumpHeld(hum) then releasedInAir = true end
+		btn.Visible = touch and air and not flopping and os.clock() - lastFlop >= 5 and has("Belly Flop")
+		if not air and hum:GetState() ~= Enum.HumanoidStateType.Physics then
+			if flopping then
+				flopping = false
+				if flopRemote then flopRemote:FireServer() end
+				Sfx.Play("Pop", 0.6)
+				puff(root.Position - Vector3.new(0, 2.8, 0), Color3.fromRGB(255, 170, 60), 32)
+				-- a quick camera bump
+				local cam = workspace.CurrentCamera
+				for i = 1, 6 do
+					task.delay(i * 0.03, function() if cam then cam.CFrame *= CFrame.new((math.random() - 0.5) * 0.6, (math.random() - 0.5) * 0.6, 0) end end)
+				end
+			end
+			airJumped, releasedInAir = false, false
+		end
+	end)
+end
 
 ---------------------------------------------------------------- zone gates (local barrier + sign)
 local gates = {} -- { gate, barrier, label, need, open }

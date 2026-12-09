@@ -43,6 +43,7 @@ return {
 	OwnedSkins = {}, -- [skin name] = true (Tongue Tailor, session 29)
 	FrogSkin = "", -- frog skin being worn: "" (your own avatar) or a ShopConfig.FrogSkins name (session 33)
 	OwnedFrogSkins = {}, -- [frog skin name] = true
+	TongueLevel = 0, -- Tongue Tailor upgrades bought, 0..50 (EconomyConfig tongue levels, session 35)
 
 	Settings = {
 		Musique = true,

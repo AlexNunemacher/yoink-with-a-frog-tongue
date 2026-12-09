@@ -464,6 +464,37 @@ function ShopService.Start(services, remoteFolder)
 		end
 	end)
 
+	-- session 35: each finished quest pays its own reward once (Shop.QuestTaskRewards by kind; q.Paid marks it)
+	local function payQuests(player)
+		local due = {}
+		DataService.Update(player, function(d)
+			if not (d.Quests and d.Quests.List) or d.Quests.Day ~= today() then return end
+			for _, q in d.Quests.List do
+				if q.Have >= q.Goal and not q.Paid and Shop.QuestTaskRewards[q.Kind] then
+					q.Paid = true
+					table.insert(due, Shop.QuestTaskRewards[q.Kind])
+				end
+			end
+		end)
+		if #due == 0 then return end
+		local lines = {}
+		for _, reward in due do
+			for _, line in reward.Contents do giveLine(player, line, lines) end
+		end
+		remotes.ShopFx:FireClient(player, "Daily", lines)
+		notice(player, "📜 Daily Quest complete! " .. table.concat(lines, "  "))
+	end
+	-- quests finished before per-quest rewards existed get paid once the save is loaded
+	local function payLater(plr)
+		for _ = 1, 30 do
+			if not plr.Parent then return end
+			if DataService.Get(plr) then task.wait(3); if plr.Parent then payQuests(plr) end return end
+			task.wait(1)
+		end
+	end
+	Players.PlayerAdded:Connect(payLater)
+	for _, plr in Players:GetPlayers() do task.spawn(payLater, plr) end
+
 	-- progress: YoinkService fires ServerStorage.QuestProgress (player, "Critter", catch) / (player, "Bug")
 	local ServerStorage = game:GetService("ServerStorage")
 	local progress = ServerStorage:FindFirstChild("QuestProgress") or Instance.new("BindableEvent")
@@ -490,7 +521,7 @@ function ShopService.Start(services, remoteFolder)
 				end
 			end
 		end)
-		if #finished > 0 then notice(player, "📜 Daily Quest complete! Visit Grandpa Toad for your reward") end
+		if #finished > 0 then payQuests(player) end
 	end)
 
 	local lastQuest = {}
@@ -566,6 +597,29 @@ function ShopService.Start(services, remoteFolder)
 		return true, "✨ New tongue: " .. s.Display .. "!"
 	end
 	Players.PlayerRemoving:Connect(function(p) lastSkin[p] = nil end)
+
+	-- Tongue Tailor, ⬆ UPGRADE tab (session 35): () -> buy the next of the 50 tongue levels with coins
+	local upRemote = remotes:FindFirstChild("TongueUpgrade") or Instance.new("RemoteFunction")
+	upRemote.Name = "TongueUpgrade"
+	upRemote.Parent = remotes
+	local lastUp = {}
+	upRemote.OnServerInvoke = function(player)
+		local t = os.clock()
+		if t - (lastUp[player] or 0) < 0.25 then return false, "" end
+		lastUp[player] = t
+		local d = DataService.Get(player)
+		if not d then return false, "" end
+		local nextLevel = (d.TongueLevel or 0) + 1
+		if nextLevel > Econ.TONGUE_LEVELS then return false, "👑 Your tongue is maxed out!" end
+		local cost = Econ.TongueLevelCost(nextLevel)
+		if d.Coins < cost then return false, ("Need %s coins (you have %s)"):format(Econ.Short(cost), Econ.Short(d.Coins)) end
+		DataService.Update(player, function(dd)
+			dd.Coins -= cost
+			dd.TongueLevel = nextLevel
+		end)
+		return true, "⬆ " .. Econ.TongueLevelName(nextLevel) .. "! Faster tugs, longer reach, more luck"
+	end
+	Players.PlayerRemoving:Connect(function(p) lastUp[p] = nil end)
 
 	-- Tongue Tailor, Frog tab (session 33): ("Frog skin name") -> buy with coins if needed, then wear it
 	local frogRemote = remotes:FindFirstChild("FrogSkin") or Instance.new("RemoteFunction")

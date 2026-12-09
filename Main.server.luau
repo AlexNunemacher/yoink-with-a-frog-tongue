@@ -101,6 +101,7 @@ local function snapshot(data)
 		OwnedSkins = data.OwnedSkins,
 		FrogSkin = data.FrogSkin,
 		OwnedFrogSkins = data.OwnedFrogSkins,
+		TongueLevel = data.TongueLevel or 0, -- Tongue Tailor upgrades (session 35)
 		CoinsPerSecond = PondService.IncomeOf(data),
 		ServerTime = os.time(),
 	}

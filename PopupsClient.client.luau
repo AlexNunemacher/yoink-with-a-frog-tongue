@@ -217,8 +217,10 @@ local function clockText(sec)
 	if h > 0 then return ("%dh %dm"):format(h, m) end
 	return ("%dm"):format(math.max(m, 1))
 end
+local welcomeFrame = nil -- session 35: the "UNLOCKED!" drop-down waits until Welcome Back is closed
 local function welcomeBack(earned, away)
 	local f, head = window(460, 330, "WELCOME BACK!", "🌙")
+	welcomeFrame = f
 	local close
 	local function shut()
 		if not f.Parent then return end
@@ -261,8 +263,9 @@ local function openMenu(name)
 	if b then b:Fire(true) end
 end
 local function dropdown(icon, name, price, onBuy)
+	if welcomeFrame and welcomeFrame.Parent then task.delay(1, dropdown, icon, name, price, onBuy) return end
 	if dropOpen then dropOpen:Destroy() end
-	local f, head = window(400, 196, "UNLOCKED!", "🔓")
+	local f, head = window(400, 206, "UNLOCKED!", "🔓")
 	dropOpen = f
 	f.AnchorPoint = Vector2.new(0.5, 0)
 	local function shut()
@@ -281,10 +284,10 @@ local function dropdown(icon, name, price, onBuy)
 	tile.Parent = f
 	label(tile, icon, 56, Color3.new(1, 1, 1), { Size = UDim2.fromScale(1, 1) })
 	label(f, "YOU CAN NOW BUY", 18, Color3.fromRGB(200, 180, 255), { Size = UDim2.fromOffset(270, 22), Position = UDim2.fromOffset(120, 68), TextXAlignment = Enum.TextXAlignment.Left })
-	label(f, name, 28, Color3.new(1, 1, 1), { Size = UDim2.fromOffset(270, 34), Position = UDim2.fromOffset(120, 90), TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true })
-	local pc = Instance.new("ImageLabel"); pc.BackgroundTransparency = 1; pc.Image = "rbxassetid://81781760189273"; pc.Size = UDim2.fromOffset(26, 26); pc.Position = UDim2.fromOffset(120, 130); pc.Parent = f
-	label(f, price, 22, GOLD, { Size = UDim2.fromOffset(120, 30), Position = UDim2.fromOffset(152, 128), TextXAlignment = Enum.TextXAlignment.Left })
-	local buy = button(f, "BUY", GREEN, { Size = UDim2.fromOffset(110, 46), Position = UDim2.fromOffset(276, 120), TextSize = 28 })
+	label(f, name, 28, Color3.new(1, 1, 1), { Size = UDim2.fromOffset(266, 32), Position = UDim2.fromOffset(120, 89), TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true })
+	local pc = Instance.new("ImageLabel"); pc.BackgroundTransparency = 1; pc.Image = "rbxassetid://81781760189273"; pc.Size = UDim2.fromOffset(26, 26); pc.Position = UDim2.fromOffset(120, 138); pc.Parent = f
+	label(f, price, 22, GOLD, { Size = UDim2.fromOffset(120, 30), Position = UDim2.fromOffset(152, 136), TextXAlignment = Enum.TextXAlignment.Left })
+	local buy = button(f, "BUY", GREEN, { Size = UDim2.fromOffset(110, 46), Position = UDim2.fromOffset(276, 128), TextSize = 28 })
 	buy.Activated:Connect(function() onBuy(); shut() end)
 	-- timer bar
 	local bar = Instance.new("Frame")

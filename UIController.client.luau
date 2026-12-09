@@ -146,6 +146,10 @@ do
 		end
 		quests.Parent = left
 		bindHud(quests, "MenuQuests")
+		-- session 35: the panel now holds both button rows (the buff pills go under it instead of over Frogedex/Quests),
+		-- 20% smaller (StarterGui HudLeft.Panneau.WindowScale HudSize 0.7 -> 0.56) and moved up a little
+		left.Size = UDim2.fromOffset(left.Size.X.Offset, dex.Position.Y.Offset + dex.Size.Y.Offset / 2 + 4)
+		left.Position = UDim2.new(left.Position.X.Scale, left.Position.X.Offset, 0.5, -40)
 	end
 end
 local right = pg.HudRight.Panneau
@@ -153,6 +157,22 @@ bindHud(right:FindFirstChild("Critters"), "MenuCritters")
 bindHud(right:FindFirstChild("StarterPack"), "MenuStarterPack")
 bindHud(right:FindFirstChild("Settings"), "MenuSettings")
 bindHud(pg.HudStats:FindFirstChild("BoutonPlus", true), "MenuShop")
+-- session 35: the small + coins button gets an invisible tap area almost twice its size (phones)
+do
+	local plus = pg.HudStats:FindFirstChild("BoutonPlus", true)
+	if plus and plus:IsA("GuiObject") and not plus:FindFirstChild("HitPlus") then
+		local hit = Instance.new("TextButton")
+		hit.Name = "HitPlus"
+		hit.Text = ""
+		hit.BackgroundTransparency = 1
+		hit.AnchorPoint = Vector2.new(0.5, 0.5)
+		hit.Position = UDim2.fromScale(0.5, 0.5)
+		hit.Size = UDim2.fromScale(1.9, 1.9)
+		hit.ZIndex = plus.ZIndex + 1
+		hit.Parent = plus
+		hit.Activated:Connect(function() open("MenuShop") end)
+	end
+end
 
 -- buttons inside menus that open other menus
 local shop = pg.MenuShop.Fenetre

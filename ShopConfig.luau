@@ -111,6 +111,13 @@ ShopConfig.QuestRewards = {
 	{ Title = "X2 LUCK", Emoji = "🍀", Contents = { { Kind = "Luck", Seconds = 900 } } },
 	{ Title = "MYSTERY CRATE", Emoji = "🎁", Contents = { { Kind = "Crate", N = 1 }, { Kind = "Lucky", N = 3 } } },
 }
+-- session 35: every Daily Quest also pays its own reward the moment it's done (shown on its row), by quest kind
+ShopConfig.QuestTaskRewards = {
+	Species = { Title = "Coins", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 10, Min = 1000 } } },
+	Rarity = { Title = "+2 Lucky Yoinks", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 2 } } },
+	Size = { Title = "Mystery Crate", Emoji = "📦", Contents = { { Kind = "Crate", N = 1 } } },
+	Bugs = { Title = "Coins", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 10, Min = 1000 } } },
+}
 ShopConfig.FreeChest = {
 	{ Kind = "Lucky", N = 3 },
 	{ Kind = "Crate", N = 1 },

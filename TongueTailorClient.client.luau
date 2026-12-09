@@ -7,6 +7,8 @@
 	Session 33: two tabs on top, 👅 TONGUES and 🐸 FROGS. The Frogs tab is a copy of the card grid showing
 	ShopConfig.FrogSkins (a little frog face in the skin colour; "Your Avatar" shows your headshot), bought/worn
 	through Remotes.FrogSkin. ShopService puts a frog hood + eyes on your character (your colours and clothes stay).
+	Session 35: a third tab, ⬆ UPGRADE: the 50 tongue levels (EconomyConfig tongue levels) bought in order with
+	Remotes.TongueUpgrade. Each level = shorter tugs, more reach, more mutation luck.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -348,28 +350,152 @@ for _, e in frogCards do
 	end
 end
 
--- the two tabs: copies of a card button, above the grids (the grids move down to make room)
+---------------------------------------------------------------- ⬆ UPGRADE tab (session 35): the 50 tongue levels
+-- One panel: your tongue (swatch in its tier colour), "Lv N / 50", its name, what the next level gives
+-- (tug time, reach, luck: now -> next) and one BUY button (coin picture + price). Remotes.TongueUpgrade.
+local UpRemote = remotes:WaitForChild("TongueUpgrade", 30)
+local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json", Enum.FontWeight.Bold)
+local upPanel = corps:FindFirstChild("PanneauUpgrade") or Instance.new("Frame")
+upPanel.Name = "PanneauUpgrade"
+upPanel.BackgroundTransparency = 1
+upPanel.Visible = false
+upPanel:ClearAllChildren()
+upPanel.Parent = corps
+local function label(name, text, pos, size, ts, color, xa)
+	local l = Instance.new("TextLabel")
+	l.Name = name
+	l.BackgroundTransparency = 1
+	l.Position, l.Size = pos, size
+	l.FontFace = FONT
+	l.Text = text
+	l.RichText = true
+	l.TextScaled = true
+	l.TextColor3 = color or Color3.new(1, 1, 1)
+	l.TextXAlignment = xa or Enum.TextXAlignment.Left
+	l.ZIndex = 6
+	local c = Instance.new("UITextSizeConstraint"); c.MaxTextSize = ts; c.Parent = l
+	local s = Instance.new("UIStroke"); s.Thickness = 2.5; s.Color = DARK; s.Parent = l
+	l.Parent = upPanel
+	return l
+end
+-- the tongue picture
+local upSw = Instance.new("Frame")
+upSw.Name = "Swatch"
+upSw.AnchorPoint = Vector2.new(0.5, 0.5)
+upSw.Position = UDim2.fromScale(0.16, 0.36)
+upSw.Size = UDim2.fromScale(0.16, 0.5)
+upSw.ZIndex = 6
+round(upSw, 0.5); stroke(upSw)
+local upLine = Instance.new("Frame")
+upLine.AnchorPoint = Vector2.new(0.5, 0)
+upLine.Position = UDim2.fromScale(0.5, 0.12)
+upLine.Size = UDim2.fromScale(0.08, 0.5)
+upLine.BorderSizePixel = 0
+upLine.ZIndex = 7
+upLine.Parent = upSw
+upSw.Parent = upPanel
+local upAspect = Instance.new("UIAspectRatioConstraint"); upAspect.AspectRatio = 0.62; upAspect.Parent = upSw
+local upLevel = label("Niveau", "", UDim2.fromScale(0.02, 0.66), UDim2.fromScale(0.28, 0.12), 30, Color3.fromRGB(255, 230, 60), Enum.TextXAlignment.Center)
+local upName = label("Nom", "", UDim2.fromScale(0.33, 0.03), UDim2.fromScale(0.65, 0.14), 34)
+local upNext = label("Suivant", "", UDim2.fromScale(0.33, 0.17), UDim2.fromScale(0.65, 0.09), 20, Color3.fromRGB(200, 230, 255))
+local rows = {}
+for i, r in { { "Tug", "⏱ Tug time" }, { "Reach", "📏 Reach" }, { "Luck", "🍀 Luck" } } do
+	label("Titre" .. r[1], r[2], UDim2.fromScale(0.33, 0.28 + (i - 1) * 0.12), UDim2.fromScale(0.3, 0.1), 24)
+	rows[r[1]] = label("Val" .. r[1], "", UDim2.fromScale(0.6, 0.28 + (i - 1) * 0.12), UDim2.fromScale(0.38, 0.1), 24, Color3.fromRGB(124, 255, 107))
+end
+-- 50 little pips: one per level
+local pips = Instance.new("Frame")
+pips.Name = "Pips"
+pips.BackgroundTransparency = 1
+pips.Position = UDim2.fromScale(0.03, 0.82)
+pips.Size = UDim2.fromScale(0.94, 0.05)
+pips.Parent = upPanel
+local pipList = {}
+for i = 1, Econ.TONGUE_LEVELS do
+	local p = Instance.new("Frame")
+	p.Position = UDim2.new((i - 1) / Econ.TONGUE_LEVELS, 1, 0, 0)
+	p.Size = UDim2.new(1 / Econ.TONGUE_LEVELS, -2, 1, 0)
+	p.BorderSizePixel = 0
+	p.ZIndex = 6
+	round(p, 0.3)
+	p.Parent = pips
+	pipList[i] = p
+end
+local upBtn
+local templateBtn = (cards[1] and cards[1].btn)
+if templateBtn then
+	upBtn = templateBtn:Clone()
+	upBtn.Name = "Acheter"
+	upBtn.AnchorPoint = Vector2.new(0.5, 0)
+	upBtn.Position = UDim2.fromScale(0.655, 0.65)
+	upBtn.Size = UDim2.new(0.4, 0, 0.14, 0)
+	upBtn.Parent = upPanel
+end
+local function pct(x) return math.floor(x * 100 + 0.5) end
+local function paintUp(snap)
+	if not snap then return end
+	local L = snap.TongueLevel or 0
+	local N = math.min(L + 1, Econ.TONGUE_LEVELS)
+	local maxed = L >= Econ.TONGUE_LEVELS
+	local col = Econ.TongueLevelColor(L)
+	upSw.BackgroundColor3 = col
+	upLine.BackgroundColor3 = col:Lerp(Color3.new(0, 0, 0), 0.25)
+	upLevel.Text = ("Lv %d / %d"):format(L, Econ.TONGUE_LEVELS)
+	upName.Text = Econ.TongueLevelName(L)
+	upName.TextColor3 = col
+	upNext.Text = if maxed then "👑 MAXED! The best tongue in the pond" else "Next: " .. Econ.TongueLevelName(N)
+	local arrow = if maxed then "" else " → "
+	local function two(a, b) return if maxed then a else a .. arrow .. "<font color=\"#FFE23C\">" .. b .. "</font>" end
+	rows.Tug.Text = two("-" .. (100 - pct(Econ.TongueTug(L))) .. "%", "-" .. (100 - pct(Econ.TongueTug(N))) .. "%")
+	rows.Reach.Text = two(("+%.1f"):format(Econ.TongueReach(L)), ("+%.1f studs"):format(Econ.TongueReach(N)))
+	rows.Luck.Text = two(("x%.2f"):format(Econ.TongueLuck(L)), ("x%.2f"):format(Econ.TongueLuck(N)))
+	for i, p in pipList do
+		p.BackgroundColor3 = if i <= L then Econ.TongueLevelColor(i) else Color3.fromRGB(60, 40, 55)
+	end
+	if upBtn then
+		if maxed then
+			setIcon(upBtn, nil); setText(upBtn, "MAXED"); pcall(UI.Recolor, upBtn, "gris")
+		else
+			setIcon(upBtn, COIN_IMAGE); setText(upBtn, Econ.Short(Econ.TongueLevelCost(N)))
+			pcall(UI.Recolor, upBtn, if snap.Coins >= Econ.TongueLevelCost(N) then "green" else "gris")
+		end
+	end
+end
+if upBtn then
+	upBtn.Activated:Connect(function()
+		if not UpRemote then return end
+		local ok, msg = UpRemote:InvokeServer()
+		if msg and msg ~= "" then banner(msg, if ok then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 170, 170)) end
+	end)
+end
+ClientData.Changed:Connect(paintUp)
+task.spawn(function() paintUp(ClientData.Get()) end)
+
+-- the three tabs: copies of a card button, above the grids (the grids move down to make room)
 local TAB_H = 46
 local tabs = {}
 local function showTab(which)
 	grid.Visible = which == "Tongue"
 	frogGrid.Visible = which == "Frog"
+	upPanel.Visible = which == "Up"
 	for k, b in tabs do pcall(UI.Recolor, b, if k == which then "yellow" else "gris") end
 end
 local template = (cards[1] and cards[1].btn) or (frogCards[1] and frogCards[1].btn)
+upPanel.Position = grid.Position
+upPanel.Size = grid.Size
 if template and not corps:FindFirstChild("Onglet_Tongue") then
-	for _, g in { grid, frogGrid } do
+	for _, g in { grid, frogGrid, upPanel } do
 		g.Position = UDim2.new(g.Position.X.Scale, g.Position.X.Offset, 0, 4 + TAB_H + 6)
 		g.Size = UDim2.new(g.Size.X.Scale, g.Size.X.Offset, 1, -(4 + TAB_H + 10))
 	end
-	for i, t in { { "Tongue", "👅 TONGUES" }, { "Frog", "🐸 FROGS" } } do
+	for i, t in { { "Tongue", "👅 TONGUES" }, { "Frog", "🐸 FROGS" }, { "Up", "⬆ UPGRADE" } } do
 		local b = template:Clone()
 		b.Name = "Onglet_" .. t[1]
 		local ic = b:FindFirstChild("Icone")
 		if ic then ic:Destroy() end
 		b.AnchorPoint = Vector2.zero
-		b.Position = UDim2.fromOffset(10 + (i - 1) * 186, 4)
-		b.Size = UDim2.fromOffset(176, TAB_H)
+		b.Position = UDim2.fromOffset(10 + (i - 1) * 176, 4)
+		b.Size = UDim2.fromOffset(166, TAB_H)
 		b.Parent = corps
 		setIcon(b, nil)
 		setText(b, t[2])
@@ -378,6 +504,9 @@ if template and not corps:FindFirstChild("Onglet_Tongue") then
 	end
 	showTab("Tongue")
 end
+-- the mock-up's unused side tab rail (Tongues / Frogs, never wired) doubled the top tabs: hide it
+local rail = gui.Fenetre:FindFirstChild("Onglets")
+if rail then rail.Visible = false end
 
 ClientData.Changed:Connect(paintFrogs)
 task.spawn(function() paintFrogs(ClientData.Get()) end)

@@ -4,7 +4,8 @@
 	and the HUD's Quests button. 3 quests a day (new ones at 00:00 UTC), picked by the server for your best zone:
 	  Species  "Catch 4x Chick in Farm"      Rarity  "Catch 3 Rare or better critters"
 	  Size     "Catch 2 Big or bigger critters"   Bugs  "Yoink 100 bugs"
-	REWARDS: reward N unlocks when N quests are done (ShopConfig.QuestRewards) -> Remotes.ClaimQuest("Quest", N).
+	REWARDS: each quest pays its own reward when done (ShopConfig.QuestTaskRewards, shown on its row, session 35); reward N
+	also unlocks when N quests are done (ShopConfig.QuestRewards) -> Remotes.ClaimQuest("Quest", N).
 	Progress lives in data.Quests (ShopService counts catches from YoinkService via ServerStorage.QuestProgress).
 	MenuQuests is a copy of MenuDaily made in Studio (orange header); this script builds its rows.
 ]]
@@ -48,7 +49,13 @@ for i = 1, 3 do
 		Position = UDim2.fromOffset(78, 38), Size = UDim2.fromOffset(460, 24), Progress = 0, Text = "0 / 0", Max = 16, ZIndex = 6 })
 	local status = r:FindFirstChild("Statut") or UI.Text(r, "", { Name = "Statut", AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -18, 0.5, 0), Size = UDim2.fromOffset(200, 40), Max = 30, ZIndex = 7 })
-	rows[i] = { Frame = r, Icon = icon, Title = title, Bar = bar, Status = status }
+	-- session 35: what this quest pays (top right) above the % / DONE (bottom right)
+	status.AnchorPoint = Vector2.new(1, 0)
+	status.Position = UDim2.new(1, -14, 0, 38)
+	status.Size = UDim2.fromOffset(205, 26)
+	local prize = r:FindFirstChild("Prix") or UI.Text(r, "", { Name = "Prix", AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 6), Size = UDim2.fromOffset(205, 28), Max = 20, Rich = true, ZIndex = 7 })
+	rows[i] = { Frame = r, Icon = icon, Title = title, Bar = bar, Status = status, Prize = prize }
 end
 
 -- rewards header: "REWARDS" + overall bar "2/3 done"
@@ -148,6 +155,16 @@ local function timer(pill)
 	local t = pill and pill:FindFirstChild("Texte")
 	if not t then return end
 	local left = 86400 - ClientData.ServerNow() % 86400
+	-- session 35: the dark pill is wide enough for the whole line
+	if not pill:GetAttribute("Wide") then
+		pill:SetAttribute("Wide", true)
+		pill.AutomaticSize = Enum.AutomaticSize.None
+		pill.Size = UDim2.new(0, 400, pill.Size.Y.Scale, pill.Size.Y.Offset)
+		t.AutomaticSize = Enum.AutomaticSize.None
+		t.AnchorPoint = Vector2.new(0.5, 0.5)
+		t.Position = UDim2.fromScale(0.5, 0.5)
+		t.Size = UDim2.new(1, -24, 1, -4)
+	end
 	t.RichText = true
 	t.Text = string.format("New quests & rewards in <font color=\"#FFD24A\">%dh %02dm</font>", left // 3600, left % 3600 // 60)
 end
@@ -170,7 +187,9 @@ local function refresh(snap)
 		row.Icon.Text = emoji
 		row.Bar.Remplissage.Size = UDim2.new(math.clamp(have / q.Goal, 0, 1), 0, 1, 0)
 		row.Bar.Valeur.Text = have .. " / " .. q.Goal
-		row.Status.Text = if complete then "COMPLETE!" else math.floor(have / q.Goal * 100) .. "%"
+		local prize = Shop.QuestTaskRewards[q.Kind]
+		row.Prize.Text = if prize then "Reward: <font color=\"#FFD24A\">" .. prize.Emoji .. " " .. prize.Title .. "</font>" else ""
+		row.Status.Text = if complete then (if q.Paid then "DONE ✓ PAID" else "COMPLETE!") else math.floor(have / q.Goal * 100) .. "%"
 		local g = row.Frame:FindFirstChild("Degrade")
 		if g then g.Color = UI.PanelThemes[if complete then "green" else "blue"] end
 	end

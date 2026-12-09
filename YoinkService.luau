@@ -347,7 +347,7 @@ local function jumpFor(player): number
 end
 -- mutation luck: decor (Garden Gnome) x Lucky Clover
 local function luckMult(player, d): number
-	return (1 + Econ.DecorBonus(d, "Luck")) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
+	return (1 + Econ.DecorBonus(d, "Luck")) * Econ.TongueLuck(d.TongueLevel) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
 end
 
 -- Pity (EconomyConfig.Pity): after N catches without a Rare (or better), the next catch is upgraded to a
@@ -715,7 +715,7 @@ local function onYoink(player, target, stamp)
 		local c = Config.Critters[kind]
 		seconds, rarity, oneIn, emoji, name = Config.TugByRarity[c.Rarity], c.Rarity, Config.CritterOneIn(kind), c.Emoji, kind
 	end
-	seconds = Econ.TugSeconds(seconds or 4, zone, data.Strength or 1)
+	seconds = Econ.TugSeconds(seconds or 4, zone, data.Strength or 1, data.TongueLevel)
 	local start = if perfect then Config.TUG_START_PERFECT else Config.TUG_START
 	-- Sticky Honey (item, session 32): the next big catch wins ITSELF, no pulling (bugs don't use it up)
 	local honey = false
@@ -774,6 +774,37 @@ function YoinkService.Start(services, remoteFolder)
 
 	remotes.Yoink.OnServerInvoke = onYoink
 	remotes.TugTap.OnServerEvent:Connect(onTap)
+
+	-- session 35: BELLY FLOP (Bullfrog). The client slams you down; on landing it fires BellyFlop and the server
+	-- shakes up to 4 bugs within 16 studs loose: they fly to you like the Magnet Moth's (catchBug, auto). 5 s cooldown.
+	local flopRemote = remotes:FindFirstChild("BellyFlop") or Instance.new("RemoteEvent")
+	flopRemote.Name = "BellyFlop"
+	flopRemote.Parent = remotes
+	local lastFlop = {}
+	flopRemote.OnServerEvent:Connect(function(plr)
+		local now = os.clock()
+		if now - (lastFlop[plr] or 0) < 5 then return end
+		local d = DataService.Get(plr)
+		local char = plr.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not (d and root and Econ.HasAbility(d, "Belly Flop")) then return end
+		lastFlop[plr] = now
+		local near = {}
+		for _, m in folder:GetChildren() do
+			if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") then
+				local dist = (m:GetPivot().Position - root.Position).Magnitude
+				if dist <= 16 then table.insert(near, { m = m, d = dist }) end
+			end
+		end
+		table.sort(near, function(a, b) return a.d < b.d end)
+		local got = 0
+		for i = 1, math.min(4, #near) do
+			catchBug(plr, near[i].m, true)
+			got += 1
+		end
+		if got > 0 then notice(plr, "💥 BELLY FLOP! Shook " .. got .. " bug" .. (if got > 1 then "s" else "") .. " loose!") end
+	end)
+	Players.PlayerRemoving:Connect(function(plr) lastFlop[plr] = nil end)
 	Players.PlayerRemoving:Connect(function(plr)
 		local s = tugs[plr]
 		tugs[plr] = nil
@@ -892,7 +923,7 @@ function YoinkService.Start(services, remoteFolder)
 					if best then
 						best:SetAttribute("Busy", true)
 						local b = Config.Bugs[best:GetAttribute("Kind")] or Config.Bugs.Fly
-						local secs = Econ.TugSeconds(b.Tug, best:GetAttribute("Zone") or 1, pdata.Strength or 1)
+						local secs = Econ.TugSeconds(b.Tug, best:GetAttribute("Zone") or 1, pdata.Strength or 1, pdata.TongueLevel)
 						if magnet then secs = math.min(secs * 0.35, 1.2) end -- the moth is quick: about one bug a second
 						autoTugs[plr] = { target = best, done = os.clock() + secs, start = os.clock(),
 							from = if magnet then best:GetPivot().Position else nil, magnet = magnet }
