@@ -82,38 +82,95 @@ local function sizeMult(name)
 end
 
 ---------------------------------------------------------------- visuals (signs, billboard, swimming critters)
+-- session 29: the upgrade signs look like the reference plot signs: a cream wooden board on a post with the
+-- upgrade written ON the board ("🐾 14 > 16") and a green price pill under it (no floating text)
+local BOARD_FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
+local function boardLabel(parent, name, pos, size, color)
+	local t = Instance.new("TextLabel")
+	t.Name = name
+	t.BackgroundTransparency = 1
+	t.Position = pos
+	t.Size = size
+	t.FontFace = BOARD_FONT
+	t.TextScaled = true
+	t.RichText = true
+	t.TextColor3 = color
+	local s = Instance.new("UIStroke"); s.Thickness = 3; s.Color = Color3.fromRGB(60, 35, 15); s.Parent = t
+	t.Parent = parent
+	return t
+end
 local function styleSign(part)
+	if not part then return end
 	local label = signLabel(part)
-	if not label then return end
-	local bb = label:FindFirstAncestorWhichIsA("BillboardGui")
-	bb.Size = UDim2.fromOffset(170, 52)
-	bb.StudsOffset = Vector3.new(0, 2.2, 0)
-	label.RichText = true
-	label.TextScaled = true
-	label.Size = UDim2.fromScale(1, 1)
+	local bb = label and label:FindFirstAncestorWhichIsA("BillboardGui")
+	if bb then bb.Enabled = false end -- the text lives on the board now
+	part.Size = Vector3.new(7, 4.4, 0.6)
+	part.Color = Color3.fromRGB(240, 222, 175)
+	part.Material = Enum.Material.Wood
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local name = "Planche_" .. face.Name
+		if part:FindFirstChild(name) then continue end
+		local sg = Instance.new("SurfaceGui")
+		sg.Name = name
+		sg.Face = face
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 50
+		sg.LightInfluence = 0.3
+		sg.MaxDistance = 140
+		local bg = Instance.new("Frame")
+		bg.Size = UDim2.fromScale(1, 1)
+		bg.BackgroundTransparency = 1
+		bg.Parent = sg
+		boardLabel(bg, "Titre", UDim2.fromScale(0.05, 0.06), UDim2.fromScale(0.9, 0.24), Color3.fromRGB(255, 255, 255))
+		boardLabel(bg, "Gros", UDim2.fromScale(0.05, 0.3), UDim2.fromScale(0.9, 0.36), Color3.fromRGB(255, 255, 255))
+		local pill = Instance.new("Frame")
+		pill.Name = "Prix"
+		pill.AnchorPoint = Vector2.new(0.5, 0)
+		pill.Position = UDim2.fromScale(0.5, 0.7)
+		pill.Size = UDim2.fromScale(0.76, 0.24)
+		pill.BackgroundColor3 = Color3.fromRGB(80, 200, 70)
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = pill
+		local st = Instance.new("UIStroke"); st.Thickness = 4; st.Color = Color3.fromRGB(40, 90, 30); st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = pill
+		pill.Parent = bg
+		boardLabel(pill, "Texte", UDim2.fromScale(0.06, 0.08), UDim2.fromScale(0.88, 0.84), Color3.fromRGB(255, 255, 255))
+		sg.Parent = part
+	end
+end
+local function setBoard(part, title, big, price, priceColor)
+	if not part then return end
+	for _, sg in part:GetChildren() do
+		if sg:IsA("SurfaceGui") and sg.Name:match("^Planche_") then
+			local bg = sg:FindFirstChildOfClass("Frame")
+			bg.Titre.Text = title
+			bg.Gros.Text = big
+			bg.Prix.Texte.Text = price
+			bg.Prix.BackgroundColor3 = priceColor or Color3.fromRGB(80, 200, 70)
+		end
+	end
 end
 
 local function updateSigns(pond, data)
-	local slotsLabel = signLabel(pond:FindFirstChild("Sign_Slots"))
-	local sizeLabel = signLabel(pond:FindFirstChild("Sign_PondSize"))
+	local slotsSign, sizeSign = pond:FindFirstChild("Sign_Slots"), pond:FindFirstChild("Sign_PondSize")
+	local GREY = Color3.fromRGB(140, 130, 120)
 	if not data then
-		if slotsLabel then slotsLabel.Text = "Slots +" end
-		if sizeLabel then sizeLabel.Text = "Pond Size +" end
+		setBoard(slotsSign, "PET SLOTS", "🐾 +2", "Claim a pond!", GREY)
+		setBoard(sizeSign, "POND SIZE", "🌊 Bigger", "Claim a pond!", GREY)
 		return
 	end
 	local slots = data.Pond.Slots
 	local cap = P.Sizes[sizeIndex(data)].MaxSlots
-	if slotsLabel then
-		local line2 = if slots >= P.MAX_SLOTS then "MAX"
-			elseif slots >= cap then '<font color="#FFB0B0">Bigger pond needed</font>'
-			else '+2 for <font color="#FFD23F">' .. Econ.Short(Econ.SlotUpgradeCost(slots)) .. " coins</font>"
-		slotsLabel.Text = ("Slots %d/%d<br/>%s"):format(#data.Pond.Critters, Econ.PondSlots(data), line2)
+	if slots >= P.MAX_SLOTS then
+		setBoard(slotsSign, "PET SLOTS", "🐾 " .. slots, "MAX", GREY)
+	elseif slots >= cap then
+		setBoard(slotsSign, "PET SLOTS", ("🐾 %d > %d"):format(slots, slots + P.SLOTS_PER_UPGRADE), "Bigger pond first", Color3.fromRGB(230, 120, 60))
+	else
+		setBoard(slotsSign, "PET SLOTS", ("🐾 %d > %d"):format(slots, slots + P.SLOTS_PER_UPGRADE), "🪙 " .. Econ.Short(Econ.SlotUpgradeCost(slots)))
 	end
-	if sizeLabel then
-		local nextSize = P.Sizes[sizeIndex(data) + 1]
-		sizeLabel.Text = data.Pond.Size .. "<br/>" .. (if nextSize
-			then nextSize.Name .. ': <font color="#FFD23F">' .. Econ.Short(nextSize.Cost) .. " coins</font>"
-			else "MAX")
+	local nextSize = P.Sizes[sizeIndex(data) + 1]
+	if nextSize then
+		setBoard(sizeSign, "POND SIZE", "🌊 " .. nextSize.Name, "🪙 " .. Econ.Short(nextSize.Cost))
+	else
+		setBoard(sizeSign, "POND SIZE", "🌊 " .. data.Pond.Size, "MAX", GREY)
 	end
 end
 
@@ -457,6 +514,36 @@ local function onCritterAction(player, action, id)
 			end
 		end
 	end
+	if action == "EquipBest" then
+		-- fill the pond with your best earners from pond + inventory + belly; the pond ones that lose their
+		-- spot go to the Inventory, belly ones that don't make it stay in your belly
+		local slots = Econ.PondSlots(data)
+		local pool = {}
+		for _, c in data.Pond.Critters do table.insert(pool, { c = c, from = "Pond" }) end
+		for _, c in data.Inventory or {} do table.insert(pool, { c = c, from = "Inventory" }) end
+		for _, c in data.Carried do table.insert(pool, { c = c, from = "Belly" }) end
+		table.sort(pool, function(a, b) return (a.c.Rate or 0) > (b.c.Rate or 0) end)
+		local best = {}
+		for i = 1, math.min(slots, #pool) do best[pool[i].c] = true end
+		local changed = 0
+		for _, e in pool do if best[e.c] and e.from ~= "Pond" then changed += 1 end end
+		if changed == 0 then return false, "Your pond already has your best critters! ⭐" end
+		local before = Econ.Income(data)
+		DataService.Update(player, function(d)
+			local pond, inv, belly = {}, {}, {}
+			for _, e in pool do
+				if best[e.c] then table.insert(pond, e.c)
+				elseif e.from == "Belly" then table.insert(belly, e.c)
+				else table.insert(inv, e.c) end
+			end
+			d.Pond.Critters = pond
+			d.Inventory = inv
+			d.Carried = belly
+		end)
+		refresh(player)
+		local gain = Econ.Income(DataService.Get(player)) - before
+		return true, ("⭐ Equipped your best! %d swapped in%s"):format(changed, if gain > 0 then (", +" .. Econ.Short(gain) .. " coins/s") else "")
+	end
 	if action == "ToInventory" then
 		if type(id) ~= "string" then return false, "" end
 		local list, i, c = findAny(data, id)
@@ -549,7 +636,9 @@ local function onReady(player, pond)
 		if P.Sizes[sizeIndex(d)].Name ~= d.Pond.Size then d.Pond.Size = P.Sizes[1].Name end
 	end)
 	if earned > 0 then
-		task.delay(4, notice, player, ("While you were away, your pond earned %s coins!"):format(Econ.Short(earned)))
+		-- PopupsClient shows the Welcome Back window (purple header, amount, time away, CLAIM)
+		player:SetAttribute("OfflineAway", away)
+		player:SetAttribute("OfflineEarned", earned)
 	end
 	if PondService.GetPond(player) == pond then refresh(player) end
 end

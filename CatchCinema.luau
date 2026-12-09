@@ -505,6 +505,27 @@ local function quickWin(catch)
 			line ..= "  ·  " .. string.format("%d:%02d", catch.Seconds // 60, catch.Seconds % 60)
 		end
 		if catch.Kind == "CoinBag" then line = (catch.Text or ""):gsub("^💰 ", "") end
+		-- roll (session 29): power-ups spin through the possibilities like a slot machine, then land
+		do
+			local ROLL = { "🍀", "⚡", "🧲", "🍯", "💰", "🦟", "⭐" }
+			local sp = sparkles(Color3.fromRGB(255, 230, 120))
+			sp.Position = UDim2.fromScale(0.5, 0.4)
+			local spin = text(stage, 120, nil, { Position = UDim2.fromScale(0.5, 0.4), Text = ROLL[1], ZIndex = 4 })
+			local t0, dur, nextTick, k = os.clock(), 0.9, 0, 1
+			while os.clock() - t0 < dur do
+				local p = (os.clock() - t0) / dur
+				if os.clock() >= nextTick then
+					nextTick = os.clock() + 0.04 + p * p * 0.2
+					k = k % #ROLL + 1
+					spin.Text = ROLL[k]
+					Sfx.Play("Pop", 1.2 + p * 0.6, 0.2)
+				end
+				spin.Position = UDim2.fromScale(0.5, 0.4 - math.abs(math.sin(p * math.pi * 3)) * 0.02)
+				task.wait()
+			end
+			spin:Destroy()
+			Sfx.Play("Perfect", 1.1, 0.5)
+		end
 		pop(catch.Emoji or "⭐", 120, nil, 0.4)
 		pop(string.upper(catch.Name or "") .. "!", 72, typeof(catch.Color) == "Color3" and catch.Color or nil, 0.56, 0.05)
 		pop(string.upper(line), 46, LUCK_GREEN, 0.66, 0.1)

@@ -167,4 +167,30 @@ function ShopConfig.HasPass(data, pass: string): boolean
 	return data.Gamepasses ~= nil and data.Gamepasses[pass] == true
 end
 
+-- Tongue Tailor (session 29): tongue skins for coins. Golden comes from the Big Frog Bundle, Rainbow from its pass.
+-- Order = the 8 cards in MenuTongueTailor. Name "Classic" is the plain pink tongue (data.Skin = "").
+ShopConfig.TongueSkins = {
+	{ Name = "Classic", Display = "Classic Pink", Rarity = "Common", Coins = 0, Color = Color3.fromRGB(255, 110, 150) },
+	{ Name = "Bubblegum", Display = "Bubblegum", Rarity = "Common", Coins = 750, Color = Color3.fromRGB(255, 160, 220) },
+	{ Name = "Lime", Display = "Sour Lime", Rarity = "Uncommon", Coins = 5_000, Color = Color3.fromRGB(150, 255, 80) },
+	{ Name = "Ocean", Display = "Ocean Blue", Rarity = "Rare", Coins = 40_000, Color = Color3.fromRGB(70, 170, 255) },
+	{ Name = "Lava", Display = "Hot Lava", Rarity = "Epic", Coins = 400_000, Color = Color3.fromRGB(255, 110, 30), Neon = true },
+	{ Name = "Galaxy", Display = "Galaxy", Rarity = "Legendary", Coins = 5_000_000, Color = Color3.fromRGB(140, 80, 255), Neon = true },
+	{ Name = "Golden", Display = "Golden", Rarity = "Legendary", Robux = "Big Frog Bundle", Color = Color3.fromRGB(255, 205, 50), Neon = true },
+	{ Name = "Rainbow", Display = "Rainbow", Rarity = "Mythic", Robux = "Rainbow Tongue pass", Color = Color3.fromRGB(255, 80, 80), Rainbow = true },
+}
+function ShopConfig.TongueSkin(name: string?)
+	for _, s in ShopConfig.TongueSkins do if s.Name == name then return s end end
+	return ShopConfig.TongueSkins[1]
+end
+-- does this save own the skin? (Classic is free; Rainbow = the pass; Golden = bought through the bundle)
+function ShopConfig.OwnsSkin(d, name: string): boolean
+	local s = ShopConfig.TongueSkin(name)
+	if s.Name == "Classic" then return true end
+	if d.OwnedSkins and d.OwnedSkins[name] then return true end
+	if name == "Rainbow" then return ShopConfig.HasPass(d, "RainbowTongue") end
+	if name == "Golden" then return d.Skin == "Golden" end
+	return false
+end
+
 return ShopConfig

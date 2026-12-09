@@ -237,7 +237,7 @@ function spawnOne(area, typ)
 		local zone = area.part:GetAttribute("Zone") or 1
 		local kind = if area.settings.Tutorial or not critterLists[zone] then "Duckling" else weightedPick(critterLists[zone]).Name
 		-- every wild critter is a tiny bit bigger or smaller (0.92-1.08x)
-		local m = CritterModels.Build(kind, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), { glow = true, scale = rng:NextNumber(0.92, 1.08) })
+		local m = CritterModels.Build(kind, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), { glow = true, scale = rng:NextNumber(1.4, 1.6) }) -- big in the field so they stand out (the pond keeps the size roll)
 		register(m, area, "Critter", kind)
 		CollectionService:AddTag(m, "CritterTag") -- CritterTags shows its name + rarity over it
 	end

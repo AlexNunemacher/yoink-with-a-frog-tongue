@@ -22,6 +22,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+local ShopConfig = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
@@ -92,8 +93,9 @@ local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleas
 	-- tongue skins (Robux shop): Rainbow Tongue pass / Golden (Big Frog Bundle), set by the server
 	local owner = Players:GetPlayerFromCharacter(char)
 	local skin = owner and owner:GetAttribute("TongueSkin") or ""
-	tongue.Color = if skin == "Golden" then Color3.fromRGB(255, 205, 50) else PINK
-	tongue.Material = if skin == "Golden" then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	local look = if skin ~= "" then ShopConfig.TongueSkin(skin) else nil -- Tongue Tailor skins
+	tongue.Color = if look then look.Color else PINK
+	tongue.Material = if look and look.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	tongue.Size = Vector3.new(0.38, 0.38, 0.1)
 	local tip = tongue:Clone()
 	tip.Name = "TongueTip"

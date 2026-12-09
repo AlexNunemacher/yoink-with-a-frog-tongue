@@ -37,7 +37,8 @@ return {
 	FreeChestClaimed = false, -- favorited the game and opened the hub's Free Chest (once)
 	Gamepasses = {}, -- [ShopConfig pass key] = true (Phase 9: real passes + perks from bundles)
 	Receipts = {}, -- last Robux receipt ids already granted (so a retry never gives twice)
-	Skin = "", -- tongue skin: "" | "Rainbow" | "Golden" (Big Frog Bundle)
+	Skin = "", -- tongue skin being worn: "" (Classic) or a ShopConfig.TongueSkins name
+	OwnedSkins = {}, -- [skin name] = true (Tongue Tailor, session 29)
 
 	Settings = {
 		Musique = true,

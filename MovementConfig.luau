@@ -34,4 +34,27 @@ MovementConfig.Zones = {
 	},
 }
 
+-- zones 3-6 are the floating islands up the spiral (Map.Future.Zone<N>_Placeholder). No barrier: walking
+-- onto a locked island sends you back to the step before it. Need = EconomyConfig.Zones[N].Gate.
+local Econ = require(script.Parent:WaitForChild("EconomyConfig"))
+local ISLANDS = {
+	{ Zone = 3, Name = "Farm", Center = Vector3.new(345, 35.8, 61), ReturnTo = Vector3.new(309, 28, 55) },
+	{ Zone = 4, Name = "Jungle", Center = Vector3.new(5, 85.3, 406), ReturnTo = Vector3.new(73, 83, 392) },
+	{ Zone = 5, Name = "Safari", Center = Vector3.new(-308, 114.8, 311), ReturnTo = Vector3.new(-190, 107, 380) },
+	{ Zone = 6, Name = "Arctic", Center = Vector3.new(-470, 144.1, 0), ReturnTo = Vector3.new(-435, 136, 142) },
+}
+for _, isl in ISLANDS do
+	local c = isl.Center
+	table.insert(MovementConfig.Zones, {
+		Zone = isl.Zone,
+		Name = isl.Name,
+		Island = "Zone" .. isl.Zone .. "_Placeholder", -- Workspace.Map.Future.<Island>.LockLabel shows the lock
+		Need = (Econ.Zones[isl.Zone] and Econ.Zones[isl.Zone].Gate) or 0,
+		ReturnTo = isl.ReturnTo,
+		Contains = function(p: Vector3): boolean
+			return Vector3.new(p.X - c.X, 0, p.Z - c.Z).Magnitude < 31 and p.Y > c.Y - 4 and p.Y < c.Y + 40
+		end,
+	})
+end
+
 return MovementConfig

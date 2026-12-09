@@ -101,8 +101,8 @@ local function refreshGym(snap)
 		local rar = card:FindFirstChild("Rarete")
 		setText(rar, lolly.Rarity)
 		if rar then rar.TextColor3 = rarityColor(lolly.Rarity) end
-		local tip = if i == owned then "\nLick it on the 💪 Strength Pad!" else "\n" .. lolly.Blurb
-		setText(card:FindFirstChild("Description"), "+" .. short(lolly.Power) .. " Strength per lick." .. tip)
+		local tip = if i == owned then "\nGo stand on the 💪 Strength Pad and lick!" else "\n" .. lolly.Blurb
+		setText(card:FindFirstChild("Description"), "Every lick = +" .. short(lolly.Power) .. " 💪" .. tip)
 		local state = if i == owned then "Licking ✓" elseif i < owned then "Owned" elseif i == owned + 1 then "Available" else "Locked"
 		setText(card:FindFirstChild("Stock"), state)
 		local btn = card:FindFirstChild("AchatArgent")
@@ -123,7 +123,7 @@ local function refreshGym(snap)
 		label.TextWrapped = true
 		label.RichText = true
 		label.Text = '💪 Strength <font color="#FFD23F">' .. short(snap.Strength or 1) .. "</font>"
-			.. '\n<font color="#D8E0EE">Strength = tug power. Stronger frogs win tugs faster; weaker than a zone needs = slower tugs. Lick lollipops on the Strength Pad!</font>'
+			.. '\n<font color="#D8E0EE">Strength = how hard your tongue PULLS. 🐸 More 💪 = you catch big critters faster! Lick a lollipop on the Strength Pad to grow strong.</font>'
 	end
 end
 
@@ -342,4 +342,139 @@ remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function(power)
 	TweenService:Create(s, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6), { Transparency = 1 }):Play()
 	task.delay(1.05, bb.Destroy, bb)
 	Sfx.Play("Slurp", 1.5 + math.random() * 0.2, 0.25)
+end)
+
+---------------------------------------------------------------- session 29: lick animation + x2 bubbles
+-- While you lick on the pad you hold a BIG lollipop in front of your face and your tongue licks it
+-- (like the training dummy in the reference game). x2 bubbles float up on screen: tap one = 10s of double licks.
+local lastLick = 0
+local lolly: Model? = nil
+local tongueWeld: Weld? = nil
+local CANDY = { Color3.fromRGB(255, 90, 160), Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 200, 255) }
+local function buildLolly(head: BasePart)
+	local m = Instance.new("Model")
+	m.Name = "GymLollipop"
+	local function piece(name, shape, size, c0, color)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Shape = shape
+		p.Size = size
+		p.Color = color
+		p.Material = Enum.Material.SmoothPlastic
+		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
+		p.CFrame = head.CFrame * c0
+		local w = Instance.new("Weld")
+		w.Part0, w.Part1, w.C0 = head, p, c0
+		w.Parent = p
+		p.Parent = m
+		return p, w
+	end
+	local front = -head.Size.Z / 2
+	local face = CFrame.new(0, 0.3, front - 2.6) * CFrame.Angles(0, math.rad(90), 0) -- disk faces you
+	-- swirl: three rings of candy
+	for i, d in { 3.6, 2.5, 1.4 } do
+		piece("Candy", Enum.PartType.Cylinder, Vector3.new(0.5 + i * 0.02, d, d), face * CFrame.new(i * 0.02, 0, 0), CANDY[i])
+	end
+	piece("Stick", Enum.PartType.Block, Vector3.new(0.3, 3.2, 0.3), CFrame.new(0, 0.3 - 3.2 / 2 - 1.2, front - 2.6), Color3.fromRGB(250, 245, 235))
+	local _, w = piece("Tongue", Enum.PartType.Block, Vector3.new(0.7, 0.22, 1.2), CFrame.new(0, -0.25, front - 0.5), Color3.fromRGB(255, 110, 150))
+	tongueWeld = w
+	m.Parent = head.Parent
+	return m
+end
+local function lickOnce()
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	if not head then return end
+	if not lolly or not lolly.Parent then lolly = buildLolly(head) end
+	local w = tongueWeld
+	if not w then return end
+	local front = -head.Size.Z / 2
+	local out = CFrame.new(0, -0.1, front - 1.75)
+	local back = CFrame.new(0, -0.25, front - 0.5)
+	TweenService:Create(w, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { C0 = out }):Play()
+	task.delay(0.16, function()
+		if w.Parent then TweenService:Create(w, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { C0 = back }):Play() end
+	end)
+end
+remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function()
+	lastLick = os.clock()
+	lickOnce()
+end)
+
+-- bubbles
+local bubbleGui = Instance.new("ScreenGui")
+bubbleGui.Name = "GymBubbles"
+bubbleGui.ResetOnSpawn = false
+bubbleGui.DisplayOrder = 30
+bubbleGui.Parent = pg
+local boostLabel = Instance.new("TextLabel")
+boostLabel.AnchorPoint = Vector2.new(0.5, 0)
+boostLabel.Position = UDim2.new(0.5, 0, 0, 60)
+boostLabel.Size = UDim2.fromOffset(300, 44)
+boostLabel.BackgroundTransparency = 1
+boostLabel.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+boostLabel.TextSize = 34
+boostLabel.TextColor3 = Color3.fromRGB(255, 225, 70)
+boostLabel.Visible = false
+do local s = Instance.new("UIStroke"); s.Thickness = 3; s.Color = Color3.fromRGB(25, 15, 35); s.Parent = boostLabel end
+boostLabel.Parent = bubbleGui
+local boostEnd = 0
+local function spawnBubble()
+	local b = Instance.new("TextButton")
+	b.AutoButtonColor = false
+	b.AnchorPoint = Vector2.new(0.5, 0.5)
+	b.Position = UDim2.fromScale(math.random(25, 75) / 100, math.random(35, 70) / 100)
+	b.Size = UDim2.fromOffset(96, 96)
+	b.BackgroundColor3 = Color3.fromRGB(255, 120, 190)
+	b.BackgroundTransparency = 0.1
+	b.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+	b.Text = "x2\n💪"
+	b.TextSize = 30
+	b.TextColor3 = WHITE
+	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = b
+	local st = Instance.new("UIStroke"); st.Thickness = 4; st.Color = WHITE; st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = b
+	local ts = Instance.new("UIStroke"); ts.Thickness = 3; ts.Color = Color3.fromRGB(120, 20, 80); ts.Parent = b
+	local sc = Instance.new("UIScale"); sc.Scale = 0; sc.Parent = b
+	b.Parent = bubbleGui
+	TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(b, TweenInfo.new(4.5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Position = b.Position - UDim2.fromScale(0, 0.18) }):Play()
+	-- wobble so it feels alive
+	task.spawn(function()
+		while b.Parent do
+			TweenService:Create(b, TweenInfo.new(0.5, Enum.EasingStyle.Sine), { Rotation = math.random(-12, 12) }):Play()
+			task.wait(0.5)
+		end
+	end)
+	local popped = false
+	b.Activated:Connect(function()
+		if popped then return end
+		popped = true
+		TweenService:Create(sc, TweenInfo.new(0.15), { Scale = 1.5 }):Play()
+		TweenService:Create(b, TweenInfo.new(0.15), { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
+		task.delay(0.16, b.Destroy, b)
+		Sfx.Play("Slurp", 2, 0.5)
+		local ok, okServer, msg = pcall(function() return Train:InvokeServer("Bubble") end)
+		if ok and okServer then
+			boostEnd = os.clock() + 10
+			showToast(msg or "x2 Strength!", GOOD)
+		end
+	end)
+	task.delay(4.5, function() if b.Parent and not popped then b:Destroy() end end)
+end
+task.spawn(function()
+	local nextBubble = os.clock() + 5
+	while true do
+		task.wait(0.25)
+		local licking = os.clock() - lastLick < 1.6
+		if not licking then
+			if lolly then lolly:Destroy(); lolly = nil; tongueWeld = nil end
+			nextBubble = os.clock() + 4
+		elseif os.clock() >= nextBubble then
+			nextBubble = os.clock() + math.random(60, 85) / 10
+			spawnBubble()
+		end
+		local left = boostEnd - os.clock()
+		boostLabel.Visible = left > 0
+		if left > 0 then boostLabel.Text = ("⚡ x2 LICKS %ds ⚡"):format(math.ceil(left)) end
+	end
 end)

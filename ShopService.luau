@@ -134,7 +134,11 @@ local function giveLine(player, line, lines)
 		DataService.Update(player, function(d) d.Coins += coins end)
 		table.insert(lines, "💰 +" .. Econ.Short(coins) .. " coins")
 	elseif line.Kind == "Skin" then
-		DataService.Update(player, function(d) d.Skin = line.Skin end)
+		DataService.Update(player, function(d)
+			d.Skin = line.Skin
+			d.OwnedSkins = d.OwnedSkins or {}
+			d.OwnedSkins[line.Skin] = true
+		end)
 		table.insert(lines, "✨ " .. line.Skin .. " Tongue skin")
 	end
 end
@@ -305,6 +309,42 @@ function ShopService.Start(services, remoteFolder)
 		remotes.ShopFx:FireClient(player, "Daily", lines)
 		return true, day
 	end
+
+	-- Tongue Tailor: ("Skin name") -> buy it with coins if you don't own it, then wear it
+	local skinRemote = remotes:FindFirstChild("TongueSkin") or Instance.new("RemoteFunction")
+	skinRemote.Name = "TongueSkin"
+	skinRemote.Parent = remotes
+	local lastSkin = {}
+	skinRemote.OnServerInvoke = function(player, name)
+		local t = os.clock()
+		if t - (lastSkin[player] or 0) < 0.4 or type(name) ~= "string" then return false, "" end
+		lastSkin[player] = t
+		local d = DataService.Get(player)
+		local s = Shop.TongueSkin(name)
+		if not d or s.Name ~= name then return false, "" end
+		local wear = if name == "Classic" then "" else name
+		if Shop.OwnsSkin(d, name) then
+			DataService.Update(player, function(dd)
+				dd.OwnedSkins = dd.OwnedSkins or {}
+				if dd.Skin ~= "" then dd.OwnedSkins[dd.Skin] = true end -- keep the Golden one when you swap
+				dd.Skin = wear
+			end)
+			setSkin(player, DataService.Get(player))
+			return true, "👅 Wearing your " .. s.Display .. " tongue!"
+		end
+		if s.Robux then return false, "Get it with the " .. s.Robux .. " in the 🛒 Shop" end
+		if d.Coins < s.Coins then return false, ("Need %s coins (you have %s)"):format(Econ.Short(s.Coins), Econ.Short(d.Coins)) end
+		DataService.Update(player, function(dd)
+			dd.Coins -= s.Coins
+			dd.OwnedSkins = dd.OwnedSkins or {}
+			if dd.Skin ~= "" then dd.OwnedSkins[dd.Skin] = true end
+			dd.OwnedSkins[name] = true
+			dd.Skin = wear
+		end)
+		setSkin(player, DataService.Get(player))
+		return true, "✨ New tongue: " .. s.Display .. "!"
+	end
+	Players.PlayerRemoving:Connect(function(p) lastSkin[p] = nil end)
 
 	-- Ladybug Lucy's wagon: coin boosts priced at a few minutes of your income
 	local wagonRemote = remotes:FindFirstChild("WagonBuy") or Instance.new("RemoteFunction")

@@ -61,7 +61,7 @@ local function notice(text: string, color: Color3?)
 	task.delay(stay + 0.7, bb.Destroy, bb)
 end
 remotes:WaitForChild("Notice").OnClientEvent:Connect(function(text)
-	if type(text) == "string" then notice(text, Color3.fromRGB(255, 200, 220)); Sfx.Play("Fail") end
+	if type(text) == "string" then Sfx.Play("Fail") end -- the message itself is a big banner now (PopupsClient)
 end)
 
 ---------------------------------------------------------------- jump held? (all devices)
@@ -178,7 +178,32 @@ end
 
 local refresh
 -- gates are Persistent models (always streamed in), but they can still arrive after this script starts
+-- the floating islands (Farm and up): no barrier, their LockLabel says locked / open
+local islands = {}
 for _, zone in Move.Zones do
+	if not zone.Island then continue end
+	task.spawn(function()
+		local f = workspace:WaitForChild("Map"):WaitForChild("Future"):WaitForChild(zone.Island, 60)
+		local lab = f and f:WaitForChild("LockLabel", 30)
+		local sub = lab and lab:FindFirstChild("Sous", true)
+		if sub then table.insert(islands, { zone = zone, sub = sub, open = nil }) end
+	end)
+end
+local function refreshIslands(snap)
+	for _, isl in islands do
+		local open = snap.Tongue >= isl.zone.Need
+		isl.sub.Text = if open then "OPEN! Hop on in" else ("🔒 %s / %s 👅"):format(Econ.Short(math.min(snap.Tongue, isl.zone.Need)), Econ.Short(isl.zone.Need))
+		isl.sub.TextColor3 = if open then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 220, 230)
+		if isl.open == false and open then
+			notice(("🌸 The %s is open! 🌸"):format(isl.zone.Name), Color3.fromRGB(255, 222, 60))
+			Sfx.Play("Unlock")
+		end
+		isl.open = open
+	end
+end
+
+for _, zone in Move.Zones do
+	if zone.Island then continue end
 	task.spawn(function()
 		local gate = workspace:WaitForChild("Map"):WaitForChild(zone.Gate):WaitForChild("Gate")
 		local barrier = gate:WaitForChild("Barrier")
@@ -212,6 +237,7 @@ end
 
 function refresh(snap)
 	if not snap then return end
+	refreshIslands(snap)
 	for _, g in gates do
 		local open = snap.Tongue >= g.need
 		if g.label then

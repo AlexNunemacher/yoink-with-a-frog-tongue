@@ -22,6 +22,8 @@ local TrainingService = {}
 local DataService
 
 local LICK_GAP = 1 / Econ.LICKS_PER_SECOND
+local BUBBLE_BOOST = 10 -- seconds of x2 licks from a popped bubble
+local lastBubble, boostUntil = {}, {}
 
 -- per-player cooldown on the Train remote
 local lastCall = {}
@@ -173,9 +175,18 @@ function TrainingService.Start(services, remotes)
 		if action == "Lollipop" and type(arg) == "number" then return buyLollipop(player, math.floor(arg)) end
 		if action == "Stat" and type(arg) == "string" then return buyStat(player, arg) end
 		if action == "Evolve" then return evolve(player) end
+		if action == "Bubble" then
+			-- a x2 bubble popped while licking (TrainingUI spawns one every ~7s): 10s of double licks
+			local t = os.clock()
+			if not onPad(player) then return false, "" end
+			if t - (lastBubble[player] or 0) < 5 then return false, "" end
+			lastBubble[player] = t
+			boostUntil[player] = t + BUBBLE_BOOST
+			return true, "x2 Strength for " .. BUBBLE_BOOST .. "s! 💪"
+		end
 		return false, "?"
 	end
-	Players.PlayerRemoving:Connect(function(plr) lastCall[plr] = nil end)
+	Players.PlayerRemoving:Connect(function(plr) lastCall[plr] = nil; lastBubble[plr] = nil; boostUntil[plr] = nil end)
 
 	findPad()
 	buildPrompts()
@@ -189,6 +200,7 @@ function TrainingService.Start(services, remotes)
 				local lolly = d and Econ.Lollipops[d.Lollipops or 0]
 				if lolly and onPad(plr) then
 					local power = lolly.Power * (if Econ.HasPass(d, "x2Strength") then 2 else 1) -- x2 Strength Training pass
+						* (if (boostUntil[plr] or 0) > os.clock() then 2 else 1) -- popped a x2 bubble
 					DataService.Update(plr, function(dd)
 						dd.Strength = (dd.Strength or 1) + power
 						tutorialStep(dd, 6)

@@ -16,6 +16,7 @@ local GateService = {}
 local DataService, remotes
 
 local function required(zone)
+	if zone.Need then return zone.Need end -- the floating islands (Farm, Jungle, Safari, Arctic)
 	local area = workspace.Map:FindFirstChild(zone.Gate)
 	local gate = area and area:FindFirstChild("Gate")
 	return gate and gate:GetAttribute("RequiredLength") or 0

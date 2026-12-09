@@ -402,6 +402,25 @@ do
 	actions.Vendre.Activated:Connect(function() if act("Sell") then selected = nil end end)
 	actions.Favori.Activated:Connect(function() act("Favorite") end)
 	if sellAll then sellAll.Activated:Connect(function() act("SellAll") end) end
+	-- EQUIP BEST (green, left of Sell All): fills the pond with your top earners from belly + pond + inventory
+	if sellAll then
+		paintBtn(sellAll, "orange") -- no red buttons in this menu
+		local eq = sellAll:Clone()
+		eq.Name = "EquipBest"
+		-- header: [title] [⭐ EQUIP BEST] [SELL ALL] [X]
+		sellAll.Size = UDim2.fromOffset(140, 50)
+		sellAll.Position = UDim2.fromOffset(510, 37)
+		eq.Size = UDim2.fromOffset(160, 50)
+		eq.Position = UDim2.fromOffset(355, 37)
+		eq.Parent = sellAll.Parent
+		paintBtn(eq, "green")
+		UI.SetButtonText(eq, "⭐ EQUIP BEST")
+		Motion.BindButton(eq, 1.05, nil)
+		eq.Activated:Connect(function()
+			local ok, msg = CritterAction:InvokeServer("EquipBest")
+			flash(msg)
+		end)
+	end
 
 	ClientData.Changed:Connect(rebuild)
 	task.spawn(function() rebuild(ClientData.Get()) end)
@@ -433,7 +452,67 @@ do
 	local rarityFilter = "All"
 	local cards = {}
 
+	-- the card you tapped: yellow border, a bit bigger, a "SELECTED" tag (same look as the Critters menu)
+	local SEL = Color3.fromRGB(255, 230, 60)
+	local selectedName = nil
+	local function markSelected()
+		for _, card in cards do
+			local on = card:GetAttribute("Nom") == selectedName
+			local st = card:FindFirstChild("SelStroke") or Instance.new("UIStroke")
+			st.Name = "SelStroke"
+			st.Thickness = 5
+			st.Color = SEL
+			st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			st.Enabled = on
+			st.Parent = card
+			local sc = card:FindFirstChild("SelScale") or Instance.new("UIScale")
+			sc.Name = "SelScale"
+			sc.Scale = if on then 1.05 else 1
+			sc.Parent = card
+			local tag = card:FindFirstChild("SelTag")
+			if on and not tag then
+				tag = Instance.new("TextLabel")
+				tag.Name = "SelTag"
+				tag.BackgroundColor3 = SEL
+				tag.TextColor3 = Color3.fromRGB(40, 30, 10)
+				tag.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+				tag.Text = "SELECTED"
+				tag.TextScaled = true
+				tag.AnchorPoint = Vector2.new(0.5, 0.5)
+				tag.Position = UDim2.new(0.5, 0, 0, 2)
+				tag.Size = UDim2.new(0.8, 0, 0, 18)
+				tag.ZIndex = 20
+				local cr = Instance.new("UICorner"); cr.CornerRadius = UDim.new(0, 8); cr.Parent = tag
+				tag.Parent = card
+			end
+			if tag then tag.Visible = on end
+		end
+	end
+	-- the "Earns ..." line: coins/s for critters, a buff for decor (long buff text shrinks to fit the panel)
+	local function setEarns(text: string, isBuff: boolean)
+		local infos = detail:FindFirstChild("Infos")
+		local rev = infos and infos:FindFirstChild("Revenu")
+		if not rev then return end
+		local avant, piece, val = rev:FindFirstChild("Avant"), rev:FindFirstChild("Piece"), rev:FindFirstChild("Valeur")
+		if avant then avant.Text = if isBuff then "Buff:" else "Earns" end
+		if piece then piece.Visible = not isBuff end
+		if val and val:IsA("TextLabel") then
+			val.Text = text
+			if isBuff then
+				val.AutomaticSize = Enum.AutomaticSize.None
+				val.Size = UDim2.new(1, -60, 1, 0)
+				val.TextScaled = true
+			else
+				val.AutomaticSize = Enum.AutomaticSize.X
+				val.Size = UDim2.new(0, 0, 0, 20)
+				val.TextScaled = false
+			end
+		end
+	end
+
 	local function showDetail(name, known)
+		selectedName = name
+		markSelected()
 		local c = Config.Critters[name]
 		setText(detail:FindFirstChild("Emoji"), if known then c.Emoji else "❓")
 		setText(detail:FindFirstChild("Nom"), if known then string.upper(name) else "???")
@@ -446,11 +525,12 @@ do
 		local infos = detail:FindFirstChild("Infos")
 		setText(infos and infos:FindFirstChild("Trouve"), "Found: " .. (Config.ZONE_NAMES[c.Zone] or "?")
 			.. (if known then "" else "  ·  not caught yet"))
-		local rev = infos and infos:FindFirstChild("Revenu")
-		setText(rev and rev:FindFirstChild("Valeur"), Econ.Short(Econ.CritterRate(c.Zone, c.Rarity)) .. "/s")
+		setEarns(Econ.Short(Econ.CritterRate(c.Zone, c.Rarity)) .. "/s", false)
 	end
 
 	local function showDecorDetail(name, known)
+		selectedName = name
+		markSelected()
 		local d = Config.Decor[name]
 		setText(detail:FindFirstChild("Emoji"), if known then d.Emoji else "❓")
 		setText(detail:FindFirstChild("Nom"), if known then string.upper(d.Display) else "???")
@@ -463,8 +543,7 @@ do
 		local infos = detail:FindFirstChild("Infos")
 		setText(infos and infos:FindFirstChild("Trouve"), "Found: glowing spots up high + flower Blooms"
 			.. (if known then "" else "  ·  not found yet"))
-		local rev = infos and infos:FindFirstChild("Revenu")
-		setText(rev and rev:FindFirstChild("Valeur"), Config.DecorBuffText(name))
+		setEarns(Config.DecorBuffText(name), true)
 	end
 
 	local function applyFilter()
@@ -484,6 +563,7 @@ do
 			card.Name = "Carte_" .. i
 			card.LayoutOrder = i
 			card:SetAttribute("Categorie", "Decor")
+			card:SetAttribute("Nom", name)
 			card:SetAttribute("Rarete", d.Rarity)
 			paintCard(card, d.Rarity)
 			setText(ensureEmoji(card, emojiTemplate), if known then d.Emoji else "❓")
@@ -513,6 +593,7 @@ do
 			card.Name = "Carte_" .. i
 			card.LayoutOrder = i
 			card:SetAttribute("Categorie", "Critters")
+			card:SetAttribute("Nom", name)
 			card:SetAttribute("Rarete", c.Rarity)
 			paintCard(card, c.Rarity)
 			setText(ensureEmoji(card, emojiTemplate), if known then c.Emoji else "❓")

@@ -35,6 +35,8 @@ local layout = Instance.new("UIListLayout")
 layout.Padding = UDim.new(0, 6)
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.VerticalAlignment = Enum.VerticalAlignment.Top
+layout.HorizontalFlex = Enum.UIFlexAlignment.None
+layout.Wraps = true -- too many pills for the space above the stats -> they start a second column
 layout.Parent = list
 local listScale = Instance.new("UIScale")
 listScale.Parent = list
@@ -132,7 +134,18 @@ while true do
 	local left = pg:FindFirstChild("HudLeft")
 	local panel = left and left:FindFirstChild("Panneau")
 	if panel and panel:IsA("GuiObject") then
-		list.Position = UDim2.fromOffset(14, panel.AbsolutePosition.Y + panel.AbsoluteSize.Y + 8)
+		local top = panel.AbsolutePosition.Y + panel.AbsoluteSize.Y + 8
+		list.Position = UDim2.fromOffset(14, top)
+		-- never run down over the 💪 / studs / coins rows: stop just above the highest of them
+		local hud = pg:FindFirstChild("HudStats") and pg.HudStats:FindFirstChild("Hud")
+		local bottom = v.Y - 160
+		if hud then
+			for _, n in { "Strength", "Tongue" } do
+				local row = hud:FindFirstChild(n)
+				if row and row:IsA("GuiObject") and row.Visible then bottom = math.min(bottom, row.AbsolutePosition.Y - 6) end
+			end
+		end
+		list.Size = UDim2.fromOffset(640, math.max(44, (bottom - top) / math.max(listScale.Scale, 0.01)))
 	end
 	local now = workspace:GetServerTimeNow()
 	local function timed(key, attrUntil, label)

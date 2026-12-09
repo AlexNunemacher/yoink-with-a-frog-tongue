@@ -1,0 +1,394 @@
+--[[
+	PopupsClient (StarterPlayerScripts, LocalScript) - session 29
+	Popups in the style of the reference screenshots (Snipe For Animals, s29-02 / s29-13):
+	  - Welcome Back: purple header, "While you were away your critters earned", big coin amount, time away, CLAIM
+	    (the server already paid; PondService sets the player attributes OfflineEarned / OfflineAway on join)
+	  - "YOU CAN NOW BUY" drop-down at the top when a big upgrade becomes affordable (next pond size, pond slots,
+	    next evolution): icon tile, name, price, green BUY, a timer bar that runs out
+	  - message banners: Remotes.Notice now also shows a bold banner at the top of the screen (not just over your head)
+	  - 🏠 POND button (bottom right): teleports you to your own pond
+	  - money pill: shop menus show how many coins / 👅 / 💪 you have while they are open
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local P = Econ.Pond
+
+local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
+local PURPLE = Color3.fromRGB(150, 80, 255)
+local PURPLE_DARK = Color3.fromRGB(90, 40, 170)
+local BODY = Color3.fromRGB(32, 26, 48)
+local GREEN = Color3.fromRGB(80, 215, 70)
+local GOLD = Color3.fromRGB(255, 215, 60)
+local INK = Color3.fromRGB(25, 15, 35)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "Popups" -- StudMotion.Window keeps this one when a menu opens? no: banners hide with the HUD, that's fine
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 40
+gui.IgnoreGuiInset = true
+gui.Parent = pg
+local uiScale = Instance.new("UIScale")
+uiScale.Parent = gui
+local function rescale()
+	local v = workspace.CurrentCamera.ViewportSize
+	uiScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1.15)
+end
+rescale()
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+
+local function corner(p, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r or 14); c.Parent = p; return c end
+local function stroke(p, color, t) local s = Instance.new("UIStroke"); s.Color = color or INK; s.Thickness = t or 3; s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = p; return s end
+local function label(parent, text, size, color, props)
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.FontFace = FONT
+	t.Text = text
+	t.TextSize = size
+	t.TextColor3 = color or Color3.new(1, 1, 1)
+	t.TextWrapped = true
+	t.RichText = true
+	local s = Instance.new("UIStroke"); s.Color = INK; s.Thickness = math.max(2, size / 9); s.Parent = t
+	for k, v in props or {} do t[k] = v end
+	t.Parent = parent
+	return t
+end
+local function button(parent, text, color, props)
+	local b = Instance.new("TextButton")
+	b.AutoButtonColor = false
+	b.BackgroundColor3 = color
+	b.FontFace = FONT
+	b.Text = text
+	b.TextSize = 26
+	b.TextColor3 = Color3.new(1, 1, 1)
+	corner(b, 12)
+	stroke(b, INK, 3)
+	local ts = Instance.new("UIStroke"); ts.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual; ts.Color = INK; ts.Thickness = 2.5; ts.Parent = b
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190))
+	g.Rotation = 90
+	g.Parent = b
+	local sc = Instance.new("UIScale"); sc.Parent = b
+	b.MouseEnter:Connect(function() TweenService:Create(sc, TweenInfo.new(0.08), { Scale = 1.06 }):Play() end)
+	b.MouseLeave:Connect(function() TweenService:Create(sc, TweenInfo.new(0.08), { Scale = 1 }):Play() end)
+	b.MouseButton1Down:Connect(function() TweenService:Create(sc, TweenInfo.new(0.05), { Scale = 0.92 }):Play() end)
+	b.MouseButton1Up:Connect(function() TweenService:Create(sc, TweenInfo.new(0.12, Enum.EasingStyle.Back), { Scale = 1 }):Play() end)
+	for k, v in props or {} do b[k] = v end
+	b.Parent = parent
+	return b
+end
+local function sound(id, vol)
+	local s = Instance.new("Sound")
+	s.SoundId = id
+	s.Volume = vol or 0.5
+	s.Parent = gui
+	s:Play()
+	s.Ended:Connect(function() s:Destroy() end)
+end
+local POP = "rbxassetid://109359226723492"
+local CASH = "rbxassetid://1319346243"
+
+-- a window: purple header bar with a title + dark body (the reference look)
+local function window(w, h, title, icon)
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Size = UDim2.fromOffset(w, h)
+	f.BackgroundColor3 = BODY
+	f.BackgroundTransparency = 0.05
+	corner(f, 18)
+	stroke(f, INK, 4)
+	local head = Instance.new("Frame")
+	head.Name = "Header"
+	head.Size = UDim2.new(1, 0, 0, 58)
+	head.BackgroundColor3 = PURPLE
+	corner(head, 18)
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(PURPLE, PURPLE_DARK)
+	g.Rotation = 90
+	g.Parent = head
+	-- square off the header's bottom corners
+	local fill = Instance.new("Frame")
+	fill.BorderSizePixel = 0
+	fill.BackgroundColor3 = PURPLE_DARK
+	fill.Size = UDim2.new(1, 0, 0, 18)
+	fill.Position = UDim2.new(0, 0, 1, -18)
+	fill.Parent = head
+	head.Parent = f
+	label(head, (icon and (icon .. "  ") or "") .. title, 34, Color3.new(1, 1, 1), { Size = UDim2.new(1, -70, 1, 0), Position = UDim2.fromOffset(20, 0), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+	return f, head
+end
+local function closeX(head, onClose)
+	local x = button(head, "X", Color3.fromRGB(235, 70, 70), { Size = UDim2.fromOffset(44, 44), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), TextSize = 26, ZIndex = 4 })
+	x.Activated:Connect(onClose)
+	return x
+end
+local function popIn(f, goalPos)
+	local sc = Instance.new("UIScale"); sc.Scale = 0.6; sc.Parent = f
+	f.Position = goalPos
+	TweenService:Create(sc, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	return sc
+end
+
+---------------------------------------------------------------- message banners (more obvious than the head text)
+local bannerList = Instance.new("Frame")
+bannerList.Name = "Banners"
+bannerList.BackgroundTransparency = 1
+bannerList.AnchorPoint = Vector2.new(0.5, 0)
+bannerList.Position = UDim2.new(0.5, 0, 0, 92)
+bannerList.Size = UDim2.fromOffset(620, 300)
+bannerList.Parent = gui
+local bl = Instance.new("UIListLayout")
+bl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+bl.Padding = UDim.new(0, 8)
+bl.SortOrder = Enum.SortOrder.LayoutOrder
+bl.Parent = bannerList
+local bannerN = 0
+local function banner(text: string, color: Color3?)
+	bannerN += 1
+	for _, c in bannerList:GetChildren() do
+		if c:IsA("Frame") and c.LayoutOrder < bannerN - 2 then c:Destroy() end -- 3 at most
+	end
+	local f = Instance.new("Frame")
+	f.LayoutOrder = bannerN
+	f.AutomaticSize = Enum.AutomaticSize.XY
+	f.Size = UDim2.fromOffset(0, 0)
+	f.BackgroundColor3 = BODY
+	f.BackgroundTransparency = 0.08
+	corner(f, 16)
+	local st = stroke(f, color or GOLD, 4)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 22), UDim.new(0, 22)
+	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
+	pad.Parent = f
+	local sz = Instance.new("UISizeConstraint"); sz.MaxSize = Vector2.new(620, 200); sz.Parent = f
+	local t = label(f, text, 28, color or Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0) })
+	local tc = Instance.new("UISizeConstraint"); tc.MaxSize = Vector2.new(576, 200); tc.Parent = t
+	f.Parent = bannerList
+	local sc = Instance.new("UIScale"); sc.Scale = 0.5; sc.Parent = f
+	TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local stay = 2.6 + #text / 40
+	task.delay(stay, function()
+		if not f.Parent then return end
+		TweenService:Create(f, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(t, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+		TweenService:Create(st, TweenInfo.new(0.4), { Transparency = 1 }):Play()
+		local ts = t:FindFirstChildOfClass("UIStroke")
+		if ts then TweenService:Create(ts, TweenInfo.new(0.4), { Transparency = 1 }):Play() end
+		task.delay(0.45, f.Destroy, f)
+	end)
+end
+remotes:WaitForChild("Notice").OnClientEvent:Connect(function(text)
+	if type(text) == "string" and text ~= "" then banner(text, Color3.fromRGB(255, 235, 120)) end
+end)
+local bannerEvent = Instance.new("BindableEvent") -- other client scripts: ReplicatedStorage.ShowBanner:Fire(text, color)
+bannerEvent.Name = "ShowBanner"
+bannerEvent.Parent = ReplicatedStorage
+bannerEvent.Event:Connect(banner)
+
+---------------------------------------------------------------- Welcome Back (offline earnings)
+local function clockText(sec)
+	sec = math.floor(sec)
+	local h, m = sec // 3600, (sec % 3600) // 60
+	if h > 0 then return ("%dh %dm"):format(h, m) end
+	return ("%dm"):format(math.max(m, 1))
+end
+local function welcomeBack(earned, away)
+	local f, head = window(460, 330, "WELCOME BACK!", "🌙")
+	local close
+	local function shut()
+		if not f.Parent then return end
+		TweenService:Create(f.UIScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.7 }):Play()
+		task.delay(0.15, f.Destroy, f)
+	end
+	closeX(head, shut)
+	label(f, "While you were away your critters earned", 22, Color3.fromRGB(220, 210, 245), { Size = UDim2.new(1, -40, 0, 54), Position = UDim2.fromOffset(20, 70) })
+	label(f, "🪙 " .. Econ.Short(earned), 64, GOLD, { Size = UDim2.new(1, -40, 0, 80), Position = UDim2.fromOffset(20, 120) })
+	label(f, "Away for " .. clockText(away), 22, Color3.fromRGB(190, 180, 220), { Size = UDim2.new(1, -40, 0, 30), Position = UDim2.fromOffset(20, 200) })
+	close = button(f, "CLAIM", GREEN, { Size = UDim2.fromOffset(220, 58), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), TextSize = 32 })
+	close.Activated:Connect(function() sound(CASH, 0.6); shut() end)
+	f.Parent = gui
+	popIn(f, UDim2.fromScale(0.5, 0.5))
+	sound(POP, 0.6)
+end
+local function checkOffline()
+	local earned = player:GetAttribute("OfflineEarned")
+	if type(earned) == "number" and earned > 0 then
+		player:SetAttribute("OfflineEarned", nil)
+		welcomeBack(earned, player:GetAttribute("OfflineAway") or 0)
+	end
+end
+player:GetAttributeChangedSignal("OfflineEarned"):Connect(function() task.delay(1.5, checkOffline) end)
+task.delay(3, checkOffline)
+
+---------------------------------------------------------------- "YOU CAN NOW BUY" drop-down
+local dropOpen = nil
+local function openMenu(name)
+	local m = pg:FindFirstChild(name)
+	local b = m and m:FindFirstChild("Basculer")
+	if b then b:Fire(true) end
+end
+local function dropdown(icon, name, price, onBuy)
+	if dropOpen then dropOpen:Destroy() end
+	local f, head = window(400, 196, "UNLOCKED!", "🔓")
+	dropOpen = f
+	f.AnchorPoint = Vector2.new(0.5, 0)
+	local function shut()
+		if not f.Parent then return end
+		TweenService:Create(f, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, -260) }):Play()
+		task.delay(0.26, f.Destroy, f)
+		if dropOpen == f then dropOpen = nil end
+	end
+	closeX(head, shut)
+	local tile = Instance.new("Frame")
+	tile.Size = UDim2.fromOffset(92, 92)
+	tile.Position = UDim2.fromOffset(16, 70)
+	tile.BackgroundColor3 = Color3.fromRGB(60, 50, 90)
+	corner(tile, 14)
+	stroke(tile, GOLD, 3)
+	tile.Parent = f
+	label(tile, icon, 56, Color3.new(1, 1, 1), { Size = UDim2.fromScale(1, 1) })
+	label(f, "YOU CAN NOW BUY", 18, Color3.fromRGB(200, 180, 255), { Size = UDim2.fromOffset(270, 22), Position = UDim2.fromOffset(120, 68), TextXAlignment = Enum.TextXAlignment.Left })
+	label(f, name, 28, Color3.new(1, 1, 1), { Size = UDim2.fromOffset(270, 34), Position = UDim2.fromOffset(120, 90), TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true })
+	label(f, price, 22, GOLD, { Size = UDim2.fromOffset(150, 30), Position = UDim2.fromOffset(120, 128), TextXAlignment = Enum.TextXAlignment.Left })
+	local buy = button(f, "BUY", GREEN, { Size = UDim2.fromOffset(110, 46), Position = UDim2.fromOffset(276, 120), TextSize = 28 })
+	buy.Activated:Connect(function() onBuy(); shut() end)
+	-- timer bar
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(1, -32, 0, 8)
+	bar.Position = UDim2.new(0, 16, 1, -18)
+	bar.BackgroundColor3 = Color3.fromRGB(20, 16, 30)
+	corner(bar, 4)
+	bar.Parent = f
+	local fillBar = Instance.new("Frame")
+	fillBar.Size = UDim2.fromScale(1, 1)
+	fillBar.BackgroundColor3 = PURPLE
+	corner(fillBar, 4)
+	fillBar.Parent = bar
+	f.Position = UDim2.new(0.5, 0, 0, -260)
+	f.Parent = gui
+	TweenService:Create(f, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 12) }):Play()
+	TweenService:Create(fillBar, TweenInfo.new(7, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
+	sound(POP, 0.7)
+	task.delay(7, shut)
+end
+
+local function sizeIndex(snap)
+	for i, s in P.Sizes do if s.Name == (snap.Pond and snap.Pond.Size) then return i end end
+	return 1
+end
+-- what a big upgrade costs right now (nil = nothing to buy / maxed)
+local function candidates(snap)
+	local list = {}
+	local si = sizeIndex(snap)
+	local nextSize = P.Sizes[si + 1]
+	if nextSize then
+		table.insert(list, { key = "Size" .. si, icon = "🌊", name = nextSize.Name, price = "🪙 " .. Econ.Short(nextSize.Cost),
+			ok = snap.Coins >= nextSize.Cost, buy = function() remotes.PondBuy:FireServer("Size") end })
+	end
+	local slots = snap.Pond and snap.Pond.Slots or 0
+	if slots < P.MAX_SLOTS and slots < P.Sizes[si].MaxSlots then
+		local cost = Econ.SlotUpgradeCost(slots)
+		table.insert(list, { key = "Slots" .. slots, icon = "🐾", name = ("Pond Slots %d > %d"):format(slots, slots + P.SLOTS_PER_UPGRADE), price = "🪙 " .. Econ.Short(cost),
+			ok = snap.Coins >= cost, buy = function() remotes.PondBuy:FireServer("Slots") end })
+	end
+	local ei = Econ.EvolutionIndex(snap.Evolution)
+	local nextEvo = Econ.Evolutions[ei + 1]
+	if nextEvo and nextEvo.Coins > 0 then
+		table.insert(list, { key = "Evo" .. ei, icon = "🐸", name = "Evolve: " .. nextEvo.Name, price = "🪙 " .. Econ.Short(nextEvo.Coins),
+			ok = snap.Coins >= nextEvo.Coins and (snap.Tongue or 0) >= nextEvo.Tongue, buy = function() openMenu("MenuEvolve") end })
+	end
+	return list
+end
+local was, shown = {}, {}
+local first = true
+ClientData.Changed:Connect(function(snap)
+	if not snap or not snap.Coins then return end
+	for _, c in candidates(snap) do
+		if c.ok and was[c.key] == false and not shown[c.key] and (snap.Tutorial or 99) > 7 then
+			shown[c.key] = true
+			dropdown(c.icon, c.name, c.price, c.buy)
+		end
+		was[c.key] = if first then (c.ok or false) else c.ok
+		if first and c.ok then shown[c.key] = true end -- already affordable when you joined: don't pop it
+	end
+	first = false
+end)
+
+---------------------------------------------------------------- 🏠 POND teleport (bottom right)
+local home = button(gui, "🏠 POND", Color3.fromRGB(70, 170, 255), {
+	Name = "TeleportPond", Size = UDim2.fromOffset(130, 54), AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -16, 1, -96), TextSize = 26, -- above the ⚡ auto-tug button
+})
+local lastTp = 0
+home.Activated:Connect(function()
+	if os.clock() - lastTp < 2 then return end
+	local i = player:GetAttribute("Pond")
+	local pond = i and workspace.Map:FindFirstChild("PlayerPonds") and workspace.Map.PlayerPonds:FindFirstChild("Pond_" .. i)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not (pond and root) then return banner("No pond yet, wait a second!", Color3.fromRGB(255, 200, 220)) end
+	lastTp = os.clock()
+	local anchor = pond:FindFirstChild("IncomeAnchor")
+	local c = if anchor then anchor.Position else pond:GetPivot().Position
+	-- land on the path side of the pond (towards the middle of the map), facing it
+	local flat = Vector3.new(c.X, 0, c.Z)
+	local toward = if flat.Magnitude > 0 then -flat.Unit else Vector3.new(0, 0, 1)
+	local spot = c + toward * 20
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { player.Character }
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local hit = workspace:Raycast(spot + Vector3.new(0, 80, 0), Vector3.new(0, -200, 0), params)
+	local y = if hit then hit.Position.Y + 4 else c.Y + 5
+	root.AssemblyLinearVelocity = Vector3.zero
+	player.Character:PivotTo(CFrame.lookAt(Vector3.new(spot.X, y, spot.Z), Vector3.new(c.X, y, c.Z)))
+	sound(POP, 0.5)
+end)
+-- the button hides while a menu is open (StudMotion hides other ScreenGuis, so this gui hides too)
+
+---------------------------------------------------------------- money pill in shop menus
+local SHOPS = {
+	MenuShop = { "Coins" }, MenuPondBuilder = { "Coins" }, MenuEvolve = { "Coins", "Tongue" },
+	MenuWagon = { "Coins" }, MenuTongueTailor = { "Coins" }, MenuCoachCricket = { "Coins", "Strength" },
+	MenuLollipopGym = { "Strength" }, MenuCritters = { "Coins" },
+}
+local ICON = { Coins = "🪙", Tongue = "👅", Strength = "💪" }
+local pills = {}
+for name, kinds in SHOPS do
+	task.spawn(function()
+		local m = pg:WaitForChild(name, 30)
+		local fen = m and m:WaitForChild("Fenetre", 10)
+		if not fen then return end
+		local pill = Instance.new("Frame")
+		pill.Name = "Argent"
+		pill.AnchorPoint = Vector2.new(0.5, 1)
+		pill.Position = UDim2.new(0.5, 0, 0, -6)
+		pill.AutomaticSize = Enum.AutomaticSize.X
+		pill.Size = UDim2.fromOffset(0, 40)
+		pill.BackgroundColor3 = BODY
+		pill.BackgroundTransparency = 0.1
+		pill.ZIndex = 30
+		corner(pill, 20)
+		stroke(pill, GOLD, 3)
+		local pad = Instance.new("UIPadding"); pad.PaddingLeft = UDim.new(0, 18); pad.PaddingRight = UDim.new(0, 18); pad.Parent = pill
+		local t = label(pill, "", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false })
+		pill.Parent = fen
+		pills[name] = { label = t, kinds = kinds }
+	end)
+end
+local function paintPills(snap)
+	if not snap then return end
+	for _, p in pills do
+		local parts = {}
+		for _, k in p.kinds do
+			table.insert(parts, ICON[k] .. " " .. Econ.Short(math.floor(snap[k] or 0)))
+		end
+		p.label.Text = "You have  " .. table.concat(parts, "    ")
+	end
+end
+ClientData.Changed:Connect(paintPills)
+task.spawn(function() task.wait(2); paintPills(ClientData.Get()) end)

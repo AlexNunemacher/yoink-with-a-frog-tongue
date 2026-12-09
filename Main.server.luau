@@ -96,6 +96,7 @@ local function snapshot(data)
 		Gamepasses = data.Gamepasses,
 		Purchases = data.Purchases,
 		Skin = data.Skin,
+		OwnedSkins = data.OwnedSkins,
 		CoinsPerSecond = PondService.IncomeOf(data),
 		ServerTime = os.time(),
 	}

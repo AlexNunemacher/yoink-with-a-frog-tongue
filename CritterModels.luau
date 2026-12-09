@@ -380,6 +380,115 @@ itemBuilders.CoinBag = function(add)
 	return body
 end
 
+
+---------------------------------------------------------------- zones 3-6 (Farm, Jungle, Safari, Arctic)
+-- one shared block animal: s = { body = Vector3, color, legs = height, head = Vector3, headColor?, snout?, ears = "up"|"flop"|"round"|nil,
+--   tail = "stub"|"long"|"curl"|nil, horn = color?, horns = color?, mane = color?, neck = height?, trunk = true?, spots = color?,
+--   stripes = color?, belly = color?, wings = color?, beak = color?, crest = color?, glow = color? }
+local function beast(add, s, tint)
+	local c = tint or s.color
+	local bx, by, bz = s.body.X, s.body.Y, s.body.Z
+	local legH = s.legs or 0.6
+	local bodyY = legH + by / 2
+	local body = add("Body", BLOCK, s.body, c, 0, bodyY, 0)
+	if s.belly then add("Belly", BLOCK, Vector3.new(bx * 0.8, 0.12, bz * 0.7), s.belly, 0, legH - 0.04 + 0.06, 0) end
+	if legH > 0.05 and not s.wings then
+		local lw = math.min(bx, bz) * 0.28
+		for _, p in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
+			add("Leg", BLOCK, Vector3.new(lw, legH, lw), s.legColor or c, p[1] * (bx / 2 - lw / 2), legH / 2, p[2] * (bz / 2 - lw / 2))
+		end
+	elseif s.wings then
+		add("Leg", BLOCK, Vector3.new(0.2, legH, 0.2), ORANGE, -0.35, legH / 2, 0)
+		add("Leg", BLOCK, Vector3.new(0.2, legH, 0.2), ORANGE, 0.35, legH / 2, 0)
+		add("Wing", BLOCK, Vector3.new(0.2, by * 0.7, bz * 0.7), s.wings, -bx / 2 - 0.1, bodyY, 0.1)
+		add("Wing", BLOCK, Vector3.new(0.2, by * 0.7, bz * 0.7), s.wings, bx / 2 + 0.1, bodyY, 0.1)
+	end
+	local neckH = s.neck or 0
+	if neckH > 0 then add("Neck", BLOCK, Vector3.new(bx * 0.35, neckH, bx * 0.35), c, 0, legH + by + neckH / 2 - 0.2, -bz / 2 + bx * 0.2) end
+	local h = s.head
+	local hy = legH + by * 0.75 + neckH + h.Y * 0.25
+	local hz = -bz / 2 - h.Z * 0.35
+	local head = add("Head", BLOCK, h, s.headColor or c, 0, hy, hz)
+	local front = hz - h.Z / 2
+	add("Eye", BLOCK, Vector3.new(0.22, 0.3, 0.1), BLACK, -h.X * 0.25, hy + h.Y * 0.15, front - 0.03)
+	add("Eye", BLOCK, Vector3.new(0.22, 0.3, 0.1), BLACK, h.X * 0.25, hy + h.Y * 0.15, front - 0.03)
+	if s.snout then add("Snout", BLOCK, Vector3.new(h.X * 0.55, h.Y * 0.4, 0.4), s.snout, 0, hy - h.Y * 0.2, front - 0.15) end
+	if s.beak then add("Beak", WEDGE, Vector3.new(h.X * 0.4, h.Y * 0.35, 0.6), s.beak, 0, hy - h.Y * 0.05, front - 0.28, CFrame.Angles(0, math.pi, 0)) end
+	if s.trunk then add("Trunk", BLOCK, Vector3.new(0.5, h.Y * 1.2, 0.5), c, 0, hy - h.Y * 0.6, front - 0.2) end
+	if s.ears == "up" then
+		add("Ear", BLOCK, Vector3.new(0.25, 0.6, 0.15), s.earColor or c, -h.X * 0.3, hy + h.Y * 0.6, hz)
+		add("Ear", BLOCK, Vector3.new(0.25, 0.6, 0.15), s.earColor or c, h.X * 0.3, hy + h.Y * 0.6, hz)
+	elseif s.ears == "flop" then
+		add("Ear", BLOCK, Vector3.new(0.5, 0.2, 0.35), s.earColor or c, -h.X * 0.55, hy + h.Y * 0.25, hz)
+		add("Ear", BLOCK, Vector3.new(0.5, 0.2, 0.35), s.earColor or c, h.X * 0.55, hy + h.Y * 0.25, hz)
+	elseif s.ears == "round" then
+		add("Ear", BALL, Vector3.new(0.45, 0.45, 0.2), s.earColor or c, -h.X * 0.4, hy + h.Y * 0.5, hz)
+		add("Ear", BALL, Vector3.new(0.45, 0.45, 0.2), s.earColor or c, h.X * 0.4, hy + h.Y * 0.5, hz)
+	elseif s.ears == "big" then
+		add("Ear", BLOCK, Vector3.new(0.15, h.Y * 1.1, h.Z * 0.9), s.earColor or c, -h.X * 0.6, hy, hz + 0.2)
+		add("Ear", BLOCK, Vector3.new(0.15, h.Y * 1.1, h.Z * 0.9), s.earColor or c, h.X * 0.6, hy, hz + 0.2)
+	end
+	if s.horn then add("Horn", WEDGE, Vector3.new(0.25, 0.7, 0.35), s.horn, 0, hy + h.Y * 0.4, front + 0.1) end
+	if s.horns then
+		add("Horn", BLOCK, Vector3.new(0.18, 0.55, 0.18), s.horns, -h.X * 0.3, hy + h.Y * 0.65, hz + 0.1)
+		add("Horn", BLOCK, Vector3.new(0.18, 0.55, 0.18), s.horns, h.X * 0.3, hy + h.Y * 0.65, hz + 0.1)
+	end
+	if s.mane then add("Mane", BLOCK, Vector3.new(h.X + 0.5, h.Y + 0.5, 0.5), s.mane, 0, hy, hz + h.Z * 0.45) end
+	if s.crest then add("Crest", BLOCK, Vector3.new(0.18, 0.45, h.Z * 0.6), s.crest, 0, hy + h.Y * 0.6, hz) end
+	if s.tail == "stub" then add("Tail", BLOCK, Vector3.new(0.35, 0.35, 0.35), s.tailColor or c, 0, legH + by * 0.7, bz / 2 + 0.15)
+	elseif s.tail == "long" then add("Tail", BLOCK, Vector3.new(0.25, 0.25, bz * 0.6), s.tailColor or c, 0, legH + by * 0.6, bz / 2 + bz * 0.3)
+	elseif s.tail == "curl" then add("Tail", BALL, Vector3.new(0.45, 0.45, 0.45), s.tailColor or c, 0, legH + by * 0.8, bz / 2 + 0.2)
+	elseif s.tail == "fan" then add("Tail", BLOCK, Vector3.new(bx * 0.9, by * 0.9, 0.2), s.tailColor or c, 0, legH + by * 0.7, bz / 2 + 0.1) end
+	if s.spots then
+		for i, p in { { -0.3, 0.2 }, { 0.25, -0.25 }, { 0.1, 0.35 } } do
+			add("Spot", BLOCK, Vector3.new(bx * 0.25, 0.06, bz * 0.2), s.spots, p[1] * bx, legH + by + 0.03, p[2] * bz)
+		end
+	end
+	if s.stripes then
+		for i = -1, 1 do add("Stripe", BLOCK, Vector3.new(bx + 0.04, by * 0.8, 0.18), s.stripes, 0, bodyY, i * bz * 0.25) end
+	end
+	if s.fins then add("Fin", WEDGE, Vector3.new(0.2, 0.8, 1), s.fins, 0, legH + by + 0.4, 0.2) end
+	return body
+end
+
+local SPECS = {
+	-- Farm
+	Chick = { body = Vector3.new(1.4, 1.3, 1.5), color = rgb(255, 230, 90), legs = 0.4, head = Vector3.new(1.1, 1, 1), wings = rgb(255, 215, 70), beak = ORANGE },
+	Piglet = { body = Vector3.new(1.8, 1.4, 2.4), color = rgb(255, 170, 190), legs = 0.45, head = Vector3.new(1.4, 1.2, 1), snout = rgb(255, 130, 160), ears = "flop", tail = "curl" },
+	Lamb = { body = Vector3.new(2, 1.6, 2.4), color = rgb(250, 250, 245), legs = 0.7, legColor = rgb(60, 50, 50), head = Vector3.new(1, 1, 1), headColor = rgb(60, 50, 50), ears = "flop", earColor = rgb(60, 50, 50), tail = "stub" },
+	Goat = { body = Vector3.new(1.7, 1.4, 2.4), color = rgb(225, 215, 200), legs = 0.9, head = Vector3.new(0.9, 1, 1.1), horns = rgb(120, 100, 80), ears = "flop", tail = "stub" },
+	Calf = { body = Vector3.new(2.2, 1.6, 3), color = rgb(250, 250, 250), legs = 1, head = Vector3.new(1.3, 1.2, 1.3), snout = PINK, spots = BLACK, ears = "flop", horns = rgb(235, 225, 190), tail = "long" },
+	Pony = { body = Vector3.new(1.8, 1.6, 3.2), color = rgb(170, 110, 60), legs = 1.4, head = Vector3.new(0.9, 1, 1.6), neck = 0.9, mane = rgb(60, 40, 30), ears = "up", tail = "long", tailColor = rgb(60, 40, 30) },
+	Rooster = { body = Vector3.new(1.6, 1.7, 1.8), color = rgb(255, 200, 40), legs = 0.8, head = Vector3.new(1, 1, 1), wings = rgb(255, 170, 30), beak = ORANGE, crest = rgb(230, 40, 40), tail = "fan", tailColor = rgb(255, 120, 30) },
+	-- Jungle
+	Parrot = { body = Vector3.new(1.3, 1.6, 1.4), color = rgb(230, 40, 40), legs = 0.4, head = Vector3.new(1, 1, 1), wings = rgb(40, 120, 230), beak = rgb(250, 230, 150), tail = "long", tailColor = rgb(255, 210, 40) },
+	Snake = { body = Vector3.new(0.9, 0.7, 4), color = rgb(90, 190, 70), legs = 0, head = Vector3.new(1, 0.7, 1), stripes = rgb(250, 220, 60), tail = "long" },
+	Monkey = { body = Vector3.new(1.5, 1.6, 1.4), color = rgb(140, 90, 50), legs = 0.8, head = Vector3.new(1.3, 1.2, 1.1), snout = rgb(240, 200, 160), ears = "round", earColor = rgb(240, 200, 160), tail = "long" },
+	Crocodile = { body = Vector3.new(1.8, 0.9, 4), color = rgb(70, 130, 60), legs = 0.35, head = Vector3.new(1.3, 0.7, 2), belly = rgb(220, 210, 150), tail = "long", fins = rgb(50, 100, 45) },
+	Tiger = { body = Vector3.new(1.8, 1.5, 3), color = rgb(250, 140, 30), legs = 1, head = Vector3.new(1.4, 1.3, 1.3), snout = WHITE, stripes = BLACK, ears = "round", tail = "long" },
+	Gorilla = { body = Vector3.new(2.6, 2.4, 2), color = rgb(60, 60, 65), legs = 1, head = Vector3.new(1.5, 1.4, 1.3), snout = rgb(110, 100, 100), ears = "round" },
+	["Jungle Dragon"] = { body = Vector3.new(2, 1.8, 3.4), color = rgb(40, 200, 120), legs = 1, head = Vector3.new(1.4, 1.2, 1.8), horns = rgb(250, 220, 80), crest = rgb(250, 220, 80), tail = "long", fins = rgb(250, 220, 80), belly = rgb(250, 230, 140) },
+	-- Safari
+	Zebra = { body = Vector3.new(1.8, 1.6, 3.2), color = WHITE, legs = 1.4, head = Vector3.new(0.9, 1, 1.6), neck = 0.9, stripes = BLACK, mane = BLACK, ears = "up", tail = "long", tailColor = BLACK },
+	Giraffe = { body = Vector3.new(1.8, 1.6, 2.8), color = rgb(245, 200, 90), legs = 2.2, head = Vector3.new(0.8, 0.9, 1.4), neck = 3.4, spots = rgb(160, 90, 40), horns = rgb(160, 90, 40), ears = "up", tail = "long" },
+	Rhino = { body = Vector3.new(2.6, 2, 3.6), color = rgb(150, 150, 160), legs = 1, head = Vector3.new(1.5, 1.3, 1.6), horn = rgb(240, 235, 220), ears = "up", tail = "stub" },
+	Hippo = { body = Vector3.new(2.8, 2, 3.4), color = rgb(150, 120, 170), legs = 0.8, head = Vector3.new(1.9, 1.4, 1.6), snout = rgb(240, 170, 190), ears = "round", tail = "stub" },
+	Elephant = { body = Vector3.new(3, 2.6, 3.6), color = rgb(160, 165, 180), legs = 1.6, head = Vector3.new(1.8, 1.8, 1.4), trunk = true, ears = "big", tail = "stub" },
+	Lion = { body = Vector3.new(1.9, 1.6, 3), color = rgb(235, 180, 90), legs = 1.1, head = Vector3.new(1.3, 1.3, 1.2), mane = rgb(170, 90, 30), snout = rgb(250, 230, 190), ears = "round", tail = "long" },
+	Unicorn = { body = Vector3.new(1.8, 1.6, 3.2), color = WHITE, legs = 1.5, head = Vector3.new(0.9, 1, 1.6), neck = 1, horn = rgb(255, 215, 80), mane = rgb(200, 120, 255), ears = "up", tail = "long", tailColor = rgb(120, 200, 255) },
+	-- Arctic
+	Penguin = { body = Vector3.new(1.4, 2, 1.3), color = rgb(30, 35, 50), legs = 0.3, head = Vector3.new(1.1, 1, 1), beak = ORANGE, belly = WHITE, wings = rgb(30, 35, 50) },
+	["Arctic Fox"] = { body = Vector3.new(1.4, 1.2, 2.4), color = rgb(240, 245, 255), legs = 0.8, head = Vector3.new(1.1, 1, 1.2), snout = rgb(220, 225, 235), ears = "up", tail = "long" },
+	["Snowy Owl"] = { body = Vector3.new(1.5, 1.8, 1.4), color = rgb(245, 245, 250), legs = 0.3, head = Vector3.new(1.3, 1.1, 1.1), wings = rgb(225, 225, 235), beak = rgb(80, 80, 80), spots = rgb(60, 60, 70) },
+	Wolf = { body = Vector3.new(1.6, 1.4, 2.8), color = rgb(170, 180, 195), legs = 1.1, head = Vector3.new(1.1, 1.1, 1.4), snout = WHITE, ears = "up", tail = "long" },
+	["Polar Bear"] = { body = Vector3.new(2.6, 2.2, 3.4), color = rgb(250, 250, 255), legs = 1, head = Vector3.new(1.5, 1.4, 1.5), snout = rgb(40, 40, 45), ears = "round" },
+	Whale = { body = Vector3.new(2.6, 2, 4.5), color = rgb(70, 110, 170), legs = 0, head = Vector3.new(2.4, 1.8, 1), belly = rgb(220, 230, 240), fins = rgb(60, 95, 150), tail = "fan" },
+	["Ice Dragon"] = { body = Vector3.new(2, 1.8, 3.4), color = rgb(150, 220, 255), legs = 1, head = Vector3.new(1.4, 1.2, 1.8), horns = WHITE, crest = WHITE, tail = "long", fins = WHITE, belly = rgb(230, 245, 255) },
+}
+for kind, spec in SPECS do
+	builders[kind] = function(add, tint) return beast(add, spec, tint) end
+end
+
 -- shared helper so decor/items/blooms use the same part settings as critters
 local function newAdder(m, origin)
 	return function(name, shape, size, color, x, y, z, rot, transparency)
@@ -495,7 +604,11 @@ function CritterModels.Build(kind: string, cf: CFrame, opts: { glow: boolean?, s
 		s.SparkleColor = tint
 		s.Parent = body
 	end
-	if opts.scale and opts.scale ~= 1 then m:ScaleTo(opts.scale) end
+	if opts.scale and opts.scale ~= 1 then
+		m:ScaleTo(opts.scale)
+		-- keep the feet on the ground: scaling happens around the pivot (0.95 above the ground)
+		m:PivotTo(cf * CFrame.new(0, 0.95 * (opts.scale - 1), 0))
+	end
 	return m
 end
 

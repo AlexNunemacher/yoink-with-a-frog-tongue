@@ -73,11 +73,43 @@ YoinkConfig.Critters = {
 	Squirrel = { Emoji = "🐿️", Rarity = "Rare", Zone = 2, Weight = 7 },
 	Hummingbird = { Emoji = "🐦", Rarity = "Epic", Zone = 2, Weight = 2.5 },
 	Peacock = { Emoji = "🦚", Rarity = "Legendary", Zone = 2, Weight = 0.5 },
+	-- Zone 3: Farm (the floating island past the Garden, 750 👅)
+	Chick = { Emoji = "🐤", Rarity = "Common", Zone = 3, Weight = 35 },
+	Piglet = { Emoji = "🐷", Rarity = "Common", Zone = 3, Weight = 30 },
+	Lamb = { Emoji = "🐑", Rarity = "Uncommon", Zone = 3, Weight = 15 },
+	Goat = { Emoji = "🐐", Rarity = "Uncommon", Zone = 3, Weight = 10 },
+	Calf = { Emoji = "🐄", Rarity = "Rare", Zone = 3, Weight = 7 },
+	Pony = { Emoji = "🐴", Rarity = "Epic", Zone = 3, Weight = 2.5 },
+	Rooster = { Emoji = "🐓", Rarity = "Legendary", Zone = 3, Weight = 0.5 },
+	-- Zone 4: Jungle (6K 👅)
+	Parrot = { Emoji = "🦜", Rarity = "Common", Zone = 4, Weight = 35 },
+	Snake = { Emoji = "🐍", Rarity = "Common", Zone = 4, Weight = 30 },
+	Monkey = { Emoji = "🐒", Rarity = "Uncommon", Zone = 4, Weight = 15 },
+	Crocodile = { Emoji = "🐊", Rarity = "Uncommon", Zone = 4, Weight = 10 },
+	Tiger = { Emoji = "🐯", Rarity = "Rare", Zone = 4, Weight = 7 },
+	Gorilla = { Emoji = "🦍", Rarity = "Epic", Zone = 4, Weight = 2.5 },
+	["Jungle Dragon"] = { Emoji = "🐉", Rarity = "Legendary", Zone = 4, Weight = 0.5 },
+	-- Zone 5: Safari (50K 👅)
+	Zebra = { Emoji = "🦓", Rarity = "Common", Zone = 5, Weight = 35 },
+	Giraffe = { Emoji = "🦒", Rarity = "Common", Zone = 5, Weight = 30 },
+	Rhino = { Emoji = "🦏", Rarity = "Uncommon", Zone = 5, Weight = 15 },
+	Hippo = { Emoji = "🦛", Rarity = "Uncommon", Zone = 5, Weight = 10 },
+	Elephant = { Emoji = "🐘", Rarity = "Rare", Zone = 5, Weight = 7 },
+	Lion = { Emoji = "🦁", Rarity = "Epic", Zone = 5, Weight = 2.5 },
+	Unicorn = { Emoji = "🦄", Rarity = "Legendary", Zone = 5, Weight = 0.5 },
+	-- Zone 6: Arctic (400K 👅)
+	Penguin = { Emoji = "🐧", Rarity = "Common", Zone = 6, Weight = 35 },
+	["Arctic Fox"] = { Emoji = "🦊", Rarity = "Common", Zone = 6, Weight = 30 },
+	["Snowy Owl"] = { Emoji = "🦉", Rarity = "Uncommon", Zone = 6, Weight = 15 },
+	Wolf = { Emoji = "🐺", Rarity = "Uncommon", Zone = 6, Weight = 10 },
+	["Polar Bear"] = { Emoji = "🐻", Rarity = "Rare", Zone = 6, Weight = 7 },
+	Whale = { Emoji = "🐳", Rarity = "Epic", Zone = 6, Weight = 2.5 },
+	["Ice Dragon"] = { Emoji = "🐲", Rarity = "Legendary", Zone = 6, Weight = 0.5 },
 }
 YoinkConfig.RARITY_ORDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
 YoinkConfig.RARITY_COLORS = {
 	Common = Color3.fromRGB(235, 235, 235), Uncommon = Color3.fromRGB(124, 255, 107), Rare = Color3.fromRGB(90, 180, 255),
-	Epic = Color3.fromRGB(200, 110, 255), Legendary = Color3.fromRGB(255, 190, 40), Mythic = Color3.fromRGB(255, 70, 110),
+	Epic = Color3.fromRGB(222, 150, 255), Legendary = Color3.fromRGB(255, 190, 40), Mythic = Color3.fromRGB(255, 70, 110),
 }
 YoinkConfig.ZONE_NAMES = { "Lily Marsh", "Garden", "Farm", "Jungle", "Safari", "Arctic" }
 
@@ -248,9 +280,9 @@ YoinkConfig.COIN_BAG_MIN = 50
 -- how many of each thing live in a spawn area
 YoinkConfig.Spawning = {
 	Tutorial = { Bugs = 7, Critters = 1, GoldenChance = 0 }, -- tutorial pond: Fly + Duckling only
-	Default = { Bugs = 10, Critters = 3, Items = 1, GoldenChance = 0.06 }, -- 10 per 50x50 area: spread out (was 14)
-	RESPAWN_MIN = 2,
-	RESPAWN_MAX = 5,
+	Default = { Bugs = 7, Critters = 2, Items = 1, GoldenChance = 0.06 }, -- 7 per 50x50 area, but 21 areas (12 marsh, 9 garden) so they cover the whole map
+	RESPAWN_MIN = 1,
+	RESPAWN_MAX = 3,
 	-- decor, items and blooms come back slower (they're the rare finds)
 	ITEM_RESPAWN = { 45, 90 },
 	DECOR_RESPAWN = { 120, 240 },
