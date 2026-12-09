@@ -251,8 +251,9 @@ local function updateSigns(pond, data)
 end
 
 local function updatePrompts(pond, data)
-	local sp = pond:FindFirstChild("Sign_Slots") and pond.Sign_Slots:FindFirstChild("BuyPrompt")
-	local zp = pond:FindFirstChild("Sign_PondSize") and pond.Sign_PondSize:FindFirstChild("BuyPrompt")
+	-- (session 31: the signs use a ClickDetector now, so there is no prompt text to update; kept for old ponds)
+	local sp = pond:FindFirstChild("Sign_Slots") and pond.Sign_Slots:FindFirstChildOfClass("ProximityPrompt")
+	local zp = pond:FindFirstChild("Sign_PondSize") and pond.Sign_PondSize:FindFirstChildOfClass("ProximityPrompt")
 	if not data then return end
 	local slots = data.Pond.Slots
 	if sp then
@@ -547,17 +548,14 @@ local function addPrompt(sign, action, onBuy)
 	if not sign then return end
 	local old = sign:FindFirstChild("BuyPrompt")
 	if old then old:Destroy() end
-	local pp = Instance.new("ProximityPrompt")
-	pp.Name = "BuyPrompt"
-	pp.ActionText = action
-	pp.ObjectText = ""
-	pp.KeyboardKeyCode = Enum.KeyCode.F
-	pp.GamepadKeyCode = Enum.KeyCode.ButtonX
-	pp.HoldDuration = 0
-	pp.MaxActivationDistance = 12
-	pp.RequiresLineOfSight = false
-	pp.Parent = sign
-	pp.Triggered:Connect(function(player) askBuy(player, sign.Parent, if onBuy == buySlots then "Slots" else "Size") end)
+	-- session 31: no "F" prompt. Click / tap the sign itself to upgrade (a ClickDetector on the sign model
+	-- covers every part of it: frame, panel, legs).
+	local cd = Instance.new("ClickDetector")
+	cd.Name = "BuyPrompt"
+	cd.MaxActivationDistance = 45
+	cd.CursorIcon = ""
+	cd.Parent = sign
+	cd.MouseClick:Connect(function(player) askBuy(player, sign.Parent, if onBuy == buySlots then "Slots" else "Size") end)
 end
 
 ---------------------------------------------------------------- Critters menu actions (Remotes.CritterAction)

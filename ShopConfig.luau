@@ -42,7 +42,7 @@ ShopConfig.AUTO_YOINK_EVERY = 1.2 -- (unused since Phase 10: Auto-Yoink runs ful
 ShopConfig.Products = {
 	-- ⭐ featured offers (once per player)
 	StarterPondPack = {
-		Name = "Starter Pond Pack!", Robux = 49, Id = 0, Once = true, Hours = 72,
+		Name = "Starter Pond Pack!", Robux = 49, Id = 3741901664, Once = true, Hours = 72,
 		Contents = {
 			{ Kind = "Pass", Pass = "RainbowTongue" },
 			{ Kind = "Lucky", N = 5 },
@@ -52,7 +52,7 @@ ShopConfig.Products = {
 		},
 	},
 	BigFrogBundle = {
-		Name = "Big Frog Bundle!", Robux = 299, Id = 0, Once = true, AfterTutorial = true,
+		Name = "Big Frog Bundle!", Robux = 299, Id = 3741901696, Once = true, AfterTutorial = true,
 		Contents = {
 			{ Kind = "Pass", Pass = "x2Coins" },
 			{ Kind = "Lucky", N = 25 },
@@ -62,25 +62,25 @@ ShopConfig.Products = {
 		},
 	},
 	-- Lucky Yoinks
-	Lucky1 = { Name = "+1 Lucky Yoink", Robux = 14, Id = 0, Contents = { { Kind = "Lucky", N = 1 } } },
-	Lucky3 = { Name = "+3 Lucky Yoinks", Robux = 39, Id = 0, Contents = { { Kind = "Lucky", N = 3 } } },
-	Lucky10 = { Name = "+10 Lucky Yoinks", Robux = 119, Id = 0, Contents = { { Kind = "Lucky", N = 10 } } },
-	Lucky25 = { Name = "+25 Lucky Yoinks", Robux = 269, Id = 0, Contents = { { Kind = "Lucky", N = 25 } } },
+	Lucky1 = { Name = "+1 Lucky Yoink", Robux = 14, Id = 3741901720, Contents = { { Kind = "Lucky", N = 1 } } },
+	Lucky3 = { Name = "+3 Lucky Yoinks", Robux = 39, Id = 3741901728, Contents = { { Kind = "Lucky", N = 3 } } },
+	Lucky10 = { Name = "+10 Lucky Yoinks", Robux = 119, Id = 3741901740, Contents = { { Kind = "Lucky", N = 10 } } },
+	Lucky25 = { Name = "+25 Lucky Yoinks", Robux = 269, Id = 3741901757, Contents = { { Kind = "Lucky", N = 25 } } },
 	-- Mystery Jars / Decor Crates
-	BugJar_x1 = { Name = "Bug Jar", Robux = 79, Id = 0, Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
-	BugJar_x3 = { Name = "3 Bug Jars", Robux = 199, Id = 0, Contents = { { Kind = "Jar", Jar = "BugJar", N = 3 } } },
-	BugJar_x10 = { Name = "10 Bug Jars", Robux = 599, Id = 0, Contents = { { Kind = "Jar", Jar = "BugJar", N = 10 } } },
-	RainbowJar = { Name = "Rainbow Jar", Robux = 149, Id = 0, Contents = { { Kind = "Jar", Jar = "RainbowJar", N = 1 } } },
-	DecorCrate_x1 = { Name = "Decor Crate", Robux = 59, Id = 0, Contents = { { Kind = "Crate", N = 1 } } },
-	DecorCrate_x3 = { Name = "3 Decor Crates", Robux = 149, Id = 0, Contents = { { Kind = "Crate", N = 3 } } },
-	DecorCrate_x10 = { Name = "10 Decor Crates", Robux = 449, Id = 0, Contents = { { Kind = "Crate", N = 10 } } },
+	BugJar_x1 = { Name = "Bug Jar", Robux = 79, Id = 3741901762, Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
+	BugJar_x3 = { Name = "3 Bug Jars", Robux = 199, Id = 3741901781, Contents = { { Kind = "Jar", Jar = "BugJar", N = 3 } } },
+	BugJar_x10 = { Name = "10 Bug Jars", Robux = 599, Id = 3741901796, Contents = { { Kind = "Jar", Jar = "BugJar", N = 10 } } },
+	RainbowJar = { Name = "Rainbow Jar", Robux = 149, Id = 3741901806, Contents = { { Kind = "Jar", Jar = "RainbowJar", N = 1 } } },
+	DecorCrate_x1 = { Name = "Decor Crate", Robux = 59, Id = 3741901814, Contents = { { Kind = "Crate", N = 1 } } },
+	DecorCrate_x3 = { Name = "3 Decor Crates", Robux = 149, Id = 3741901824, Contents = { { Kind = "Crate", N = 3 } } },
+	DecorCrate_x10 = { Name = "10 Decor Crates", Robux = 449, Id = 3741901838, Contents = { { Kind = "Crate", N = 10 } } },
 	-- boosts
-	Luck15 = { Name = "x2 Luck (15 min)", Robux = 49, Id = 0, Contents = { { Kind = "Luck", Seconds = 900 } } },
-	FlySwarm = { Name = "Fly Swarm", Robux = 99, Id = 0, Contents = { { Kind = "Swarm", Seconds = 900 } } },
+	Luck15 = { Name = "x2 Luck (15 min)", Robux = 49, Id = 3741901856, Contents = { { Kind = "Luck", Seconds = 900 } } },
+	FlySwarm = { Name = "Fly Swarm", Robux = 99, Id = 3741901865, Contents = { { Kind = "Swarm", Seconds = 900 } } },
 	-- coins (minutes of your income: they stay useful as you grow)
-	Coins1 = { Name = "Coin Pouch", Robux = 25, Id = 0, Contents = { { Kind = "CoinPack", Pack = 1 } } },
-	Coins2 = { Name = "Coin Sack", Robux = 99, Id = 0, Contents = { { Kind = "CoinPack", Pack = 2 } } },
-	Coins3 = { Name = "Coin Chest", Robux = 399, Id = 0, Contents = { { Kind = "CoinPack", Pack = 3 } } },
+	Coins1 = { Name = "Coin Pouch", Robux = 25, Id = 3741901875, Contents = { { Kind = "CoinPack", Pack = 1 } } },
+	Coins2 = { Name = "Coin Sack", Robux = 99, Id = 3741901882, Contents = { { Kind = "CoinPack", Pack = 2 } } },
+	Coins3 = { Name = "Coin Chest", Robux = 399, Id = 3741901891, Contents = { { Kind = "CoinPack", Pack = 3 } } },
 }
 -- Free Chest in the hub: favorite the game once to open it (FreeChestClient + ShopService ClaimFree).
 -- Strong for a new player: 3 guaranteed-Rare-or-better catches, a decor with a pond buff, 15 min x2 luck, coins.

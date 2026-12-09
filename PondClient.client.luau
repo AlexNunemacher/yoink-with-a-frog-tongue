@@ -63,6 +63,8 @@ task.spawn(function()
 		for _, pond in ponds:GetChildren() do
 			for _, d in pond:GetDescendants() do
 				if d:IsA("ProximityPrompt") and d.Name == "BuyPrompt" then d.Enabled = pond == mine end
+				-- click-to-upgrade signs: only your own pond's signs can be clicked
+				if d:IsA("ClickDetector") and d.Name == "BuyPrompt" then d.MaxActivationDistance = if pond == mine then 45 else 0 end
 			end
 		end
 		task.wait(1)

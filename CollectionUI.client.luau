@@ -619,6 +619,33 @@ do
 		if first then showDetail(first, dex[first] == true) end
 	end
 
+	-- session 31: an area's tab unlocks (green, no lock, name centred) once you have that area's 👅
+	local function paintZoneTabs(snap)
+		if not snap then return end
+		for _, tab in body.Zones:GetChildren() do
+			local z = ZONE_TABS[tab:GetAttribute("Zone") or ""]
+			if tab:IsA("GuiButton") and z and z >= 3 then
+				local open = (snap.Tongue or 0) >= ((Econ.Zones[z] and Econ.Zones[z].Gate) or math.huge)
+				if tab:GetAttribute("Open") ~= open then
+					tab:SetAttribute("Open", open)
+					local icon = tab:FindFirstChild("Icone")
+					if icon then icon.Visible = not open end
+					for _, n in { "Texte", "Ombre" } do
+						local t = tab:FindFirstChild(n)
+						if t then
+							t.AnchorPoint = Vector2.new(0.5, t.AnchorPoint.Y)
+							t.Position = UDim2.new(0.5, if open then 0 else 22, t.Position.Y.Scale, t.Position.Y.Offset)
+							t.Size = UDim2.new(1, if open then -14 else -58, t.Size.Y.Scale, t.Size.Y.Offset)
+						end
+					end
+					pcall(UI.Recolor, tab, if open then "meadow" else "gray")
+				end
+			end
+		end
+	end
+	ClientData.Changed:Connect(paintZoneTabs)
+	task.spawn(function() paintZoneTabs(ClientData.Get()) end)
+
 	-- zone tabs: zones without critters yet stay locked
 	for _, tab in body.Zones:GetChildren() do
 		local z = ZONE_TABS[tab:GetAttribute("Zone") or ""]
