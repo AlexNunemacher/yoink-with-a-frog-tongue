@@ -23,6 +23,7 @@ local BOARDS = {
 	Rate = { Title = "TOP COINS", Sub = "Coins per second", Emoji = "💰", Color = Color3.fromRGB(80, 200, 70), Store = "LB_Rate_v1" },
 	Luck = { Title = "LUCKIEST CATCH", Sub = "Rarest catch ever", Emoji = "🍀", Color = Color3.fromRGB(170, 80, 235), Store = "LB_Luck_v1" },
 }
+local COIN_IMAGE = "rbxassetid://81781760189273" -- the coin picture (Top Coins board)
 local RANK_COLORS = { Color3.fromRGB(255, 200, 40), Color3.fromRGB(205, 215, 230), Color3.fromRGB(225, 140, 70) }
 local ROW_BLUE = Color3.fromRGB(50, 110, 230)
 
@@ -100,7 +101,17 @@ local function buildGui(board: BasePart, stat: string)
 	g.Rotation = 90
 	g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190))
 	g.Parent = head
-	text(head, 64, { Text = info.Emoji, Size = UDim2.fromOffset(90, 90), Position = UDim2.fromOffset(14, 10), TextXAlignment = Enum.TextXAlignment.Center })
+	local coins = stat == "Rate" -- session 32: the coins board uses the coin picture
+	if coins then
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Image = COIN_IMAGE
+		img.Size = UDim2.fromOffset(84, 84)
+		img.Position = UDim2.fromOffset(17, 13)
+		img.Parent = head
+	else
+		text(head, 64, { Text = info.Emoji, Size = UDim2.fromOffset(90, 90), Position = UDim2.fromOffset(14, 10), TextXAlignment = Enum.TextXAlignment.Center })
+	end
 	text(head, 44, { Text = info.Title, Size = UDim2.new(1, -120, 0, 54), Position = UDim2.fromOffset(110, 10), TextScaled = true })
 	text(head, 24, { Text = info.Sub, Size = UDim2.new(1, -120, 0, 30), Position = UDim2.fromOffset(112, 66) })
 	-- rows
@@ -143,7 +154,17 @@ local function buildGui(board: BasePart, stat: string)
 		ac.CornerRadius = UDim.new(1, 0)
 		ac.Parent = av
 		text(row, 22, { Name = "Who", Text = "", Size = UDim2.new(1, -230, 1, 0), Position = UDim2.fromOffset(84, 0), TextTruncate = Enum.TextTruncate.AtEnd })
-		text(row, 24, { Name = "Value", Text = "", Size = UDim2.fromOffset(140, 41), Position = UDim2.new(1, -146, 0, 0), TextXAlignment = Enum.TextXAlignment.Right })
+		text(row, 24, { Name = "Value", Text = "", Size = UDim2.fromOffset(140, 41), Position = UDim2.new(1, if coins then -176 else -146, 0, 0), TextXAlignment = Enum.TextXAlignment.Right })
+		if coins then
+			local ci = Instance.new("ImageLabel")
+			ci.Name = "Coin"
+			ci.BackgroundTransparency = 1
+			ci.Image = COIN_IMAGE
+			ci.AnchorPoint = Vector2.new(1, 0.5)
+			ci.Size = UDim2.fromOffset(28, 28)
+			ci.Position = UDim2.new(1, -4, 0.5, 0)
+			ci.Parent = row
+		end
 	end
 	text(bg, 20, { Text = "Updates every 2 minutes", Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 1, -36), TextXAlignment = Enum.TextXAlignment.Center })
 	return gui

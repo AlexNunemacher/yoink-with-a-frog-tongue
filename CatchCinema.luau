@@ -504,7 +504,7 @@ end
 ---------------------------------------------------------------- quick wins (bugs, items)
 local ITEM_LINES = {
 	LuckyClover = "x2 MUTATION LUCK", SpeedyFly = "SUPER SPEED", MagnetMoth = "AUTO-TUGS BUGS",
-	StickyHoney = "NEXT BIG TUG STARTS AT 80%",
+	StickyHoney = "NEXT CATCH WINS ITSELF",
 }
 local function quickWin(catch)
 	busy = true

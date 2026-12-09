@@ -50,7 +50,7 @@ local KINDS = {
 	magnet = { 4, "🧲", Color3.fromRGB(220, 110, 255) },
 	honey = { 5, "🍯", Color3.fromRGB(255, 170, 30) },
 	lucky = { 6, "🌟", Color3.fromRGB(255, 210, 60) },
-	Coins = { 10, "💰", Color3.fromRGB(255, 210, 60) },
+	Coins = { 10, "COIN", Color3.fromRGB(255, 210, 60) }, -- session 32: the coin picture, not 💰
 	Luck = { 11, "🍀", Color3.fromRGB(110, 235, 80) },
 	Size = { 12, "🍄", Color3.fromRGB(255, 140, 110) },
 	Offline = { 13, "🌙", Color3.fromRGB(140, 190, 255) },
@@ -79,7 +79,22 @@ local function pill(key: string)
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 7), UDim.new(0, 9)
 	pad.Parent = f
+	local row = Instance.new("UIListLayout")
+	row.FillDirection = Enum.FillDirection.Horizontal
+	row.VerticalAlignment = Enum.VerticalAlignment.Center
+	row.Padding = UDim.new(0, 3)
+	row.SortOrder = Enum.SortOrder.LayoutOrder
+	row.Parent = f
+	if k[2] == "COIN" then
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Image = "rbxassetid://81781760189273"
+		img.Size = UDim2.fromOffset(19, 19)
+		img.LayoutOrder = 0
+		img.Parent = f
+	end
 	local t = Instance.new("TextLabel")
+	t.LayoutOrder = 1
 	t.BackgroundTransparency = 1
 	t.AutomaticSize = Enum.AutomaticSize.X
 	t.Size = UDim2.fromScale(0, 1)
@@ -107,7 +122,8 @@ local function set(key: string, text: string?, value: number?)
 	end
 	local isNew = pills[key] == nil
 	local p = pill(key)
-	p.label.Text = KINDS[key][2] .. " " .. text
+	local e = KINDS[key][2]
+	p.label.Text = if e == "COIN" then text else e .. " " .. text
 	-- pop when it starts or gets bigger
 	if isNew or (value and p.value and value > p.value + 1e-6) then
 		p.scale.Scale = 1.5

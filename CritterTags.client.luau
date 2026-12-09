@@ -1,8 +1,8 @@
 --[[
 	CritterTags (StarterPlayer.StarterPlayerScripts, LocalScript)
 	A tag over every critter, like the references ("Scarecrow / LARGE / $45/s"):
-	  wild critters (YoinkService):  name, then the rarity tier in its colour
-	  pond critters (PondService):   mutation + name, size word, rarity tier, +coins/s
+	  wild critters (YoinkService):  ONLY the rarity tier in its colour (session 32: no names)
+	  pond critters (PondService):   mutation, size word, rarity tier, coin picture + coins/s
 	Models are tagged "CritterTag"; attributes: Kind (both), Size / Mutation / Rate (pond only).
 	Only drawn within MAX_DISTANCE so a full pond doesn't flood the screen.
 ]]
@@ -15,6 +15,7 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local MAX_DISTANCE = 55
+local COIN = "rbxassetid://81781760189273"
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 
 local holder = Instance.new("Folder")
@@ -73,24 +74,44 @@ local function build(m: Instance)
 	local size = m:GetAttribute("Size")
 	local rate = m:GetAttribute("Rate")
 
-	local name = line(bb, 20, 1)
-	name.Text = (info.Display or kind)
+	-- session 32: no names, just the rarity (wild critters show ONLY a big rarity word)
+	local wild = rate == nil
 	if mutation then
 		local mc = Config.MutationColor(mutation)
-		name.Text = '<font color="' .. hex(mc or Color3.new(1, 1, 1)) .. '">' .. mutation .. "</font> " .. name.Text
+		local mt = line(bb, 15, 1)
+		mt.Text = '<font color="' .. hex(mc or Color3.new(1, 1, 1)) .. '">' .. string.upper(mutation) .. "</font>"
 	end
 	if size and size ~= "Normal" then
 		local s = line(bb, 14, 2)
 		s.Text = string.upper(size)
 		s.TextColor3 = Color3.fromRGB(255, 230, 140)
 	end
-	local r = line(bb, 15, 3)
+	local r = line(bb, if wild then 24 else 17, 3)
 	r.Text = string.upper(rarity)
 	r.TextColor3 = rarityColor
 	if rate then
-		local c = line(bb, 16, 4)
+		-- coin picture + "+X/s"
+		local row = Instance.new("Frame")
+		row.BackgroundTransparency = 1
+		row.Size = UDim2.new(1, 0, 0, 20)
+		row.LayoutOrder = 4
+		local h = Instance.new("UIListLayout")
+		h.FillDirection = Enum.FillDirection.Horizontal
+		h.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		h.VerticalAlignment = Enum.VerticalAlignment.Center
+		h.Padding = UDim.new(0, 3)
+		h.Parent = row
+		local coin = Instance.new("ImageLabel")
+		coin.BackgroundTransparency = 1
+		coin.Image = COIN
+		coin.Size = UDim2.fromOffset(18, 18)
+		coin.Parent = row
+		local c = line(row, 17, 2)
+		c.AutomaticSize = Enum.AutomaticSize.X
+		c.Size = UDim2.fromOffset(0, 19)
 		c.Text = "+" .. (if rate < 10 then string.format("%.1f", rate) else Econ.Short(rate)) .. "/s"
-		c.TextColor3 = Color3.fromRGB(120, 240, 90)
+		c.TextColor3 = Color3.fromRGB(255, 220, 80)
+		row.Parent = bb
 	end
 	bb.Parent = holder
 	tags[m] = bb
@@ -115,6 +136,10 @@ task.spawn(function()
 		task.wait(2)
 		for m in tags do
 			if not m.Parent then drop(m) end
+		end
+		-- session 32: critters whose parts hadn't streamed in yet get their tag now
+		for _, m in CollectionService:GetTagged("CritterTag") do
+			if not tags[m] then build(m) end
 		end
 	end
 end)

@@ -79,18 +79,44 @@ local function popOver(part: BasePart, text: string, color: Color3)
 	bb.AlwaysOnTop = true
 	bb.MaxDistance = 80
 	bb.Adornee = part
+	-- session 32: "+X coins" shows the coin picture instead of the word
+	local coin = string.match(text, "^(.-) coins$")
+	local row = Instance.new("Frame")
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.fromScale(1, 1)
+	local lay = Instance.new("UIListLayout")
+	lay.FillDirection = Enum.FillDirection.Horizontal
+	lay.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	lay.VerticalAlignment = Enum.VerticalAlignment.Center
+	lay.Padding = UDim.new(0, 4)
+	lay.SortOrder = Enum.SortOrder.LayoutOrder
+	lay.Parent = row
+	row.Parent = bb
+	local img
+	if coin then
+		img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.Image = "rbxassetid://81781760189273"
+		img.Size = UDim2.fromOffset(32, 32)
+		img.LayoutOrder = 0
+		img.Parent = row
+		text = coin
+	end
 	local l = Instance.new("TextLabel")
-	l.Size = UDim2.fromScale(1, 1)
+	l.AutomaticSize = Enum.AutomaticSize.X
+	l.Size = UDim2.fromScale(0, 1)
+	l.LayoutOrder = 1
 	l.BackgroundTransparency = 1
 	l.Text = text
-	l.TextScaled = true
+	l.TextSize = 32
 	l.TextColor3 = color
 	l.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
 	local stroke = Instance.new("UIStroke")
 	stroke.Thickness = 2
 	stroke.Color = Color3.fromRGB(40, 30, 10)
 	stroke.Parent = l
-	l.Parent = bb
+	l.Parent = row
+	if img then TweenService:Create(img, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { ImageTransparency = 1 }):Play() end
 	bb.Parent = player:WaitForChild("PlayerGui")
 	TweenService:Create(bb, TweenInfo.new(1.4, Enum.EasingStyle.Quad), { StudsOffset = Vector3.new(0, 1, 0) }):Play()
 	TweenService:Create(l, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()

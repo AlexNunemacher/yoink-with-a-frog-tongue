@@ -45,6 +45,7 @@ workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale
 
 local function corner(p, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r or 14); c.Parent = p; return c end
 local function stroke(p, color, t) local s = Instance.new("UIStroke"); s.Color = color or INK; s.Thickness = t or 3; s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = p; return s end
+local COIN_IMG = "rbxassetid://81781760189273" -- the coin picture (banners, money pills, Welcome Back)
 local function label(parent, text, size, color, props)
 	local t = Instance.new("TextLabel")
 	t.BackgroundTransparency = 1
@@ -167,7 +168,23 @@ local function banner(text: string, color: Color3?)
 	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
 	pad.Parent = f
 	local sz = Instance.new("UISizeConstraint"); sz.MaxSize = Vector2.new(620, 200); sz.Parent = f
-	local t = label(f, text, 28, color or Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0), TextWrapped = false })
+	-- session 32: any message about coins gets the coin picture in front
+	local coinImg
+	if string.find(string.lower(text), "coin") then
+		local lay = Instance.new("UIListLayout")
+		lay.FillDirection = Enum.FillDirection.Horizontal
+		lay.VerticalAlignment = Enum.VerticalAlignment.Center
+		lay.Padding = UDim.new(0, 8)
+		lay.SortOrder = Enum.SortOrder.LayoutOrder
+		lay.Parent = f
+		coinImg = Instance.new("ImageLabel")
+		coinImg.BackgroundTransparency = 1
+		coinImg.Image = COIN_IMG
+		coinImg.Size = UDim2.fromOffset(34, 34)
+		coinImg.LayoutOrder = 0
+		coinImg.Parent = f
+	end
+	local t = label(f, text, 28, color or Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0), TextWrapped = false, LayoutOrder = 1 })
 	t.TextScaled = false
 	local tc = Instance.new("UISizeConstraint"); tc.MaxSize = Vector2.new(576, 200); tc.Parent = t
 	f.Parent = bannerList
@@ -178,6 +195,7 @@ local function banner(text: string, color: Color3?)
 		if not f.Parent then return end
 		TweenService:Create(f, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
 		TweenService:Create(t, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+		if coinImg then TweenService:Create(coinImg, TweenInfo.new(0.4), { ImageTransparency = 1 }):Play() end
 		TweenService:Create(st, TweenInfo.new(0.4), { Transparency = 1 }):Play()
 		local ts = t:FindFirstChildOfClass("UIStroke")
 		if ts then TweenService:Create(ts, TweenInfo.new(0.4), { Transparency = 1 }):Play() end
@@ -375,7 +393,7 @@ local SHOPS = {
 	MenuLollipopGym = { "Strength" }, MenuCritters = { "Coins" },
 }
 local ICON = { Tongue = "👅", Strength = "💪" } -- Coins use the real coin picture (the 🪙 emoji doesn't draw)
-local COIN_IMG = "rbxassetid://81781760189273"
+-- (COIN_IMG is defined near the top: the banners use it too)
 local pills = {}
 for name, kinds in SHOPS do
 	task.spawn(function()

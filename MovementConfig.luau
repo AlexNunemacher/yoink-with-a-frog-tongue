@@ -38,8 +38,8 @@ MovementConfig.Zones = {
 -- onto a locked island sends you back to the step before it. Need = EconomyConfig.Zones[N].Gate.
 local Econ = require(script.Parent:WaitForChild("EconomyConfig"))
 local ISLANDS = {
-	-- Hub/R: the walled area (session 30b: the Farm island is bigger: 92 studs, its middle moved outward)
-	{ Zone = 3, Name = "Farm", Center = Vector3.new(345, 35.8, 61), ReturnTo = Vector3.new(309, 28, 55), Hub = Vector3.new(360.76, 35.8, 63.79), R = 46 },
+	-- Hub/R: the walled area (session 30b: the Farm island is bigger: 92 studs; session 32: 184 studs across)
+	{ Zone = 3, Name = "Farm", Center = Vector3.new(345, 35.8, 61), ReturnTo = Vector3.new(309, 28, 55), Hub = Vector3.new(406.8, 35.8, 50), R = 92 }, -- session 32: 4x bigger farm
 	{ Zone = 4, Name = "Jungle", Center = Vector3.new(5, 85.3, 406), ReturnTo = Vector3.new(73, 83, 392) },
 	{ Zone = 5, Name = "Safari", Center = Vector3.new(-308, 114.8, 311), ReturnTo = Vector3.new(-190, 107, 380) },
 	{ Zone = 6, Name = "Arctic", Center = Vector3.new(-470, 144.1, 0), ReturnTo = Vector3.new(-435, 136, 142) },

@@ -276,13 +276,14 @@ YoinkConfig.Items = {
 	LuckyClover = { Display = "Lucky Clover", Emoji = "🍀", Weight = 30, Seconds = 120, Color = Color3.fromRGB(80, 220, 90) },
 	SpeedyFly = { Display = "Speedy Fly", Emoji = "⚡", Weight = 25, Seconds = 60, Color = Color3.fromRGB(255, 230, 60) },
 	MagnetMoth = { Display = "Magnet Moth", Emoji = "🧲", Weight = 15, Seconds = 45, Color = Color3.fromRGB(220, 80, 255) }, -- tugs bugs in for you
-	StickyHoney = { Display = "Sticky Honey", Emoji = "🍯", Weight = 15, Color = Color3.fromRGB(255, 170, 30) }, -- next tug starts at 80%
+	StickyHoney = { Display = "Sticky Honey", Emoji = "🍯", Weight = 15, Color = Color3.fromRGB(255, 170, 30) }, -- next catch wins itself (session 32)
 	CoinBag = { Display = "Coin Bag", Emoji = "💰", Weight = 15, Seconds = 60, Color = Color3.fromRGB(255, 210, 60) }, -- 60 s of your income
 }
 YoinkConfig.LUCKY_CLOVER_MULT = 2 -- mutations x2 as likely
 YoinkConfig.SPEEDY_FLY_MULT = 1.6 -- walk speed
 YoinkConfig.MAGNET_INTERVAL = 0.1 -- how often the moth / Auto-Yoink looks for a bug (each one still takes a full tug)
-YoinkConfig.HONEY_START = 0.8
+YoinkConfig.HONEY_START = 0.5 -- Sticky Honey: the tug starts half won...
+YoinkConfig.HONEY_FILL = 0.6 -- ...and fills itself (per second) to a win, no pulling (session 32)
 YoinkConfig.COIN_BAG_MIN = 50
 
 -- how many of each thing live in a spawn area

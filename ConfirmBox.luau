@@ -15,7 +15,7 @@ local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local GREEN = Color3.fromRGB(88, 214, 72)
 local RED = Color3.fromRGB(235, 70, 70)
 
-local gui, window, title, body, yesBtn, noBtn, scale
+local gui, window, title, body, yesBtn, noBtn, scale, coinImg
 local pending -- the BindableEvent of the open question
 
 local function corner(p, r)
@@ -108,6 +108,17 @@ local function build()
 	header.Parent = window
 	corner(header, 18)
 	title = label(header, UDim2.new(1, -24, 1, 0), UDim2.fromOffset(12, 0), 34)
+	-- session 32: a coin picture in the header whenever the question is about coins
+	coinImg = Instance.new("ImageLabel")
+	coinImg.Name = "Coin"
+	coinImg.BackgroundTransparency = 1
+	coinImg.Image = "rbxassetid://81781760189273"
+	coinImg.AnchorPoint = Vector2.new(1, 0.5)
+	coinImg.Position = UDim2.new(1, -12, 0.5, 0)
+	coinImg.Size = UDim2.fromOffset(48, 48)
+	coinImg.ZIndex = title.ZIndex + 1
+	coinImg.Visible = false
+	coinImg.Parent = header
 	body = label(window, UDim2.new(1, -40, 0, 100), UDim2.fromOffset(20, 76), 24)
 	yesBtn = button(window, "YES", GREEN, 0.28)
 	noBtn = button(window, "NO", RED, 0.72)
@@ -133,6 +144,7 @@ function ConfirmBox.Ask(opts: { Title: string?, Text: string?, Yes: string?, No:
 	if pending then pending:Fire(false) end
 	title.Text = opts.Title or "ARE YOU SURE?"
 	body.Text = opts.Text or ""
+	coinImg.Visible = string.find(string.lower(body.Text), "coin") ~= nil
 	yesBtn.Text = opts.Yes or "YES"
 	noBtn.Text = opts.No or "NO"
 	window.Header.BackgroundColor3 = opts.Color or Color3.fromRGB(255, 196, 46)

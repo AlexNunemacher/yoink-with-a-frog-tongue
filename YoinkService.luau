@@ -326,6 +326,7 @@ local autoTugs = {} -- [player] = { target, done = os.clock() it's won } (Auto-Y
 local magnetPulls = {} -- [player] = { {target, from, start, glow} } up to 3 bugs flying to you (Magnet Moth)
 local mp_last = {} -- [player] = os.clock() of the last magnet grab
 local MAGNET_PULL = 0.8 -- seconds a bug takes to fly to you
+local MAGNET_EVERY = 1.5 -- seconds between magnet grabs (session 32: was 0.35)
 local function buffOf(player)
 	buffs[player] = buffs[player] or {}
 	return buffs[player]
@@ -548,7 +549,7 @@ function useItem(player, kind)
 		notice(player, "🧲 Magnet Moth! It tugs bugs in for you for 45 seconds")
 	elseif kind == "StickyHoney" then
 		DataService.Update(player, function(d) d.Items.StickyHoney = (d.Items.StickyHoney or 0) + 1 end)
-		notice(player, "🍯 Sticky Honey! Your next tug starts almost won")
+		notice(player, "🍯 Sticky Honey! Your next catch wins itself, no pulling")
 	elseif kind == "CoinBag" then
 		local data = DataService.Get(player)
 		local coins = math.max(Config.COIN_BAG_MIN, math.floor(Econ.Income(data) * info.Seconds))
@@ -708,11 +709,14 @@ local function onYoink(player, target, stamp)
 	end
 	seconds = Econ.TugSeconds(seconds or 4, zone, data.Strength or 1)
 	local start = if perfect then Config.TUG_START_PERFECT else Config.TUG_START
-	-- Sticky Honey (item): the next big tug starts almost won (bugs don't use it up)
+	-- Sticky Honey (item, session 32): the next big catch wins ITSELF, no pulling (bugs don't use it up)
+	local honey = false
 	if typ ~= "Bug" and ((data.Items and data.Items.StickyHoney) or 0) > 0 then
 		DataService.Update(player, function(d) d.Items.StickyHoney -= 1 end)
 		start = math.max(start, Config.HONEY_START)
-		notice(player, "🍯 Sticky Honey: it's stuck to your tongue!")
+		honey = true
+		local left = (DataService.Get(player).Items.StickyHoney or 0)
+		notice(player, "🍯 Sticky Honey: auto-win!" .. (if left > 0 then " (" .. left .. " left)" else ""))
 	end
 	local luck = luckMult(player, data) * (if perfect then Config.PERFECT_MUTATION_BOOST else 1)
 	if typ == "Critter" and ((data.Items and data.Items.LuckyYoinks) or 0) > 0 then luck *= Shop.LUCKY_MUTATION_LUCK end
@@ -726,6 +730,7 @@ local function onYoink(player, target, stamp)
 		kind = kind,
 		perfect = perfect,
 		progress = start,
+		honey = honey,
 		started = now,
 		taps = {},
 		walk = hum.WalkSpeed,
@@ -815,7 +820,7 @@ function YoinkService.Start(services, remoteFolder)
 							end
 						end
 					end
-					if #pulls < 3 and os.clock() - (mp_last[plr] or 0) >= 0.35 then
+					if #pulls < 3 and os.clock() - (mp_last[plr] or 0) >= MAGNET_EVERY then
 						local reach = Econ.ReachOf(pdata) + 45
 						local best, bd
 						for _, m in folder:GetChildren() do
@@ -896,7 +901,7 @@ function YoinkService.Start(services, remoteFolder)
 	RunService.Heartbeat:Connect(function(dt)
 		acc += dt
 		for plr, s in tugs do
-			s.progress -= s.drain * dt
+			if s.honey then s.progress += dt * Config.HONEY_FILL else s.progress -= s.drain * dt end
 			if s.progress >= 1 then
 				endTug(plr, true)
 			elseif s.progress <= 0 or os.clock() - s.started > s.timeout or not s.target.Parent or not characterRoot(plr) then

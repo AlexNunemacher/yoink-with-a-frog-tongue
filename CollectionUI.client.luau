@@ -19,6 +19,7 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local COIN_IMAGE = "rbxassetid://81781760189273" -- the coin picture (session 32: coins/s on every card)
 local CritterAction = remotes:WaitForChild("CritterAction")
 local ConfirmBox = require(ReplicatedStorage:WaitForChild("ConfirmBox"))
 local function sellValue(c) -- same as PondService (60 s of its income, at least 5)
@@ -331,7 +332,51 @@ do
 				tag.Text = word and string.upper(word) or ""
 				if c.MutationColor then tag.TextColor3 = Color3.fromHex(c.MutationColor) end
 			end
-			setText(card:FindFirstChild("Quantite"), Econ.Short(c.Rate or 0) .. "/s")
+			-- session 32: the critter sits higher, the name under it, and a big coin + coins/s row along the bottom
+			local q = card:FindFirstChild("Quantite")
+			if q then q.Visible = false end
+			for _, k in { "Emoji", "Icone" } do
+				local g = card:FindFirstChild(k)
+				if g then g.AnchorPoint = Vector2.new(0.5, 0.5); g.Position = UDim2.new(0.5, 0, 0, 40); g.Size = UDim2.fromOffset(58, 58) end
+			end
+			local nom = card:FindFirstChild("Nom")
+			if nom then nom.AnchorPoint = Vector2.new(0.5, 0); nom.Position = UDim2.new(0.5, 0, 0, 71); nom.Size = UDim2.new(1, -10, 0, 17) end
+			local row = Instance.new("Frame")
+			row.Name = "CoinRow"
+			row.AnchorPoint = Vector2.new(0.5, 1)
+			row.Position = UDim2.new(0.5, 0, 1, -5)
+			row.Size = UDim2.new(1, -10, 0, 28)
+			row.BackgroundColor3 = Color3.fromRGB(25, 22, 35)
+			row.BackgroundTransparency = 0.25
+			row.ZIndex = 7
+			local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
+			local coin = Instance.new("ImageLabel")
+			coin.BackgroundTransparency = 1
+			coin.Image = COIN_IMAGE
+			coin.AnchorPoint = Vector2.new(0, 0.5)
+			coin.Position = UDim2.new(0, 3, 0.5, 0)
+			coin.Size = UDim2.fromOffset(24, 24)
+			coin.ZIndex = 8
+			coin.Parent = row
+			local amt = Instance.new("TextLabel")
+			amt.BackgroundTransparency = 1
+			amt.AnchorPoint = Vector2.new(0, 0.5)
+			amt.Position = UDim2.new(0, 30, 0.5, 0)
+			amt.Size = UDim2.new(1, -33, 0, 22)
+			amt.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json", Enum.FontWeight.Bold)
+			amt.TextScaled = true
+			amt.TextXAlignment = Enum.TextXAlignment.Left
+			amt.TextColor3 = Color3.fromRGB(255, 214, 64)
+			amt.Text = Econ.Short(c.Rate or 0) .. "/s"
+			amt.ZIndex = 8
+			local st = Instance.new("UIStroke"); st.Thickness = 1.5; st.Color = Color3.fromRGB(60, 35, 0); st.Parent = amt
+			amt.Parent = row
+			row.Parent = card
+			-- the ✓ (in pond) and lock (favorite) badges move to the top-right so they don't cover the coins
+			for i, k in { "Coche", "Cadenas" } do
+				local g = card:FindFirstChild(k)
+				if g then g.AnchorPoint = Vector2.new(0.5, 0.5); g.Position = UDim2.new(1, -15, 0, 15 + (i - 1) * 28); g.Size = UDim2.fromOffset(28, 28) end
+			end
 			if card:FindFirstChild("Coche") then card.Coche.Visible = inPond end
 			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = c.Favorite == true end
 			local mark = (if where == "Inventory" then "📦" else "") .. (if snap.Held == c.Id then "✋" else "")
@@ -353,9 +398,15 @@ do
 			end)
 			cards[c.Id] = card
 		end
-		for _, c in carried do addCard(c, "Belly") end
-		for _, c in pond do addCard(c, "Pond") end
-		for _, c in inv do addCard(c, "Inventory") end
+		-- session 32: richest first (coins/s, highest to lowest)
+		local function byRate(list)
+			local t = table.clone(list)
+			table.sort(t, function(a, b) return (tonumber(a.Rate) or 0) > (tonumber(b.Rate) or 0) end)
+			return t
+		end
+		for _, c in byRate(carried) do addCard(c, "Belly") end
+		for _, c in byRate(pond) do addCard(c, "Pond") end
+		for _, c in byRate(inv) do addCard(c, "Inventory") end
 		if selected and not byId[selected] then selected = nil end
 		paintTabs({ Belly = #carried, Pond = #pond, Inventory = #inv })
 

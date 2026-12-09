@@ -275,7 +275,7 @@ EconomyConfig.Shop = {
 EconomyConfig.Wagon = {
 	{ Key = "SpeedyFly", Name = "Speedy Fly", Emoji = "⚡", Rarity = "Common", Buff = "speed", Seconds = 120, Text = "Super speed\nfor 2 minutes!" },
 	{ Key = "LuckyClover", Name = "Lucky Clover", Emoji = "🍀", Rarity = "Uncommon", Buff = "luck", Seconds = 300, Text = "x2 Luck\nfor 5 minutes!" },
-	{ Key = "StickyHoney", Name = "Sticky Honey x3", Emoji = "🍯", Rarity = "Rare", Honey = 3, Text = "Your next 3 tugs\nstart almost won!" },
+	{ Key = "StickyHoney", Name = "Sticky Honey x5", Emoji = "🍯", Rarity = "Rare", Honey = 5, Text = "Win your next 5\ncatches, no pulling!" },
 	{ Key = "MagnetMoth", Name = "Magnet Moth", Emoji = "🧲", Rarity = "Epic", Buff = "magnet", Seconds = 180, Text = "Pulls in bugs for you\nfor 3 minutes!" },
 }
 function EconomyConfig.CoinPackAmount(pack, incomePerSecond: number): number
