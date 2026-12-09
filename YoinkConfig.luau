@@ -77,7 +77,7 @@ YoinkConfig.Critters = {
 	Squirrel = { Emoji = "🐿️", Rarity = "Rare", Zone = 2, Weight = 7 },
 	Hummingbird = { Emoji = "🐦", Rarity = "Epic", Zone = 2, Weight = 2.5 },
 	Peacock = { Emoji = "🦚", Rarity = "Legendary", Zone = 2, Weight = 0.5 },
-	-- Zone 3: Farm (the floating island past the Garden, 750 👅)
+	-- Zone 3: Farm (the floating island past the Garden, 1.5K 👅)
 	Chick = { Emoji = "🐤", Rarity = "Common", Zone = 3, Weight = 35 },
 	Piglet = { Emoji = "🐷", Rarity = "Common", Zone = 3, Weight = 30 },
 	Lamb = { Emoji = "🐑", Rarity = "Uncommon", Zone = 3, Weight = 15 },
@@ -85,7 +85,7 @@ YoinkConfig.Critters = {
 	Calf = { Emoji = "🐄", Rarity = "Rare", Zone = 3, Weight = 7 },
 	Pony = { Emoji = "🐴", Rarity = "Epic", Zone = 3, Weight = 2.5 },
 	Rooster = { Emoji = "🐓", Rarity = "Legendary", Zone = 3, Weight = 0.5 },
-	-- Zone 4: Jungle (6K 👅)
+	-- Zone 4: Jungle (15K 👅)
 	Parrot = { Emoji = "🦜", Rarity = "Common", Zone = 4, Weight = 35 },
 	Snake = { Emoji = "🐍", Rarity = "Common", Zone = 4, Weight = 30 },
 	Monkey = { Emoji = "🐒", Rarity = "Uncommon", Zone = 4, Weight = 15 },
@@ -93,7 +93,7 @@ YoinkConfig.Critters = {
 	Tiger = { Emoji = "🐯", Rarity = "Rare", Zone = 4, Weight = 7 },
 	Gorilla = { Emoji = "🦍", Rarity = "Epic", Zone = 4, Weight = 2.5 },
 	["Jungle Dragon"] = { Emoji = "🐉", Rarity = "Legendary", Zone = 4, Weight = 0.5 },
-	-- Zone 5: Safari (50K 👅)
+	-- Zone 5: Safari (150K 👅)
 	Zebra = { Emoji = "🦓", Rarity = "Common", Zone = 5, Weight = 35 },
 	Giraffe = { Emoji = "🦒", Rarity = "Common", Zone = 5, Weight = 30 },
 	Rhino = { Emoji = "🦏", Rarity = "Uncommon", Zone = 5, Weight = 15 },
@@ -101,7 +101,7 @@ YoinkConfig.Critters = {
 	Elephant = { Emoji = "🐘", Rarity = "Rare", Zone = 5, Weight = 7 },
 	Lion = { Emoji = "🦁", Rarity = "Epic", Zone = 5, Weight = 2.5 },
 	Unicorn = { Emoji = "🦄", Rarity = "Legendary", Zone = 5, Weight = 0.5 },
-	-- Zone 6: Arctic (400K 👅)
+	-- Zone 6: Arctic (2M 👅)
 	Penguin = { Emoji = "🐧", Rarity = "Common", Zone = 6, Weight = 35 },
 	["Arctic Fox"] = { Emoji = "🦊", Rarity = "Common", Zone = 6, Weight = 30 },
 	["Snowy Owl"] = { Emoji = "🦉", Rarity = "Uncommon", Zone = 6, Weight = 15 },

@@ -5,8 +5,10 @@
 
 	Targets (average player, no Robux; casual players ~40% slower):
 	  ~5-7 min   Garden (250 👅) + evolve to Frog + swing. Reach 12 -> ~30 studs. "I got way better."
-	  ~15 min    Zone 3       ~40 min  Zone 4 + Bullfrog       ~1h45  Zone 5
-	  ~4h        King Frog    ~5h30    Zone 6 ...  each gap ~2.3-2.6x the last: gradually harder.
+	  ~13 min    Zone 3       ~40 min  Zone 4    ~47 min Bullfrog    ~1h40  Zone 5
+	  ~4h        King Frog    ~5h      Zone 6    ~15h  Cosmic Frog (max evolution = the end goal)
+	  Session 35 (owner): the whole game, to max evolution, should take ~15 hours of play.
+	  Checked with ServerStorage.PacingSim (copy: Scripts/PacingSim.luau): print(require(game.ServerStorage.PacingSim).Run())
 	Rules:
 	  - Gains grow ~x3 per zone, costs/gates grow ~x7-13 per zone -> time per step keeps rising.
 	  - Every upgrade's FIRST levels are big and cheap; later levels shrink (diminishing returns).
@@ -24,10 +26,11 @@ EconomyConfig.Zones = {
 	-- gates x2.5 on 2026-12-08: bugs now give 1-20 tongue each (avg ~2.5), so the old gates came too fast
 	{ Name = "Garden", Gate = 250, BugGain = 3, CritterRate = 4, Strength = 30 },
 	-- gates (2026-12-08 v2): Garden 250 -> Farm 750 (x3), then ~x7-8 per zone
-	{ Name = "Farm", Gate = 750, BugGain = 10, CritterRate = 16, Strength = 300 },
-	{ Name = "Jungle", Gate = 6_000, BugGain = 30, CritterRate = 65, Strength = 3_000 },
-	{ Name = "Safari", Gate = 50_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
-	{ Name = "Arctic", Gate = 400_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
+	-- session 35 (15-hour game): Farm 750 -> 1.5K, Jungle 6K -> 15K, Safari 50K -> 150K, Arctic 400K -> 2M
+	{ Name = "Farm", Gate = 1_500, BugGain = 10, CritterRate = 16, Strength = 300 },
+	{ Name = "Jungle", Gate = 15_000, BugGain = 30, CritterRate = 65, Strength = 3_000 },
+	{ Name = "Safari", Gate = 150_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
+	{ Name = "Arctic", Gate = 2_000_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
 }
 -- session 30b: Strength TIERS. Every tier you reach makes bigger critters (Big, Huge, Giant...) more
 -- likely: +15% weight on every size above normal per tier. Shown in the gym as "NEXT TIER".
@@ -55,9 +58,10 @@ end
 EconomyConfig.Evolutions = {
 	{ Name = "Tadpole", Tongue = 0, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1, Unlocks = { "Yoink" } },
 	{ Name = "Frog", Tongue = 250, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1.1, Unlocks = { "Super Hop" } }, -- free, at the Garden gate
-	{ Name = "Bullfrog", Tongue = 6_000, Coins = 250_000, TongueMult = 1.5, CoinMult = 1.5, LuckMult = 1.3, Unlocks = { "Double Jump", "Belly Flop" } },
-	{ Name = "King Frog", Tongue = 400_000, Coins = 100_000_000, TongueMult = 2.5, CoinMult = 2.25, LuckMult = 1.75, Unlocks = { "Lily Dash" } },
-	{ Name = "Cosmic Frog", Tongue = 10_000_000, Coins = 5_000_000_000, TongueMult = 4, CoinMult = 3.5, LuckMult = 2.5, Unlocks = { "Super Yoink" } },
+	-- session 35 (15-hour game): Bullfrog 6K/250K -> 18K/1M, King 400K/100M -> 1.2M/300M, Cosmic 10M/5B -> 25M/25B
+	{ Name = "Bullfrog", Tongue = 18_000, Coins = 1_000_000, TongueMult = 1.5, CoinMult = 1.5, LuckMult = 1.3, Unlocks = { "Double Jump", "Belly Flop" } },
+	{ Name = "King Frog", Tongue = 1_200_000, Coins = 300_000_000, TongueMult = 2.5, CoinMult = 2.25, LuckMult = 1.75, Unlocks = { "Lily Dash" } },
+	{ Name = "Cosmic Frog", Tongue = 25_000_000, Coins = 25_000_000_000, TongueMult = 4, CoinMult = 3.5, LuckMult = 2.5, Unlocks = { "Super Yoink" } },
 }
 
 ---------------------------------------------------------------- pond (Phase 5)
