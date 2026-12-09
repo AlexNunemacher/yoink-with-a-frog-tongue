@@ -95,8 +95,8 @@ local function setSkin(player, d)
 	if player:GetAttribute("FrogSkin") ~= frog then player:SetAttribute("FrogSkin", frog) end
 end
 
--- Frog skins (session 33): paint the avatar as a frog. Clothes go into a hidden folder, body parts take the skin
--- colour (belly on the torso), two big frog eyes sit on top of the head, spotty skins get spots.
+-- Frog skins (session 33, reworked session 34): your avatar keeps its own body colours and clothes. A skin adds a
+-- frog hood in the skin's colour on top of the head, two big frog eyes on it, and spots on the hood for spotty skins.
 -- Everything is undone when you go back to "Your Avatar".
 local FROG_TAG = "FrogSkinParts"
 local function frogPart(parent, name, size, color, weldTo, offset, material)
@@ -123,38 +123,17 @@ local function dressFrog(player)
 	if s and s.Name == "None" then s = nil end
 	local old = char:FindFirstChild(FROG_TAG)
 	if old then old:Destroy() end
-	local hidden = char:FindFirstChild("FrogHiddenClothes")
-	-- body parts: remember the real colour once, then paint or restore
+	-- undo the old (session 33) body paint and hidden clothes, if this character still has them
 	for _, p in char:GetChildren() do
-		if not p:IsA("BasePart") or p.Name == "HumanoidRootPart" then continue end
-		if s then
-			if p:GetAttribute("FrogOrigColor") == nil then
-				p:SetAttribute("FrogOrigColor", p.Color)
-				p:SetAttribute("FrogOrigMaterial", p.Material.Name)
-			end
-			local torso = p.Name == "UpperTorso" or p.Name == "LowerTorso" or p.Name == "Torso"
-			p.Color = if torso and s.Belly then s.Belly else s.Color
-			p.Material = Enum.Material.SmoothPlastic
-		elseif p:GetAttribute("FrogOrigColor") ~= nil then
+		if p:IsA("BasePart") and p:GetAttribute("FrogOrigColor") ~= nil then
 			p.Color = p:GetAttribute("FrogOrigColor")
 			p.Material = Enum.Material[p:GetAttribute("FrogOrigMaterial")] or Enum.Material.Plastic
 			p:SetAttribute("FrogOrigColor", nil)
 			p:SetAttribute("FrogOrigMaterial", nil)
 		end
 	end
-	-- BodyColors would paint the real colours back on the next appearance refresh: turn it off while a skin is on
-	local bc = char:FindFirstChildOfClass("BodyColors") or (hidden and hidden:FindFirstChildOfClass("BodyColors"))
-	-- clothes: hidden while a skin is on (they only draw when they sit right in the character)
-	if s then
-		if not hidden then
-			hidden = Instance.new("Folder")
-			hidden.Name = "FrogHiddenClothes"
-			hidden.Parent = char
-		end
-		for _, c in char:GetChildren() do
-			if c:IsA("Shirt") or c:IsA("Pants") or c:IsA("ShirtGraphic") or c:IsA("BodyColors") then c.Parent = hidden end
-		end
-	elseif hidden then
+	local hidden = char:FindFirstChild("FrogHiddenClothes")
+	if hidden then
 		for _, c in hidden:GetChildren() do c.Parent = char end
 		hidden:Destroy()
 	end
@@ -163,26 +142,24 @@ local function dressFrog(player)
 	local f = Instance.new("Folder")
 	f.Name = FROG_TAG
 	local hs = head.Size
-	local eye = math.max(hs.X, hs.Z) * 0.5
 	local glow = if s.Neon then Enum.Material.Neon else nil
+	local hood = frogPart(f, "FrogHood", Vector3.new(hs.X * 1.18, hs.Y * 0.62, hs.Z * 1.18), s.Color, head, CFrame.new(0, hs.Y * 0.36, 0.03))
+	frogPart(f, "FrogHoodRim", Vector3.new(hs.X * 1.22, hs.Y * 0.16, hs.Z * 1.22), s.Belly or s.Color:Lerp(Color3.new(1, 1, 1), 0.3), head, CFrame.new(0, hs.Y * 0.12, 0.03))
+	local eye = math.max(hs.X, hs.Z) * 0.5
 	for _, side in { -1, 1 } do
-		local ball = frogPart(f, "FrogEye", Vector3.one * eye, s.Color, head, CFrame.new(side * hs.X * 0.3, hs.Y * 0.5, -hs.Z * 0.05))
+		local ball = frogPart(f, "FrogEye", Vector3.one * eye, s.Color, hood, CFrame.new(side * hs.X * 0.3, hs.Y * 0.28, -hs.Z * 0.08))
 		local white = frogPart(f, "EyeWhite", Vector3.one * eye * 0.72, s.Eye or Color3.fromRGB(255, 255, 255), ball, CFrame.new(0, eye * 0.08, -eye * 0.22), glow)
 		frogPart(f, "Pupil", Vector3.one * eye * 0.36, Color3.fromRGB(25, 20, 20), white, CFrame.new(0, 0, -eye * 0.2))
 		frogPart(f, "Shine", Vector3.one * eye * 0.12, Color3.fromRGB(255, 255, 255), white, CFrame.new(side * -eye * 0.08, eye * 0.1, -eye * 0.32), Enum.Material.Neon)
 	end
 	if s.Spots then
 		local rng = Random.new(#s.Name * 31)
-		for _, p in char:GetChildren() do
-			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Name ~= "Head" then
-				local n = if p.Size.Magnitude > 2.2 then 3 else 1
-				for _ = 1, n do
-					local r = math.min(p.Size.X, p.Size.Y, p.Size.Z) * rng:NextNumber(0.35, 0.55)
-					local face = if rng:NextNumber() < 0.5 then -1 else 1
-					frogPart(f, "Spot", Vector3.new(r, r, r * 0.35), s.Spots, p,
-						CFrame.new(rng:NextNumber(-0.3, 0.3) * p.Size.X, rng:NextNumber(-0.3, 0.3) * p.Size.Y, face * p.Size.Z * 0.5), glow)
-				end
-			end
+		for i = 1, 6 do
+			local a = (i / 6) * math.pi * 2 + rng:NextNumber(-0.3, 0.3)
+			local r = hs.X * rng:NextNumber(0.16, 0.24)
+			local spot = frogPart(f, "Spot", Vector3.new(r, r, r * 0.4), s.Spots, hood,
+				CFrame.Angles(0, a, 0) * CFrame.new(0, hs.Y * 0.06, hs.Z * 0.56) * CFrame.Angles(math.rad(-25), 0, 0), glow)
+			spot.Name = "Spot"
 		end
 	end
 	f.Parent = char

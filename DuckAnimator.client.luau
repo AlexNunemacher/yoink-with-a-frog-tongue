@@ -39,14 +39,27 @@ end
 
 local function detach(label)
 	local it = icons[label]
-	if not it then return end
 	icons[label] = nil
-	it.vf:Destroy()
-	label.TextTransparency = it.transparency
+	if it then it.vf:Destroy() end
+	-- a label cloned from one that had a duck (card templates) carries a copy of the duck: remove it too
+	local copy = label:FindFirstChild("Duck3D")
+	if copy then copy:Destroy() end
+	local orig = label:GetAttribute("DuckTextTransparency")
+	if orig ~= nil then
+		label.TextTransparency = orig
+		label:SetAttribute("DuckTextTransparency", nil)
+	end
 end
 
 local function attach(label)
 	if icons[label] then return end
+	local old = label:FindFirstChild("Duck3D") -- copied from a cloned template: build a live one
+	if old then old:Destroy() end
+	local orig = label:GetAttribute("DuckTextTransparency")
+	if orig == nil then
+		orig = label.TextTransparency
+		label:SetAttribute("DuckTextTransparency", orig)
+	end
 	local vf = Instance.new("ViewportFrame")
 	vf.Name = "Duck3D"
 	vf.BackgroundTransparency = 1
@@ -66,7 +79,7 @@ local function attach(label)
 	local model = DuckModel.BuildModel()
 	model.Parent = vf
 	vf.Parent = label
-	icons[label] = { vf = vf, model = model, transparency = label.TextTransparency }
+	icons[label] = { vf = vf, model = model, transparency = orig }
 	label.TextTransparency = 1
 end
 

@@ -1,71 +1,63 @@
 --[[
 	DuckModel (ReplicatedStorage, ModuleScript), session 33
-	The Duckling from the Blender reference sheet (Art/Duckling/Duckling.blend, made with build_duckling.py inside it),
-	rebuilt in Roblox from the same 39 shapes: every ellipsoid is a Part with a Sphere SpecialMesh, the legs are cylinders.
-	3.5 studs tall at size 1, facing -Z, feet on the ground. Colors are the sheet's palette.
+	The Duckling, from the Blender reference sheet (Art/Duckling/Duckling.blend). Session 34: rebuilt as a blocky brick duck
+	(26 upright bricks, Plastic with studs on top) to match the voxel/stud style the owner asked for.
+	3.9 studs tall at size 1, facing -Z, feet on the ground. Colors are the sheet's palette.
 
 	DuckModel.Build(add, tint?)   -> Body part. CritterModels' builder signature (wild + pond ducks, server).
 	DuckModel.BuildModel(tint?)   -> a standalone Model (client: the spinning duck icons in menus).
 	DuckModel.Animate(model, t)   -> waddle: wings flap, head bobs, tail wags, feet paddle. Call every frame on the client
 	                                 (DuckAnimator: ducks in the world and the menu icons). Server positions stay put.
 	Rig groups (attribute "Rig" on each part): Body, Head, WingL, WingR, Tail, LegL, LegR.
-	The real mesh (Art/Duckling/Duckling.glb) can replace these shapes once its folder is approved for uploads.
+	The smooth Blender mesh (Art/Duckling/Duckling.glb) is still there if the round look is ever wanted.
 ]]
 local DuckModel = {}
 
 local function V(x, y, z) return Vector3.new(x, y, z) end
 local function C(r, g, b) return Color3.fromRGB(r, g, b) end
 
--- { name, "S" ellipsoid | "C" cylinder, rig group, center (studs above the ground), size, X axis, Y axis, Z axis, color }
+-- Session 34: a blocky brick duck (stacked bricks with studs on top, like the voxel creature references), same
+-- palette and rig groups as the Blender Duckling. Every part is upright (no turned axes), so studs face up.
+-- { name, "B" brick, rig group, center (studs above the ground), size, X axis, Y axis, Z axis, color }
+local X, Y, Z = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)
+local YEL, BUT, ORA, ORD, DARK, WHITE, PINK = C(255, 209, 59), C(255, 229, 102), C(255, 122, 26), C(235, 92, 10), C(44, 37, 35), C(255, 255, 255), C(255, 153, 170)
+local function b(name, rig, pos, size, color) return { name, "B", rig, pos, size, X, Y, Z, color } end
 DuckModel.Parts = {
-	{ "Body", "S", "Body", V(0.000, 1.120, 0.100), V(2.600, 2.240, 1.840), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 209, 59) },
-	{ "Belly", "S", "Body", V(0.000, 1.020, -0.600), V(1.840, 1.100, 1.360), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 229, 102) },
-	{ "ChestFeather", "S", "Body", V(0.000, 1.500, -1.100), V(0.185, 0.079, 0.320), V(-1.000, 0.000, 0.000), V(0.000, 0.000, -1.000), V(0.000, -1.000, -0.000), C(255, 229, 102) },
-	{ "Head", "S", "Head", V(0.000, 2.300, -0.140), V(2.160, 2.000, 1.920), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 209, 59) },
-	{ "LeftEye", "S", "Head", V(-0.423, 2.507, -1.001), V(0.280, 0.400, 0.140), V(-0.867, -0.403, 0.293), V(-0.293, 0.888, 0.355), V(-0.403, 0.222, -0.888), C(44, 37, 35) },
-	{ "LeftEyeHighlight", "S", "Head", V(-0.484, 2.601, -1.059), V(0.104, 0.104, 0.040), V(-0.867, -0.403, 0.293), V(-0.293, 0.888, 0.355), V(-0.403, 0.222, -0.888), C(255, 255, 255) },
-	{ "LeftEyeSparkle", "S", "Head", V(-0.421, 2.447, -1.063), V(0.050, 0.050, 0.024), V(-0.867, -0.403, 0.293), V(-0.293, 0.888, 0.355), V(-0.403, 0.222, -0.888), C(255, 255, 255) },
-	{ "LeftCheek", "S", "Head", V(-0.710, 2.201, -0.859), V(0.380, 0.260, 0.070), V(-0.497, -0.671, 0.550), V(-0.550, 0.734, 0.398), V(-0.671, -0.105, -0.734), C(255, 153, 170) },
-	{ "RightEye", "S", "Head", V(0.423, 2.507, -1.001), V(0.280, 0.400, 0.140), V(-0.867, 0.403, -0.293), V(0.293, 0.888, 0.355), V(0.403, 0.222, -0.888), C(44, 37, 35) },
-	{ "RightEyeHighlight", "S", "Head", V(0.484, 2.601, -1.059), V(0.104, 0.104, 0.040), V(-0.867, 0.403, -0.293), V(0.293, 0.888, 0.355), V(0.403, 0.222, -0.888), C(255, 255, 255) },
-	{ "RightEyeSparkle", "S", "Head", V(0.421, 2.447, -1.063), V(0.050, 0.050, 0.024), V(-0.867, 0.403, -0.293), V(0.293, 0.888, 0.355), V(0.403, 0.222, -0.888), C(255, 255, 255) },
-	{ "RightCheek", "S", "Head", V(0.710, 2.201, -0.859), V(0.380, 0.260, 0.070), V(-0.497, 0.671, -0.550), V(0.550, 0.734, 0.398), V(0.671, -0.105, -0.734), C(255, 153, 170) },
-	{ "Beak", "S", "Head", V(0.000, 2.150, -1.180), V(0.960, 0.700, 0.310), V(-1.000, 0.000, 0.000), V(0.000, -0.105, 0.995), V(0.000, 0.995, 0.105), C(255, 122, 26) },
-	{ "BeakLower", "S", "Head", V(0.000, 1.990, -1.120), V(0.800, 0.580, 0.200), V(-1.000, 0.000, 0.000), V(0.000, 0.139, 0.990), V(0.000, 0.990, -0.139), C(255, 122, 26) },
-	{ "Mouth", "S", "Head", V(0.000, 2.055, -1.080), V(0.740, 0.520, 0.100), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(168, 56, 26) },
-	{ "HeadTuft_0", "S", "Head", V(0.074, 3.319, -0.080), V(0.141, 0.113, 0.400), V(-0.848, 0.530, 0.000), V(0.000, 0.000, 1.000), V(0.530, 0.848, 0.000), C(255, 209, 59) },
-	{ "HeadTuft_1", "S", "Head", V(0.000, 3.396, -0.080), V(0.179, 0.143, 0.560), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 209, 59) },
-	{ "HeadTuft_2", "S", "Head", V(-0.070, 3.313, -0.080), V(0.141, 0.113, 0.380), V(-0.848, -0.530, 0.000), V(0.000, 0.000, 1.000), V(-0.530, 0.848, 0.000), C(255, 209, 59) },
-	{ "LeftWing", "S", "WingL", V(-1.283, 1.215, 0.259), V(0.361, 0.738, 0.880), V(-0.985, 0.174, 0.000), V(0.065, 0.369, 0.927), V(0.161, 0.913, -0.375), C(255, 209, 59) },
-	{ "LeftWingFeather_0", "S", "WingL", V(-1.341, 1.000, 0.510), V(0.146, 0.146, 0.320), V(-0.985, 0.174, 0.000), V(-0.006, -0.034, -0.999), V(-0.174, -0.984, 0.035), C(255, 209, 59) },
-	{ "LeftWingFeather_1", "S", "WingL", V(-1.322, 1.110, 0.573), V(0.146, 0.146, 0.320), V(-0.985, 0.174, 0.000), V(0.039, 0.222, -0.974), V(-0.169, -0.960, -0.225), C(255, 209, 59) },
-	{ "LeftWingFeather_2", "S", "WingL", V(-1.303, 1.220, 0.636), V(0.146, 0.146, 0.320), V(-0.985, 0.174, 0.000), V(0.082, 0.462, -0.883), V(-0.153, -0.870, -0.469), C(255, 209, 59) },
-	{ "RightWing", "S", "WingR", V(1.283, 1.215, 0.259), V(0.361, 0.738, 0.880), V(-0.985, -0.174, 0.000), V(-0.065, 0.369, 0.927), V(-0.161, 0.913, -0.375), C(255, 209, 59) },
-	{ "RightWingFeather_0", "S", "WingR", V(1.341, 1.000, 0.510), V(0.146, 0.146, 0.320), V(-0.985, -0.174, 0.000), V(0.006, -0.034, -0.999), V(0.174, -0.984, 0.035), C(255, 209, 59) },
-	{ "RightWingFeather_1", "S", "WingR", V(1.322, 1.110, 0.573), V(0.146, 0.146, 0.320), V(-0.985, -0.174, 0.000), V(-0.039, 0.222, -0.974), V(0.169, -0.960, -0.225), C(255, 209, 59) },
-	{ "RightWingFeather_2", "S", "WingR", V(1.303, 1.220, 0.636), V(0.146, 0.146, 0.320), V(-0.985, -0.174, 0.000), V(-0.082, 0.462, -0.883), V(0.153, -0.870, -0.469), C(255, 209, 59) },
-	{ "TailFeather_0", "S", "Tail", V(0.077, 1.465, 1.208), V(0.225, 0.180, 0.640), V(-0.883, 0.469, 0.000), V(-0.289, -0.544, 0.788), V(0.370, 0.696, 0.616), C(255, 209, 59) },
-	{ "TailFeather_1", "S", "Tail", V(0.000, 1.535, 1.248), V(0.278, 0.223, 0.840), V(-1.000, 0.000, 0.000), V(0.000, -0.616, 0.788), V(0.000, 0.788, 0.616), C(255, 209, 59) },
-	{ "TailFeather_2", "S", "Tail", V(-0.072, 1.456, 1.200), V(0.225, 0.180, 0.600), V(-0.883, -0.469, 0.000), V(0.289, -0.544, 0.788), V(-0.370, 0.696, 0.616), C(255, 209, 59) },
-	{ "LeftLeg", "C", "LegL", V(-0.500, 0.280, 0.025), V(0.284, 0.320, 0.320), V(0.000, -0.984, -0.176), V(1.000, 0.000, -0.000), V(0.000, -0.176, 0.984), C(255, 122, 26) },
-	{ "LeftFoot", "S", "LegL", V(-0.520, 0.090, -0.260), V(0.760, 0.880, 0.200), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 98, 0) },
-	{ "LeftToe_0", "S", "LegL", V(-0.285, 0.085, -0.648), V(0.280, 0.340, 0.170), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 98, 0) },
-	{ "LeftToe_1", "S", "LegL", V(-0.520, 0.085, -0.720), V(0.280, 0.340, 0.170), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 98, 0) },
-	{ "LeftToe_2", "S", "LegL", V(-0.755, 0.085, -0.648), V(0.280, 0.340, 0.170), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 98, 0) },
-	{ "RightLeg", "C", "LegR", V(0.500, 0.280, 0.025), V(0.284, 0.320, 0.320), V(0.000, -0.984, -0.176), V(1.000, 0.000, -0.000), V(0.000, -0.176, 0.984), C(255, 122, 26) },
-	{ "RightFoot", "S", "LegR", V(0.520, 0.090, -0.260), V(0.760, 0.880, 0.200), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 98, 0) },
-	{ "RightToe_0", "S", "LegR", V(0.755, 0.085, -0.648), V(0.280, 0.340, 0.170), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 98, 0) },
-	{ "RightToe_1", "S", "LegR", V(0.520, 0.085, -0.720), V(0.280, 0.340, 0.170), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 98, 0) },
-	{ "RightToe_2", "S", "LegR", V(0.285, 0.085, -0.648), V(0.280, 0.340, 0.170), V(-1.000, 0.000, 0.000), V(0.000, 0.000, 1.000), V(0.000, 1.000, 0.000), C(255, 98, 0) },
+	b("Body", "Body", V(0, 1.15, 0.15), V(2.4, 1.5, 2.5), YEL),
+	b("BodyTop", "Body", V(0, 2.05, 0.45), V(2.0, 0.3, 1.7), YEL),
+	b("BodyBottom", "Body", V(0, 0.32, 0.15), V(2.0, 0.16, 2.1), YEL),
+	b("Belly", "Body", V(0, 1.0, -1.15), V(1.8, 1.1, 0.3), BUT),
+	b("Head", "Head", V(0, 2.55, -0.35), V(1.9, 1.5, 1.7), YEL),
+	b("HeadTop", "Head", V(0, 3.43, -0.35), V(1.5, 0.26, 1.3), YEL),
+	b("HeadTuft_0", "Head", V(0, 3.76, -0.3), V(0.3, 0.4, 0.3), YEL),
+	b("HeadTuft_1", "Head", V(0.22, 3.68, -0.2), V(0.24, 0.24, 0.24), YEL),
+	b("LeftEye", "Head", V(-0.45, 2.72, -1.22), V(0.3, 0.45, 0.1), DARK),
+	b("LeftEyeHighlight", "Head", V(-0.5, 2.85, -1.28), V(0.12, 0.12, 0.04), WHITE),
+	b("RightEye", "Head", V(0.45, 2.72, -1.22), V(0.3, 0.45, 0.1), DARK),
+	b("RightEyeHighlight", "Head", V(0.4, 2.85, -1.28), V(0.12, 0.12, 0.04), WHITE),
+	b("LeftCheek", "Head", V(-0.72, 2.32, -1.22), V(0.34, 0.18, 0.06), PINK),
+	b("RightCheek", "Head", V(0.72, 2.32, -1.22), V(0.34, 0.18, 0.06), PINK),
+	b("Beak", "Head", V(0, 2.28, -1.5), V(1.0, 0.3, 0.6), ORA),
+	b("BeakLower", "Head", V(0, 2.04, -1.42), V(0.8, 0.2, 0.45), ORD),
+	b("LeftWing", "WingL", V(-1.36, 1.3, 0.25), V(0.32, 0.95, 1.5), YEL),
+	b("LeftWingTip", "WingL", V(-1.36, 1.05, 1.08), V(0.26, 0.5, 0.45), YEL),
+	b("RightWing", "WingR", V(1.36, 1.3, 0.25), V(0.32, 0.95, 1.5), YEL),
+	b("RightWingTip", "WingR", V(1.36, 1.05, 1.08), V(0.26, 0.5, 0.45), YEL),
+	b("TailFeather_0", "Tail", V(0, 1.75, 1.6), V(1.0, 0.45, 0.5), YEL),
+	b("TailFeather_1", "Tail", V(0, 2.1, 1.75), V(0.55, 0.35, 0.35), YEL),
+	b("LeftLeg", "LegL", V(-0.5, 0.36, 0.05), V(0.28, 0.5, 0.28), ORA),
+	b("LeftFoot", "LegL", V(-0.52, 0.1, -0.25), V(0.7, 0.2, 0.9), ORD),
+	b("RightLeg", "LegR", V(0.5, 0.36, 0.05), V(0.28, 0.5, 0.28), ORA),
+	b("RightFoot", "LegR", V(0.52, 0.1, -0.25), V(0.7, 0.2, 0.9), ORD),
 }
 -- joints (same space as the centers): the neck, shoulders, tail root and hips
 DuckModel.Pivots = {
-	Head = V(0.000, 1.700, -0.050),
-	WingL = V(-1.120, 1.450, 0.100),
-	WingR = V(1.120, 1.450, 0.100),
-	Tail = V(0.000, 1.320, 1.080),
-	LegL = V(-0.500, 0.420, 0.050),
-	LegR = V(0.500, 0.420, 0.050),
+	Head = V(0, 1.9, -0.35),
+	WingL = V(-1.2, 1.7, 0.25),
+	WingR = V(1.2, 1.7, 0.25),
+	Tail = V(0, 1.6, 1.4),
+	LegL = V(-0.5, 0.6, 0.05),
+	LegR = V(0.5, 0.6, 0.05),
 }
 
 local YELLOW, BUTTER = C(255, 209, 59), C(255, 229, 102)
@@ -86,6 +78,10 @@ function DuckModel.Build(add, tint: Color3?)
 			m.MeshType = Enum.MeshType.Sphere
 			m.Parent = part
 		end
+		-- brick look: plastic with studs on top (not on the small face details)
+		part.Material = Enum.Material.Plastic
+		for _, f in { "FrontSurface", "BackSurface", "LeftSurface", "RightSurface", "BottomSurface" } do part[f] = Enum.SurfaceType.Smooth end
+		part.TopSurface = if size.X >= 0.25 and size.Z >= 0.25 then Enum.SurfaceType.Studs else Enum.SurfaceType.Smooth
 		part:SetAttribute("Rig", rig)
 		if name == "Body" then body = part end
 	end

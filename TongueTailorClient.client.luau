@@ -6,7 +6,7 @@
 	Tapping a card selects it (yellow border); the button asks Remotes.TongueSkin to buy and/or wear it.
 	Session 33: two tabs on top, 👅 TONGUES and 🐸 FROGS. The Frogs tab is a copy of the card grid showing
 	ShopConfig.FrogSkins (a little frog face in the skin colour; "Your Avatar" shows your headshot), bought/worn
-	through Remotes.FrogSkin. ShopService paints your character.
+	through Remotes.FrogSkin. ShopService puts a frog hood + eyes on your character (your colours and clothes stay).
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
