@@ -57,4 +57,17 @@ for _, isl in ISLANDS do
 	})
 end
 
+-- session 30: portals. Touching the 🌀 Travel portal by spawn (or an island's portal) opens a "Where to?"
+-- picker; an open area teleports you next to its portal (not into it).
+local EMOJI = { Farm = "🌾", Jungle = "🌴", Safari = "🦁", Arctic = "❄️" }
+MovementConfig.Travel = { { Key = "Home", Name = "Spawn", Emoji = "🏠", Need = 0, Spot = Vector3.new(-12, 8, -58) } }
+for _, isl in ISLANDS do
+	local c = isl.Center
+	local away = Vector3.new(isl.ReturnTo.X - c.X, 0, isl.ReturnTo.Z - c.Z).Unit
+	table.insert(MovementConfig.Travel, {
+		Key = isl.Name, Name = isl.Name, Emoji = EMOJI[isl.Name] or "🌀",
+		Need = (Econ.Zones[isl.Zone] and Econ.Zones[isl.Zone].Gate) or 0,
+		Spot = c + away * 14 + Vector3.new(0, 4, 0),
+	})
+end
 return MovementConfig

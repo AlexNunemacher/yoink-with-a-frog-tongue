@@ -99,54 +99,130 @@ local function boardLabel(parent, name, pos, size, color)
 	t.Parent = parent
 	return t
 end
+-- session 30: stud signs like the reference: a brown studded frame on two legs around an orange studded
+-- panel; big "🐾 12 > 14" (white > yellow > green) and a green price pill with the coin picture
+local STUD_TEX = "rbxassetid://140313822811205"
+local COIN_IMG = "rbxassetid://81781760189273"
+local FRAME_BROWN = Color3.fromRGB(135, 98, 68)
+local PANEL_GOLD = Color3.fromRGB(214, 140, 38)
+local function studs(part, faces, transp)
+	for _, face in faces do
+		local t = Instance.new("Texture")
+		t.Name = "Studs"
+		t.Texture = STUD_TEX
+		t.Face = face
+		t.StudsPerTileU, t.StudsPerTileV = 1, 1
+		t.Transparency = transp or 0.55
+		t.Parent = part
+	end
+end
 local function styleSign(part)
-	if not part then return end
+	if not part or part:GetAttribute("Studded") then return end
+	part:SetAttribute("Studded", true)
 	local label = signLabel(part)
 	local bb = label and label:FindFirstAncestorWhichIsA("BillboardGui")
 	if bb then bb.Enabled = false end -- the text lives on the board now
-	part.Size = Vector3.new(7, 4.4, 0.6)
-	part.Color = Color3.fromRGB(240, 222, 175)
-	part.Material = Enum.Material.Wood
+	-- each sign has its own post under it: hide the posts (the frame has legs)
+	for _, c in (part.Parent and part.Parent:GetChildren() or {}) do
+		if c.Name == "SignPost" and c:IsA("BasePart") and (Vector2.new(c.Position.X, c.Position.Z) - Vector2.new(part.Position.X, part.Position.Z)).Magnitude < 1 then
+			c.Transparency = 1; c.CanCollide = false
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { part, part.Parent }
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local hit = workspace:Raycast(part.Position, Vector3.new(0, -40, 0), params)
+	local groundY = if hit then hit.Position.Y else part.Position.Y - 5
+	local W, H = 8, 4.6
+	local rot = part.CFrame.Rotation
+	local cf = CFrame.new(part.Position.X, groundY + 2.2 + H / 2, part.Position.Z) * rot
+	part.Size = Vector3.new(W, H, 0.6)
+	part.CFrame = cf
+	part.Color = PANEL_GOLD
+	part.Material = Enum.Material.SmoothPlastic
+	studs(part, { Enum.NormalId.Front, Enum.NormalId.Back })
+	local cadre = Instance.new("Model")
+	cadre.Name = "Cadre"
+	local function bar(size, offset)
+		local b = Instance.new("Part")
+		b.Anchored = true
+		b.CanCollide = true
+		b.Size = size
+		b.CFrame = cf * CFrame.new(offset)
+		b.Color = FRAME_BROWN
+		b.Material = Enum.Material.SmoothPlastic
+		b.TopSurface, b.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		studs(b, { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Top }, 0.45)
+		b.Parent = cadre
+	end
+	local T, D = 0.8, 1.0
+	bar(Vector3.new(W + 2 * T + 0.6, T, D), Vector3.new(0, H / 2 + T / 2, 0)) -- top (sticks out a bit, like the ref)
+	bar(Vector3.new(W + 2 * T, T, D), Vector3.new(0, -H / 2 - T / 2, 0)) -- bottom
+	local legH = 2.2 + H + T
+	for _, sx in { -1, 1 } do
+		-- side bars run down to the ground as legs
+		bar(Vector3.new(T, legH, D), Vector3.new(sx * (W / 2 + T / 2), H / 2 + T - legH / 2, 0))
+	end
+	cadre.Parent = part
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 		local name = "Planche_" .. face.Name
-		if part:FindFirstChild(name) then continue end
+		if part:FindFirstChild(name) then part[name]:Destroy() end
 		local sg = Instance.new("SurfaceGui")
 		sg.Name = name
 		sg.Face = face
 		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		sg.PixelsPerStud = 50
-		sg.LightInfluence = 0.3
+		sg.LightInfluence = 0.2
 		sg.MaxDistance = 140
 		local bg = Instance.new("Frame")
 		bg.Size = UDim2.fromScale(1, 1)
 		bg.BackgroundTransparency = 1
 		bg.Parent = sg
-		boardLabel(bg, "Titre", UDim2.fromScale(0.05, 0.06), UDim2.fromScale(0.9, 0.24), Color3.fromRGB(255, 255, 255))
-		boardLabel(bg, "Gros", UDim2.fromScale(0.05, 0.3), UDim2.fromScale(0.9, 0.36), Color3.fromRGB(255, 255, 255))
+		boardLabel(bg, "Titre", UDim2.fromScale(0.1, 0.05), UDim2.fromScale(0.8, 0.17), Color3.fromRGB(255, 255, 255))
+		boardLabel(bg, "Gros", UDim2.fromScale(0.04, 0.22), UDim2.fromScale(0.92, 0.38), Color3.fromRGB(255, 255, 255))
 		local pill = Instance.new("Frame")
 		pill.Name = "Prix"
 		pill.AnchorPoint = Vector2.new(0.5, 0)
-		pill.Position = UDim2.fromScale(0.5, 0.7)
-		pill.Size = UDim2.fromScale(0.76, 0.24)
-		pill.BackgroundColor3 = Color3.fromRGB(80, 200, 70)
-		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = pill
-		local st = Instance.new("UIStroke"); st.Thickness = 4; st.Color = Color3.fromRGB(40, 90, 30); st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = pill
+		pill.Position = UDim2.fromScale(0.5, 0.66)
+		pill.Size = UDim2.fromScale(0.72, 0.26)
+		pill.BackgroundColor3 = Color3.fromRGB(110, 215, 60)
+		local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.3, 0); c.Parent = pill
+		local st = Instance.new("UIStroke"); st.Thickness = 5; st.Color = Color3.fromRGB(35, 30, 30); st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = pill
+		local g = Instance.new("UIGradient"); g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190)); g.Rotation = 90; g.Parent = pill
 		pill.Parent = bg
-		boardLabel(pill, "Texte", UDim2.fromScale(0.06, 0.08), UDim2.fromScale(0.88, 0.84), Color3.fromRGB(255, 255, 255))
+		local coin = Instance.new("ImageLabel")
+		coin.Name = "Piece"
+		coin.BackgroundTransparency = 1
+		coin.Image = COIN_IMG
+		coin.AnchorPoint = Vector2.new(0, 0.5)
+		coin.Position = UDim2.fromScale(0.06, 0.5)
+		coin.Size = UDim2.fromScale(0.2, 0.8)
+		local ar = Instance.new("UIAspectRatioConstraint"); ar.Parent = coin
+		coin.Parent = pill
+		boardLabel(pill, "Texte", UDim2.fromScale(0.22, 0.1), UDim2.fromScale(0.72, 0.8), Color3.fromRGB(255, 255, 255))
 		sg.Parent = part
 	end
 end
 local function setBoard(part, title, big, price, priceColor)
 	if not part then return end
+	local isCoins = price:sub(1, 5) == "COIN:"
+	if isCoins then price = price:sub(6) end
 	for _, sg in part:GetChildren() do
 		if sg:IsA("SurfaceGui") and sg.Name:match("^Planche_") then
 			local bg = sg:FindFirstChildOfClass("Frame")
 			bg.Titre.Text = title
 			bg.Gros.Text = big
 			bg.Prix.Texte.Text = price
-			bg.Prix.BackgroundColor3 = priceColor or Color3.fromRGB(80, 200, 70)
+			bg.Prix.Piece.Visible = isCoins
+			bg.Prix.Texte.Position = UDim2.fromScale(if isCoins then 0.22 else 0.06, 0.1)
+			bg.Prix.Texte.Size = UDim2.fromScale(if isCoins then 0.72 else 0.88, 0.8)
+			bg.Prix.BackgroundColor3 = priceColor or Color3.fromRGB(110, 215, 60)
 		end
 	end
+end
+-- "12 > 14": white now, yellow arrow, green next (the reference's look)
+local function upgradeText(icon, a, b)
+	return icon .. ' ' .. a .. ' <font color="#FFD23F">&gt;</font> <font color="#8CFF5A">' .. b .. '</font>'
 end
 
 local function updateSigns(pond, data)
@@ -162,13 +238,13 @@ local function updateSigns(pond, data)
 	if slots >= P.MAX_SLOTS then
 		setBoard(slotsSign, "PET SLOTS", "🐾 " .. slots, "MAX", GREY)
 	elseif slots >= cap then
-		setBoard(slotsSign, "PET SLOTS", ("🐾 %d > %d"):format(slots, slots + P.SLOTS_PER_UPGRADE), "Bigger pond first", Color3.fromRGB(230, 120, 60))
+		setBoard(slotsSign, "PET SLOTS", upgradeText("🐾", slots, slots + P.SLOTS_PER_UPGRADE), "Bigger pond first", Color3.fromRGB(230, 150, 50))
 	else
-		setBoard(slotsSign, "PET SLOTS", ("🐾 %d > %d"):format(slots, slots + P.SLOTS_PER_UPGRADE), "🪙 " .. Econ.Short(Econ.SlotUpgradeCost(slots)))
+		setBoard(slotsSign, "PET SLOTS", upgradeText("🐾", slots, slots + P.SLOTS_PER_UPGRADE), "COIN:" .. Econ.Short(Econ.SlotUpgradeCost(slots)))
 	end
 	local nextSize = P.Sizes[sizeIndex(data) + 1]
 	if nextSize then
-		setBoard(sizeSign, "POND SIZE", "🌊 " .. nextSize.Name, "🪙 " .. Econ.Short(nextSize.Cost))
+		setBoard(sizeSign, "POND SIZE", '🌊 <font color="#8CFF5A">' .. string.upper(nextSize.Name) .. "</font>", "COIN:" .. Econ.Short(nextSize.Cost))
 	else
 		setBoard(sizeSign, "POND SIZE", "🌊 " .. data.Pond.Size, "MAX", GREY)
 	end
@@ -384,11 +460,13 @@ local function deposit(player)
 		end
 	end)
 	local parts = {}
-	if added > 0 then table.insert(parts, ("+%d critter%s in your pond!"):format(added, if added > 1 then "s" else "")) end
-	if swapped > 0 then table.insert(parts, ("%d better one%s swapped in"):format(swapped, if swapped > 1 then "s" else "")) end
-	if stored > 0 or #kept > 0 then
-		table.insert(parts, ("🚫 POND FULL! %d went to your 📦 Inventory%s.\nSell a pond critter or move one to your Inventory to make room!")
-			:format(stored, if #kept > 0 then (" (" .. #kept .. " still in your belly: Inventory full)") else ""))
+	-- session 30: one short line a 5-year-old can read
+	if added > 0 then table.insert(parts, ("+%d in your pond!"):format(added)) end
+	if swapped > 0 then table.insert(parts, ("%d better one%s in!"):format(swapped, if swapped > 1 then "s" else "")) end
+	if #kept > 0 then
+		table.insert(parts, "🎒 Bag is full! Sell some")
+	elseif stored > 0 then
+		table.insert(parts, ("Pond full! %d went in your 📦 bag"):format(stored))
 	end
 	notice(player, table.concat(parts, " · "))
 	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, added + swapped, 0) end
@@ -503,7 +581,7 @@ local function onCritterAction(player, action, id)
 		for i, c in data.Inventory do
 			if c.Id == id then
 				if #data.Pond.Critters >= Econ.PondSlots(data) then
-					return false, "🚫 Pond is full! Sell a pond critter or move one to your Inventory first."
+					return false, "Pond is full! Sell one first"
 				end
 				DataService.Update(player, function(d)
 					table.remove(d.Inventory, i)

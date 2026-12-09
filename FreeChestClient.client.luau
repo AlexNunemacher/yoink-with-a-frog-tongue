@@ -84,13 +84,16 @@ local function openChestInWorld()
 	chest = chest and chest:FindFirstChild("FreeChest")
 	if not chest then return end
 	local lock = chest:FindFirstChild("Lock")
-	if lock and lock:IsA("BasePart") then lock.Transparency = 1 end
+	if lock and lock:IsA("BasePart") then
+		lock.Transparency = 1
+		for _, k in lock:GetDescendants() do if k:IsA("BasePart") then k.Transparency = 1 end end -- the keyhole
+	end
 	local lid = chest:FindFirstChild("Lid")
 	if lid and lid:IsA("BasePart") and not lid:GetAttribute("Opened") then
 		lid:SetAttribute("Opened", true)
 		local box = chest:FindFirstChild("Box")
 		local hinge = if box then box.Position.Y + box.Size.Y / 2 else lid.Position.Y
-		local back = lid.CFrame * CFrame.new(0, 0, lid.Size.Z / 2)
+		local back = lid.CFrame * CFrame.new(0, 0, -lid.Size.Z / 2) -- the chest's front is +Z, the hinge is at the back
 		local pivot = CFrame.new(back.Position.X, hinge, back.Position.Z) * lid.CFrame.Rotation
 		local rel = pivot:Inverse() * lid.CFrame
 		TweenService:Create(lid, TweenInfo.new(0.6, Enum.EasingStyle.Back), { CFrame = pivot * CFrame.Angles(math.rad(-70), 0, 0) * rel }):Play()

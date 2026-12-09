@@ -360,7 +360,7 @@ do
 
 		local sellable = 0
 		for _, c in carried do if not c.Favorite then sellable += 1 end end
-		if sellAll then UI.SetButtonText(sellAll, "SELL ALL (" .. sellable .. ")") end
+		if sellAll then UI.SetButtonText(sellAll, "SELL " .. sellable) end
 		if capacity then
 			capacity.RichText = true
 			local decor = (snap.Pond and snap.Pond.Decor) or {}
@@ -408,13 +408,14 @@ do
 		local eq = sellAll:Clone()
 		eq.Name = "EquipBest"
 		-- header: [title] [⭐ EQUIP BEST] [SELL ALL] [X]
-		sellAll.Size = UDim2.fromOffset(140, 50)
-		sellAll.Position = UDim2.fromOffset(510, 37)
-		eq.Size = UDim2.fromOffset(160, 50)
-		eq.Position = UDim2.fromOffset(355, 37)
+		-- session 30: condensed so nothing touches the title or the X (X starts at 591)
+		sellAll.Size = UDim2.fromOffset(120, 48)
+		sellAll.Position = UDim2.fromOffset(518, 37)
+		eq.Size = UDim2.fromOffset(130, 48)
+		eq.Position = UDim2.fromOffset(387, 37)
 		eq.Parent = sellAll.Parent
 		paintBtn(eq, "green")
-		UI.SetButtonText(eq, "⭐ EQUIP BEST")
+		UI.SetButtonText(eq, "⭐ BEST")
 		Motion.BindButton(eq, 1.05, nil)
 		eq.Activated:Connect(function()
 			local ok, msg = CritterAction:InvokeServer("EquipBest")

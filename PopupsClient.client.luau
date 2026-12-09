@@ -167,7 +167,8 @@ local function banner(text: string, color: Color3?)
 	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
 	pad.Parent = f
 	local sz = Instance.new("UISizeConstraint"); sz.MaxSize = Vector2.new(620, 200); sz.Parent = f
-	local t = label(f, text, 28, color or Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0) })
+	local t = label(f, text, 28, color or Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0), TextWrapped = false })
+	t.TextScaled = false
 	local tc = Instance.new("UISizeConstraint"); tc.MaxSize = Vector2.new(576, 200); tc.Parent = t
 	f.Parent = bannerList
 	local sc = Instance.new("UIScale"); sc.Scale = 0.5; sc.Parent = f
@@ -208,7 +209,15 @@ local function welcomeBack(earned, away)
 	end
 	closeX(head, shut)
 	label(f, "While you were away your critters earned", 22, Color3.fromRGB(220, 210, 245), { Size = UDim2.new(1, -40, 0, 54), Position = UDim2.fromOffset(20, 70) })
-	label(f, "🪙 " .. Econ.Short(earned), 64, GOLD, { Size = UDim2.new(1, -40, 0, 80), Position = UDim2.fromOffset(20, 120) })
+	-- coin picture + amount, centred together (the 🪙 emoji doesn't draw)
+	local amt = Instance.new("Frame")
+	amt.BackgroundTransparency = 1
+	amt.Size = UDim2.new(1, -40, 0, 80)
+	amt.Position = UDim2.fromOffset(20, 120)
+	local al = Instance.new("UIListLayout"); al.FillDirection = Enum.FillDirection.Horizontal; al.HorizontalAlignment = Enum.HorizontalAlignment.Center; al.VerticalAlignment = Enum.VerticalAlignment.Center; al.Padding = UDim.new(0, 10); al.SortOrder = Enum.SortOrder.LayoutOrder; al.Parent = amt
+	local ci = Instance.new("ImageLabel"); ci.BackgroundTransparency = 1; ci.Image = "rbxassetid://81781760189273"; ci.Size = UDim2.fromOffset(60, 60); ci.LayoutOrder = 1; ci.Parent = amt
+	label(amt, Econ.Short(earned), 64, GOLD, { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), TextWrapped = false, LayoutOrder = 2 })
+	amt.Parent = f
 	label(f, "Away for " .. clockText(away), 22, Color3.fromRGB(190, 180, 220), { Size = UDim2.new(1, -40, 0, 30), Position = UDim2.fromOffset(20, 200) })
 	close = button(f, "CLAIM", GREEN, { Size = UDim2.fromOffset(220, 58), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), TextSize = 32 })
 	close.Activated:Connect(function() sound(CASH, 0.6); shut() end)
@@ -255,7 +264,8 @@ local function dropdown(icon, name, price, onBuy)
 	label(tile, icon, 56, Color3.new(1, 1, 1), { Size = UDim2.fromScale(1, 1) })
 	label(f, "YOU CAN NOW BUY", 18, Color3.fromRGB(200, 180, 255), { Size = UDim2.fromOffset(270, 22), Position = UDim2.fromOffset(120, 68), TextXAlignment = Enum.TextXAlignment.Left })
 	label(f, name, 28, Color3.new(1, 1, 1), { Size = UDim2.fromOffset(270, 34), Position = UDim2.fromOffset(120, 90), TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true })
-	label(f, price, 22, GOLD, { Size = UDim2.fromOffset(150, 30), Position = UDim2.fromOffset(120, 128), TextXAlignment = Enum.TextXAlignment.Left })
+	local pc = Instance.new("ImageLabel"); pc.BackgroundTransparency = 1; pc.Image = "rbxassetid://81781760189273"; pc.Size = UDim2.fromOffset(26, 26); pc.Position = UDim2.fromOffset(120, 130); pc.Parent = f
+	label(f, price, 22, GOLD, { Size = UDim2.fromOffset(120, 30), Position = UDim2.fromOffset(152, 128), TextXAlignment = Enum.TextXAlignment.Left })
 	local buy = button(f, "BUY", GREEN, { Size = UDim2.fromOffset(110, 46), Position = UDim2.fromOffset(276, 120), TextSize = 28 })
 	buy.Activated:Connect(function() onBuy(); shut() end)
 	-- timer bar
@@ -288,36 +298,44 @@ local function candidates(snap)
 	local si = sizeIndex(snap)
 	local nextSize = P.Sizes[si + 1]
 	if nextSize then
-		table.insert(list, { key = "Size" .. si, icon = "🌊", name = nextSize.Name, price = "🪙 " .. Econ.Short(nextSize.Cost),
+		table.insert(list, { key = "Size" .. si, icon = "🌊", name = nextSize.Name, price = Econ.Short(nextSize.Cost),
 			ok = snap.Coins >= nextSize.Cost, buy = function() remotes.PondBuy:FireServer("Size") end })
 	end
 	local slots = snap.Pond and snap.Pond.Slots or 0
 	if slots < P.MAX_SLOTS and slots < P.Sizes[si].MaxSlots then
 		local cost = Econ.SlotUpgradeCost(slots)
-		table.insert(list, { key = "Slots" .. slots, icon = "🐾", name = ("Pond Slots %d > %d"):format(slots, slots + P.SLOTS_PER_UPGRADE), price = "🪙 " .. Econ.Short(cost),
+		table.insert(list, { key = "Slots" .. slots, icon = "🐾", name = ("Pond Slots %d > %d"):format(slots, slots + P.SLOTS_PER_UPGRADE), price = Econ.Short(cost),
 			ok = snap.Coins >= cost, buy = function() remotes.PondBuy:FireServer("Slots") end })
 	end
 	local ei = Econ.EvolutionIndex(snap.Evolution)
 	local nextEvo = Econ.Evolutions[ei + 1]
 	if nextEvo and nextEvo.Coins > 0 then
-		table.insert(list, { key = "Evo" .. ei, icon = "🐸", name = "Evolve: " .. nextEvo.Name, price = "🪙 " .. Econ.Short(nextEvo.Coins),
+		table.insert(list, { key = "Evo" .. ei, icon = "🐸", name = "Evolve: " .. nextEvo.Name, price = Econ.Short(nextEvo.Coins),
 			ok = snap.Coins >= nextEvo.Coins and (snap.Tongue or 0) >= nextEvo.Tongue, buy = function() openMenu("MenuEvolve") end })
 	end
 	return list
 end
-local was, shown = {}, {}
-local first = true
-ClientData.Changed:Connect(function(snap)
-	if not snap or not snap.Coins then return end
+-- session 30: pops every time a new big upgrade becomes buyable (also right after you join if you can
+-- already afford one), one at a time, each upgrade once
+local shown = {}
+local readyAt = os.clock() + 6 -- let the Welcome Back window go first
+local function checkUpgrades(snap)
+	if not snap or not snap.Coins or os.clock() < readyAt or dropOpen then return end
+	if (snap.Tutorial or 99) <= 7 then return end
 	for _, c in candidates(snap) do
-		if c.ok and was[c.key] == false and not shown[c.key] and (snap.Tutorial or 99) > 7 then
+		if c.ok and not shown[c.key] then
 			shown[c.key] = true
 			dropdown(c.icon, c.name, c.price, c.buy)
+			return
 		end
-		was[c.key] = if first then (c.ok or false) else c.ok
-		if first and c.ok then shown[c.key] = true end -- already affordable when you joined: don't pop it
 	end
-	first = false
+end
+ClientData.Changed:Connect(checkUpgrades)
+task.spawn(function()
+	while true do
+		task.wait(3)
+		checkUpgrades(ClientData.Get())
+	end
 end)
 
 ---------------------------------------------------------------- 🏠 POND teleport (bottom right)
@@ -356,7 +374,8 @@ local SHOPS = {
 	MenuWagon = { "Coins" }, MenuTongueTailor = { "Coins" }, MenuCoachCricket = { "Coins", "Strength" },
 	MenuLollipopGym = { "Strength" }, MenuCritters = { "Coins" },
 }
-local ICON = { Coins = "🪙", Tongue = "👅", Strength = "💪" }
+local ICON = { Tongue = "👅", Strength = "💪" } -- Coins use the real coin picture (the 🪙 emoji doesn't draw)
+local COIN_IMG = "rbxassetid://81781760189273"
 local pills = {}
 for name, kinds in SHOPS do
 	task.spawn(function()
@@ -375,19 +394,38 @@ for name, kinds in SHOPS do
 		corner(pill, 20)
 		stroke(pill, GOLD, 3)
 		local pad = Instance.new("UIPadding"); pad.PaddingLeft = UDim.new(0, 18); pad.PaddingRight = UDim.new(0, 18); pad.Parent = pill
-		local t = label(pill, "", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false })
+		local row = Instance.new("UIListLayout")
+		row.FillDirection = Enum.FillDirection.Horizontal
+		row.VerticalAlignment = Enum.VerticalAlignment.Center
+		row.Padding = UDim.new(0, 8)
+		row.SortOrder = Enum.SortOrder.LayoutOrder
+		row.Parent = pill
+		label(pill, "You have", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = 0 })
+		local amounts = {}
+		for i, k in kinds do
+			if k == "Coins" then
+				local img = Instance.new("ImageLabel")
+				img.BackgroundTransparency = 1
+				img.Image = COIN_IMG
+				img.Size = UDim2.fromOffset(28, 28)
+				img.ZIndex = 31
+				img.LayoutOrder = i * 2 - 1 + 10
+				img.Parent = pill
+			else
+				label(pill, ICON[k], 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = i * 2 - 1 + 10 })
+			end
+			amounts[k] = label(pill, "", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = i * 2 + 10 })
+		end
 		pill.Parent = fen
-		pills[name] = { label = t, kinds = kinds }
+		pills[name] = { amounts = amounts, kinds = kinds }
 	end)
 end
 local function paintPills(snap)
 	if not snap then return end
 	for _, p in pills do
-		local parts = {}
 		for _, k in p.kinds do
-			table.insert(parts, ICON[k] .. " " .. Econ.Short(math.floor(snap[k] or 0)))
+			p.amounts[k].Text = Econ.Short(math.floor(snap[k] or 0)) .. "  "
 		end
-		p.label.Text = "You have  " .. table.concat(parts, "    ")
 	end
 end
 ClientData.Changed:Connect(paintPills)

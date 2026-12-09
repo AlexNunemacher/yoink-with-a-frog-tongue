@@ -22,7 +22,8 @@ local TrainingService = {}
 local DataService
 
 local LICK_GAP = 1 / Econ.LICKS_PER_SECOND
-local BUBBLE_BOOST = 10 -- seconds of x2 licks from a popped bubble
+local BUBBLE_BOOST = 3 -- seconds of x2 licks from a popped bubble (short and snappy, session 30)
+local lastTap = {}
 local lastBubble, boostUntil = {}, {}
 
 -- per-player cooldown on the Train remote
@@ -175,6 +176,23 @@ function TrainingService.Start(services, remotes)
 		if action == "Lollipop" and type(arg) == "number" then return buyLollipop(player, math.floor(arg)) end
 		if action == "Stat" and type(arg) == "string" then return buyStat(player, arg) end
 		if action == "Evolve" then return evolve(player) end
+		if action == "Tap" then
+			-- the big purple TAP button while training: one extra lick, at most 4 a second
+			local t = os.clock()
+			if t - (lastTap[player] or 0) < 0.25 or not onPad(player) then return false, "" end
+			lastTap[player] = t
+			local d = DataService.Get(player)
+			local lolly = d and Econ.Lollipops[d.Lollipops or 0]
+			if not lolly then return false, "Buy a lollipop at the Lollipop Gym first!" end
+			local power = lolly.Power * (if Econ.HasPass(d, "x2Strength") then 2 else 1)
+				* (if (boostUntil[player] or 0) > t then 2 else 1)
+			DataService.Update(player, function(dd)
+				dd.Strength = (dd.Strength or 1) + power
+				tutorialStep(dd, 6)
+			end)
+			TrainFx:FireClient(player, power)
+			return true, ""
+		end
 		if action == "Bubble" then
 			-- a x2 bubble popped while licking (TrainingUI spawns one every ~7s): 10s of double licks
 			local t = os.clock()
@@ -186,7 +204,7 @@ function TrainingService.Start(services, remotes)
 		end
 		return false, "?"
 	end
-	Players.PlayerRemoving:Connect(function(plr) lastCall[plr] = nil; lastBubble[plr] = nil; boostUntil[plr] = nil end)
+	Players.PlayerRemoving:Connect(function(plr) lastCall[plr] = nil; lastBubble[plr] = nil; boostUntil[plr] = nil; lastTap[plr] = nil end)
 
 	findPad()
 	buildPrompts()

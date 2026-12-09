@@ -231,7 +231,7 @@ for _, zone in Move.Zones do
 			g.need = gate:GetAttribute("RequiredLength") or 0
 			refresh(ClientData.Get())
 		end)
-		refresh(ClientData.Get())
+		task.defer(function() if refresh then refresh(ClientData.Get()) end end) -- refresh is defined just below
 	end)
 end
 

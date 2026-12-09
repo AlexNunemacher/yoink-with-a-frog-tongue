@@ -51,6 +51,34 @@ function GateService.Start(services, remoteFolder)
 	DataService = services.DataService
 	remotes = remoteFolder
 	Players.PlayerRemoving:Connect(function(plr) lastSent[plr] = nil end)
+	-- session 30: portal travel (picker on the client, checks here)
+	local travel = remotes:FindFirstChild("Travel") or Instance.new("RemoteFunction")
+	travel.Name = "Travel"
+	travel.Parent = remotes
+	local lastTravel = {}
+	travel.OnServerInvoke = function(plr, key)
+		if type(key) ~= "string" then return false, "" end
+		if os.clock() - (lastTravel[plr] or 0) < 1.5 then return false, "" end
+		local dest
+		for _, t in MovementConfig.Travel do if t.Key == key then dest = t end end
+		local data = DataService.Get(plr)
+		local char = plr.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not (dest and data and root) then return false, "" end
+		-- only from near a portal (the client opens the picker there)
+		local near = false
+		for _, glow in workspace.Map:GetDescendants() do
+			if glow.Name == "PortalGlow" and glow:IsA("BasePart") and (glow.Position - root.Position).Magnitude < 16 then near = true break end
+		end
+		if not near then return false, "Walk into a portal first!" end
+		if (data.Tongue or 0) < dest.Need then
+			return false, ("%s needs %s 👅 (you have %s)"):format(dest.Name, tostring(dest.Need), tostring(math.floor(data.Tongue or 0)))
+		end
+		lastTravel[plr] = os.clock()
+		char:PivotTo(CFrame.new(dest.Spot))
+		root.AssemblyLinearVelocity = Vector3.zero
+		return true, "Welcome to " .. dest.Name .. "!"
+	end
 	task.spawn(function()
 		while true do
 			task.wait(0.5)

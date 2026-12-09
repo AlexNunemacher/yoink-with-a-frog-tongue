@@ -41,6 +41,9 @@ YoinkConfig.BUG_ORDER = { "Fly", "Gnat", "Mosquito", "Moth", "Butterfly", "Ladyb
 do -- rarity tier and "1 in N" of each bug (Golden Flies: ~1 in 17 from GoldenChance)
 	local tiers = { Fly = "Common", Gnat = "Common", Mosquito = "Uncommon", Moth = "Uncommon", Butterfly = "Rare", Ladybug = "Rare",
 		Dragonfly = "Epic", Grasshopper = "Epic", Beetle = "Legendary", Firefly = "Legendary", GoldenFly = "Mythic" }
+	-- session 30: rare finds a bit easier (Rare x1.4, Epic x1.6, Legendary x1.8 of their old weight)
+	local BOOST = { Rare = 1.4, Epic = 1.6, Legendary = 1.8 }
+	for name, b in YoinkConfig.Bugs do b.Weight *= (BOOST[tiers[name] or ""] or 1) end
 	local total = 0
 	for _, b in YoinkConfig.Bugs do total += b.Weight end
 	for name, b in YoinkConfig.Bugs do
@@ -106,6 +109,10 @@ YoinkConfig.Critters = {
 	Whale = { Emoji = "🐳", Rarity = "Epic", Zone = 6, Weight = 2.5 },
 	["Ice Dragon"] = { Emoji = "🐲", Rarity = "Legendary", Zone = 6, Weight = 0.5 },
 }
+do -- session 30: rare critters a bit easier to find (same boost as the bugs)
+	local BOOST = { Rare = 1.4, Epic = 1.6, Legendary = 1.8, Mythic = 1.8 }
+	for _, c in YoinkConfig.Critters do c.Weight = (c.Weight or 0) * (BOOST[c.Rarity] or 1) end
+end
 YoinkConfig.RARITY_ORDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
 YoinkConfig.RARITY_COLORS = {
 	Common = Color3.fromRGB(235, 235, 235), Uncommon = Color3.fromRGB(124, 255, 107), Rare = Color3.fromRGB(90, 180, 255),

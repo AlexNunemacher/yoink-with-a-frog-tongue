@@ -211,7 +211,7 @@ end
 local function paintToggles(snap)
 	for _, t in toggles do
 		local on = snap.Settings[t:GetAttribute("Reglage")] == true
-		UI.Recolor(t, if on then "green" else "red")
+		UI.Recolor(t, if on then "green" else "gray") -- session 30: no red buttons
 		UI.SetButtonText(t, if on then "ON" else "OFF")
 	end
 end

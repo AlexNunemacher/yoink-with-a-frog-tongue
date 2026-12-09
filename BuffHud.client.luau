@@ -32,11 +32,12 @@ list.Position = UDim2.fromOffset(14, 400) -- moved under the left menu buttons e
 list.Size = UDim2.fromOffset(300, 200)
 list.Parent = gui
 local layout = Instance.new("UIListLayout")
-layout.Padding = UDim.new(0, 6)
+layout.Padding = UDim.new(0, 4)
+layout.FillDirection = Enum.FillDirection.Horizontal -- session 30: small pills packed in rows at the left edge
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.VerticalAlignment = Enum.VerticalAlignment.Top
 layout.HorizontalFlex = Enum.UIFlexAlignment.None
-layout.Wraps = true -- too many pills for the space above the stats -> they start a second column
+layout.Wraps = true -- a row fills up -> the next pill starts a new row (never further into the screen)
 layout.Parent = list
 local listScale = Instance.new("UIScale")
 listScale.Parent = list
@@ -64,7 +65,7 @@ local function pill(key: string)
 	f.Name = key
 	f.LayoutOrder = k[1]
 	f.AutomaticSize = Enum.AutomaticSize.X
-	f.Size = UDim2.fromOffset(0, 36)
+	f.Size = UDim2.fromOffset(0, 26)
 	f.BackgroundColor3 = Color3.fromRGB(24, 26, 40)
 	f.BackgroundTransparency = 0.2
 	local c = Instance.new("UICorner")
@@ -76,14 +77,14 @@ local function pill(key: string)
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = f
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 12), UDim.new(0, 16)
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 7), UDim.new(0, 9)
 	pad.Parent = f
 	local t = Instance.new("TextLabel")
 	t.BackgroundTransparency = 1
 	t.AutomaticSize = Enum.AutomaticSize.X
 	t.Size = UDim2.fromScale(0, 1)
 	t.FontFace = FONT
-	t.TextSize = 23
+	t.TextSize = 17
 	t.TextColor3 = Color3.new(1, 1, 1)
 	t.RichText = true
 	local ts = Instance.new("UIStroke")
@@ -145,7 +146,7 @@ while true do
 				if row and row:IsA("GuiObject") and row.Visible then bottom = math.min(bottom, row.AbsolutePosition.Y - 6) end
 			end
 		end
-		list.Size = UDim2.fromOffset(640, math.max(44, (bottom - top) / math.max(listScale.Scale, 0.01)))
+		list.Size = UDim2.fromOffset(250, math.max(30, (bottom - top) / math.max(listScale.Scale, 0.01)))
 	end
 	local now = workspace:GetServerTimeNow()
 	local function timed(key, attrUntil, label)

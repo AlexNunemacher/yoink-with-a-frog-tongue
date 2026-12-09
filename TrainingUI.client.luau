@@ -115,15 +115,27 @@ local function refreshGym(snap)
 	local force = gym:FindFirstChild("Force")
 	local label = force and force:FindFirstChild("Texte")
 	if label then
-		-- what Strength is for, right where you buy it
-		force.Size = UDim2.fromOffset(640, 44)
-		force.Position = UDim2.new(force.Position.X.Scale, force.Position.X.Offset, 0, 86) -- under the title, not on it
-		label.Size = UDim2.new(1, -16, 1, -4)
+		-- session 30: a taller window; one short line under the title, the cards start below it (no overlap)
+		if not gym:GetAttribute("Laid") then
+			gym:SetAttribute("Laid", true)
+			gym.Size = UDim2.fromOffset(662, 520)
+			local corps = gym:FindFirstChild("Corps")
+			if corps then
+				corps.Position = UDim2.fromOffset(corps.Position.X.Offset, 126)
+				corps.Size = UDim2.fromOffset(corps.Size.X.Offset, 386)
+				local liste = corps:FindFirstChild("Liste")
+				if liste then liste.Size = UDim2.fromOffset(liste.Size.X.Offset, 378) end
+			end
+			local lisere = gym:FindFirstChild("LisereCorps")
+			if lisere then lisere.Size = UDim2.fromOffset(lisere.Size.X.Offset, 459) end
+		end
+		force.Size = UDim2.fromOffset(600, 38)
+		force.Position = UDim2.new(force.Position.X.Scale, force.Position.X.Offset, 0, 84)
+		label.Size = UDim2.new(1, -20, 1, -8)
 		label.TextScaled = true
-		label.TextWrapped = true
+		label.TextWrapped = false
 		label.RichText = true
-		label.Text = '💪 Strength <font color="#FFD23F">' .. short(snap.Strength or 1) .. "</font>"
-			.. '\n<font color="#D8E0EE">Strength = how hard your tongue PULLS. 🐸 More 💪 = you catch big critters faster! Lick a lollipop on the Strength Pad to grow strong.</font>'
+		label.Text = '💪 <font color="#FFD23F">' .. short(snap.Strength or 1) .. "</font>  ·  Strength = how hard you pull!"
 	end
 end
 
@@ -344,107 +356,293 @@ remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function(power)
 	Sfx.Play("Slurp", 1.5 + math.random() * 0.2, 0.25)
 end)
 
----------------------------------------------------------------- session 29: lick animation + x2 bubbles
--- While you lick on the pad you hold a BIG lollipop in front of your face and your tongue licks it
--- (like the training dummy in the reference game). x2 bubbles float up on screen: tap one = 10s of double licks.
+---------------------------------------------------------------- session 30: Strength Pad training mode
+-- Step on the 💪 Strength Pad (with a lollipop bought): your frog locks in place facing the big lollipop,
+-- the camera holds still and your tongue (your Tongue Tailor colour) licks it. Tap the big purple button
+-- for extra licks; tap a floating x2 bubble for 3 s of double licks. LEAVE puts everything back.
+-- (Ref: Snipe For Animals' range target: locked view, big tap button, LEAVE.)
+local RunService = game:GetService("RunService")
+local ShopConfig = require(ReplicatedStorage:WaitForChild("ShopConfig"))
+local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
+local INK = Color3.fromRGB(25, 15, 35)
+local camera = workspace.CurrentCamera
+local padModel = workspace:WaitForChild("Map"):WaitForChild("Shops"):WaitForChild("LollipopGym"):WaitForChild("LickPad", 30)
+local padTopPart = padModel and padModel:WaitForChild("Top", 10)
+local candy = padModel and padModel:WaitForChild("Candy", 10)
+
+local training = false
+local mustStepOff = false -- after LEAVE you have to walk off the pad before it grabs you again
+local savedCamType = nil
+local tongue: BasePart? = nil
+local boostEnd = 0
 local lastLick = 0
-local lolly: Model? = nil
-local tongueWeld: Weld? = nil
-local CANDY = { Color3.fromRGB(255, 90, 160), Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 200, 255) }
-local function buildLolly(head: BasePart)
-	local m = Instance.new("Model")
-	m.Name = "GymLollipop"
-	local function piece(name, shape, size, c0, color)
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Shape = shape
-		p.Size = size
-		p.Color = color
-		p.Material = Enum.Material.SmoothPlastic
-		p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
-		p.CFrame = head.CFrame * c0
-		local w = Instance.new("Weld")
-		w.Part0, w.Part1, w.C0 = head, p, c0
-		w.Parent = p
-		p.Parent = m
-		return p, w
-	end
-	local front = -head.Size.Z / 2
-	local face = CFrame.new(0, 0.3, front - 2.6) * CFrame.Angles(0, math.rad(90), 0) -- disk faces you
-	-- swirl: three rings of candy
-	for i, d in { 3.6, 2.5, 1.4 } do
-		piece("Candy", Enum.PartType.Cylinder, Vector3.new(0.5 + i * 0.02, d, d), face * CFrame.new(i * 0.02, 0, 0), CANDY[i])
-	end
-	piece("Stick", Enum.PartType.Block, Vector3.new(0.3, 3.2, 0.3), CFrame.new(0, 0.3 - 3.2 / 2 - 1.2, front - 2.6), Color3.fromRGB(250, 245, 235))
-	local _, w = piece("Tongue", Enum.PartType.Block, Vector3.new(0.7, 0.22, 1.2), CFrame.new(0, -0.25, front - 0.5), Color3.fromRGB(255, 110, 150))
-	tongueWeld = w
-	m.Parent = head.Parent
-	return m
+
+local gymGui = Instance.new("ScreenGui")
+gymGui.Name = "GymTraining"
+gymGui.ResetOnSpawn = false
+gymGui.DisplayOrder = 30
+gymGui.IgnoreGuiInset = true
+gymGui.Enabled = false
+gymGui.Parent = pg
+local gymScale = Instance.new("UIScale")
+gymScale.Parent = gymGui
+local function rescale()
+	local v = camera.ViewportSize
+	gymScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1.2)
 end
+rescale()
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+
+local function glabel(parent, text, size, color, props)
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.FontFace = FONT
+	t.Text = text
+	t.TextSize = size
+	t.TextColor3 = color or WHITE
+	t.RichText = true
+	local s = Instance.new("UIStroke"); s.Thickness = math.max(2, size / 10); s.Color = INK; s.Parent = t
+	for k, v in props or {} do t[k] = v end
+	t.Parent = parent
+	return t
+end
+-- top: what you have and what's next (one line each)
+local topLbl = glabel(gymGui, "", 46, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 70), Size = UDim2.fromOffset(700, 52) })
+local nextLbl = glabel(gymGui, "", 30, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 126), Size = UDim2.fromOffset(600, 34) })
+local bar = Instance.new("Frame")
+bar.AnchorPoint = Vector2.new(0.5, 0)
+bar.Position = UDim2.new(0.5, 0, 0, 164)
+bar.Size = UDim2.fromOffset(460, 36)
+bar.BackgroundColor3 = Color3.fromRGB(30, 26, 40)
+do local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = bar; local s = Instance.new("UIStroke"); s.Thickness = 3; s.Color = INK; s.Parent = bar end
+bar.Parent = gymGui
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.fromScale(0.3, 1)
+barFill.BackgroundColor3 = Color3.fromRGB(255, 120, 190)
+do local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = barFill end
+barFill.Parent = bar
+local barText = glabel(bar, "", 22, WHITE, { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
+local boostLabel = glabel(gymGui, "", 34, Color3.fromRGB(255, 225, 70), { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 208), Size = UDim2.fromOffset(400, 40), Visible = false })
+
+-- the big purple TAP button
+local tap = Instance.new("TextButton")
+tap.Name = "Tap"
+tap.AutoButtonColor = false
+tap.AnchorPoint = Vector2.new(0.5, 0.5)
+tap.Position = UDim2.new(0.5, 0, 1, -200)
+tap.Size = UDim2.fromOffset(130, 130)
+tap.BackgroundColor3 = Color3.fromRGB(160, 80, 255)
+tap.Text = ""
+do
+	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = tap
+	local s = Instance.new("UIStroke"); s.Thickness = 6; s.Color = Color3.fromRGB(90, 30, 170); s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = tap
+	local g = Instance.new("UIGradient"); g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)); g.Rotation = 90; g.Parent = tap
+end
+glabel(tap, "👆", 80, WHITE, { Size = UDim2.fromScale(1, 0.8), Position = UDim2.fromScale(0, 0.05) })
+glabel(tap, "TAP!", 28, WHITE, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 6, 1, 4), Size = UDim2.fromOffset(70, 32) })
+local tapScale = Instance.new("UIScale"); tapScale.Parent = tap
+tap.Parent = gymGui
+
+-- LEAVE (orange: no red buttons)
+local leaveBtn = Instance.new("TextButton")
+leaveBtn.Name = "Leave"
+leaveBtn.AutoButtonColor = false
+leaveBtn.AnchorPoint = Vector2.new(0.5, 1)
+leaveBtn.Position = UDim2.new(0.5, 0, 1, -40)
+leaveBtn.Size = UDim2.fromOffset(300, 84)
+leaveBtn.BackgroundColor3 = Color3.fromRGB(255, 150, 40)
+leaveBtn.FontFace = FONT
+leaveBtn.Text = "LEAVE"
+leaveBtn.TextSize = 50
+leaveBtn.TextColor3 = WHITE
+do
+	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 16); c.Parent = leaveBtn
+	local s = Instance.new("UIStroke"); s.Thickness = 4; s.Color = INK; s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = leaveBtn
+	local ts = Instance.new("UIStroke"); ts.Thickness = 3; ts.Color = INK; ts.Parent = leaveBtn
+	local g = Instance.new("UIGradient"); g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(205, 205, 205)); g.Rotation = 90; g.Parent = leaveBtn
+end
+leaveBtn.Parent = gymGui
+
+local function paintTop(snap)
+	if not snap then return end
+	local s = snap.Strength or 1
+	topLbl.Text = '💪 STRENGTH: <font color="#FFD23F">' .. short(s) .. "</font>"
+	-- next goal: the first zone that wants more Strength than you have
+	local goalName, goal = nil, nil
+	for i, z in Econ.Zones do
+		if (z.Strength or 0) > s then goalName, goal = string.upper(z.Name), z.Strength break end
+	end
+	if goal then
+		nextLbl.Text = 'NEXT: <font color="#FF7BE0">' .. goalName .. "</font>"
+		barFill.Size = UDim2.fromScale(math.clamp(s / goal, 0.02, 1), 1)
+		barText.Text = short(s) .. " / " .. short(goal)
+	else
+		nextLbl.Text = "YOU ARE SUPER STRONG!"
+		barFill.Size = UDim2.fromScale(1, 1)
+		barText.Text = short(s)
+	end
+end
+ClientData.Changed:Connect(paintTop)
+
+local function padCenter(): (Vector3?, number)
+	if not padTopPart then return nil, 0 end
+	local r = math.min(padTopPart.Size.Y, padTopPart.Size.Z) / 2 -- a lying cylinder
+	return padTopPart.Position, r
+end
+local function onPadLocal(root: BasePart): boolean
+	local c, r = padCenter()
+	if not c then return false end
+	local p = root.Position
+	return Vector2.new(p.X - c.X, p.Z - c.Z).Magnitude <= r and p.Y > c.Y - 2 and p.Y < c.Y + 10
+end
+
+local function tongueColor(): (Color3, boolean)
+	local skin = player:GetAttribute("TongueSkin") or ""
+	local look = if skin ~= "" then ShopConfig.TongueSkin(skin) else nil
+	if look and look.Rainbow then return Color3.fromHSV(math.random(), 0.75, 1), false end
+	return (look and look.Color) or Color3.fromRGB(255, 110, 150), (look and look.Neon) or false
+end
+
+-- one lick: the tongue shoots from the mouth to the lollipop and back
 local function lickOnce()
 	local char = player.Character
 	local head = char and char:FindFirstChild("Head")
-	if not head then return end
-	if not lolly or not lolly.Parent then lolly = buildLolly(head) end
-	local w = tongueWeld
-	if not w then return end
-	local front = -head.Size.Z / 2
-	local out = CFrame.new(0, -0.1, front - 1.75)
-	local back = CFrame.new(0, -0.25, front - 0.5)
-	TweenService:Create(w, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { C0 = out }):Play()
-	task.delay(0.16, function()
-		if w.Parent then TweenService:Create(w, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { C0 = back }):Play() end
+	if not (head and candy) then return end
+	if not tongue or not tongue.Parent then
+		tongue = Instance.new("Part")
+		tongue.Name = "GymTongue"
+		tongue.Anchored, tongue.CanCollide, tongue.CanQuery, tongue.CanTouch = true, false, false, false
+		tongue.Size = Vector3.new(0.45, 0.25, 0.1)
+		tongue.Parent = workspace
+	end
+	local color, neon = tongueColor()
+	tongue.Color = color
+	tongue.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	local mouth = (head.CFrame * CFrame.new(0, -0.35, -head.Size.Z / 2)).Position
+	local toward = Vector3.new(mouth.X - candy.Position.X, 0, mouth.Z - candy.Position.Z)
+	toward = if toward.Magnitude > 0 then toward.Unit else Vector3.new(-1, 0, 0)
+	local face = candy.Position + toward * (candy.Size.X / 2 + 0.05) + Vector3.new(0, -0.6, 0)
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local p = (os.clock() - t0) / 0.32
+		if p >= 1 or not tongue or not tongue.Parent then
+			conn:Disconnect()
+			if tongue and tongue.Parent then tongue.Size = Vector3.new(0.45, 0.25, 0.1); tongue.CFrame = CFrame.new(mouth) end
+			return
+		end
+		local reach = if p < 0.45 then p / 0.45 else 1 - (p - 0.45) / 0.55
+		local to = mouth:Lerp(face, reach)
+		local len = math.max((to - mouth).Magnitude, 0.1)
+		tongue.Size = Vector3.new(0.45, 0.25, len)
+		tongue.CFrame = CFrame.lookAt(mouth, to) * CFrame.new(0, 0, -len / 2)
 	end)
 end
 remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function()
 	lastLick = os.clock()
-	lickOnce()
+	if training then lickOnce() end
 end)
 
--- bubbles
-local bubbleGui = Instance.new("ScreenGui")
-bubbleGui.Name = "GymBubbles"
-bubbleGui.ResetOnSpawn = false
-bubbleGui.DisplayOrder = 30
-bubbleGui.Parent = pg
-local boostLabel = Instance.new("TextLabel")
-boostLabel.AnchorPoint = Vector2.new(0.5, 0)
-boostLabel.Position = UDim2.new(0.5, 0, 0, 60)
-boostLabel.Size = UDim2.fromOffset(300, 44)
-boostLabel.BackgroundTransparency = 1
-boostLabel.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
-boostLabel.TextSize = 34
-boostLabel.TextColor3 = Color3.fromRGB(255, 225, 70)
-boostLabel.Visible = false
-do local s = Instance.new("UIStroke"); s.Thickness = 3; s.Color = Color3.fromRGB(25, 15, 35); s.Parent = boostLabel end
-boostLabel.Parent = bubbleGui
-local boostEnd = 0
+local function enter()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local c = padCenter()
+	if not (root and c and candy) then return end
+	training = true
+	-- stand just in front of the lollipop, facing it, and freeze there
+	local dir = Vector3.new(candy.Position.X - c.X, 0, candy.Position.Z - c.Z).Unit
+	local stand = Vector3.new(c.X, root.Position.Y, c.Z) + dir * 2.2
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.CFrame = CFrame.lookAt(stand, stand + dir)
+	-- hold still without anchoring (an anchored root stops sending its position, so the server
+	-- would think you left the pad): no walking, no jumping, no turning until LEAVE
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.AutoRotate = false
+		hum:SetAttribute("GymFrozen", true)
+	end
+	-- the camera holds still over your shoulder, looking at the lollipop
+	savedCamType = camera.CameraType
+	camera.CameraType = Enum.CameraType.Scriptable
+	-- side view: the frog on one side, the lollipop on the other, both in the top half of the screen
+	local right = dir:Cross(Vector3.yAxis)
+	local mid = (stand + Vector3.new(candy.Position.X, stand.Y, candy.Position.Z)) / 2 + Vector3.new(0, 1.5, 0)
+	local camPos = mid - right * 15 - dir * 2 + Vector3.new(0, 3, 0)
+	TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ CFrame = CFrame.lookAt(camPos, mid - Vector3.new(0, 2.5, 0)) }):Play()
+	paintTop(ClientData.Get())
+	gymGui.Enabled = true
+	-- the pad's floating labels would cover the lollipop: hide them while training
+	for _, b in padModel.Parent:GetDescendants() do
+		if b:IsA("BillboardGui") and b.Enabled then b:SetAttribute("GymHid", true); b.Enabled = false end
+	end
+end
+local function leave()
+	if not training then return end
+	training = false
+	mustStepOff = true
+	gymGui.Enabled = false
+	if tongue then tongue:Destroy(); tongue = nil end
+	for _, c in gymGui:GetChildren() do if c.Name == "Bubble" then c:Destroy() end end
+	for _, b in padModel.Parent:GetDescendants() do
+		if b:IsA("BillboardGui") and b:GetAttribute("GymHid") then b:SetAttribute("GymHid", nil); b.Enabled = true end
+	end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local c = padCenter()
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.AutoRotate = true
+		hum:SetAttribute("GymFrozen", nil)
+		hum.WalkSpeed = (hum:GetAttribute("GymWalk") or 16)
+		hum.JumpHeight = (hum:GetAttribute("GymJump") or 7.2)
+		hum.JumpPower = (hum:GetAttribute("GymJumpP") or 50)
+	end
+	if root then
+		if c and candy then
+			local dir = Vector3.new(candy.Position.X - c.X, 0, candy.Position.Z - c.Z).Unit
+			local out = Vector3.new(c.X, root.Position.Y, c.Z) - dir * 10 -- step off the far side of the pad
+			root.CFrame = CFrame.lookAt(out, out - dir)
+		end
+	end
+	camera.CameraType = savedCamType or Enum.CameraType.Custom
+end
+leaveBtn.Activated:Connect(leave)
+player.CharacterAdded:Connect(function()
+	if training then training = false; gymGui.Enabled = false; camera.CameraType = Enum.CameraType.Custom end
+end)
+
+local lastTapAt = 0
+tap.Activated:Connect(function()
+	if not training or os.clock() - lastTapAt < 0.26 then return end
+	lastTapAt = os.clock()
+	tapScale.Scale = 0.88
+	TweenService:Create(tapScale, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	task.spawn(function() pcall(function() Train:InvokeServer("Tap") end) end)
+end)
+
+-- x2 bubbles (3 s of double licks)
 local function spawnBubble()
 	local b = Instance.new("TextButton")
+	b.Name = "Bubble"
 	b.AutoButtonColor = false
 	b.AnchorPoint = Vector2.new(0.5, 0.5)
-	b.Position = UDim2.fromScale(math.random(25, 75) / 100, math.random(35, 70) / 100)
+	local side = if math.random() < 0.5 then math.random(18, 32) else math.random(68, 82)
+	b.Position = UDim2.fromScale(side / 100, math.random(38, 62) / 100)
 	b.Size = UDim2.fromOffset(96, 96)
 	b.BackgroundColor3 = Color3.fromRGB(255, 120, 190)
 	b.BackgroundTransparency = 0.1
-	b.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
-	b.Text = "x2\n💪"
-	b.TextSize = 30
+	b.FontFace = FONT
+	b.Text = "x2"
+	b.TextSize = 40
 	b.TextColor3 = WHITE
 	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = b
 	local st = Instance.new("UIStroke"); st.Thickness = 4; st.Color = WHITE; st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = b
 	local ts = Instance.new("UIStroke"); ts.Thickness = 3; ts.Color = Color3.fromRGB(120, 20, 80); ts.Parent = b
 	local sc = Instance.new("UIScale"); sc.Scale = 0; sc.Parent = b
-	b.Parent = bubbleGui
+	b.Parent = gymGui
 	TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	TweenService:Create(b, TweenInfo.new(4.5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Position = b.Position - UDim2.fromScale(0, 0.18) }):Play()
-	-- wobble so it feels alive
-	task.spawn(function()
-		while b.Parent do
-			TweenService:Create(b, TweenInfo.new(0.5, Enum.EasingStyle.Sine), { Rotation = math.random(-12, 12) }):Play()
-			task.wait(0.5)
-		end
-	end)
+	TweenService:Create(b, TweenInfo.new(4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Position = b.Position - UDim2.fromScale(0, 0.15) }):Play()
 	local popped = false
 	b.Activated:Connect(function()
 		if popped then return end
@@ -453,28 +651,41 @@ local function spawnBubble()
 		TweenService:Create(b, TweenInfo.new(0.15), { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
 		task.delay(0.16, b.Destroy, b)
 		Sfx.Play("Slurp", 2, 0.5)
-		local ok, okServer, msg = pcall(function() return Train:InvokeServer("Bubble") end)
-		if ok and okServer then
-			boostEnd = os.clock() + 10
-			showToast(msg or "x2 Strength!", GOOD)
-		end
+		local ok, okServer = pcall(function() return Train:InvokeServer("Bubble") end)
+		if ok and okServer then boostEnd = os.clock() + 3 end
 	end)
-	task.delay(4.5, function() if b.Parent and not popped then b:Destroy() end end)
+	task.delay(4, function() if b.Parent and not popped then b:Destroy() end end)
 end
+
 task.spawn(function()
-	local nextBubble = os.clock() + 5
+	local nextBubble = os.clock() + 4
 	while true do
-		task.wait(0.25)
-		local licking = os.clock() - lastLick < 1.6
-		if not licking then
-			if lolly then lolly:Destroy(); lolly = nil; tongueWeld = nil end
-			nextBubble = os.clock() + 4
-		elseif os.clock() >= nextBubble then
-			nextBubble = os.clock() + math.random(60, 85) / 10
-			spawnBubble()
+		task.wait(0.15)
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local snap = ClientData.Get()
+		if root and not training then
+			local on = onPadLocal(root)
+			if not on then mustStepOff = false end
+			if on and not mustStepOff and snap and (snap.Lollipops or 0) > 0 then enter() end
 		end
-		local left = boostEnd - os.clock()
-		boostLabel.Visible = left > 0
-		if left > 0 then boostLabel.Text = ("⚡ x2 LICKS %ds ⚡"):format(math.ceil(left)) end
+		if training then
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if hum then
+				-- other scripts set walk speed / jump from your stats: keep them at 0 while training
+				if hum.WalkSpeed > 0 then hum:SetAttribute("GymWalk", hum.WalkSpeed); hum.WalkSpeed = 0 end
+				if hum.JumpHeight > 0 then hum:SetAttribute("GymJump", hum.JumpHeight); hum.JumpHeight = 0 end
+				if hum.JumpPower > 0 then hum:SetAttribute("GymJumpP", hum.JumpPower); hum.JumpPower = 0 end
+			end
+			if os.clock() >= nextBubble then
+				nextBubble = os.clock() + math.random(55, 80) / 10
+				spawnBubble()
+			end
+			local left = boostEnd - os.clock()
+			boostLabel.Visible = left > 0
+			if left > 0 then boostLabel.Text = ("⚡ x2 LICKS %ds ⚡"):format(math.ceil(left)) end
+		else
+			nextBubble = os.clock() + 4
+		end
 	end
 end)
