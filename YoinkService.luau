@@ -322,7 +322,10 @@ end
 -- item buffs (not saved: they last seconds). [player] = { luck = clock, speed = clock, magnet = clock }
 local buffs = {}
 local lastAuto = {} -- [player] = os.clock() the last auto tug ended
-local autoTugs = {} -- [player] = { target, done = os.clock() it's won } (Magnet Moth / Auto-Yoink)
+local autoTugs = {} -- [player] = { target, done = os.clock() it's won } (Auto-Yoink)
+local magnetPulls = {} -- [player] = { {target, from, start, glow} } up to 3 bugs flying to you (Magnet Moth)
+local mp_last = {} -- [player] = os.clock() of the last magnet grab
+local MAGNET_PULL = 0.8 -- seconds a bug takes to fly to you
 local function buffOf(player)
 	buffs[player] = buffs[player] or {}
 	return buffs[player]
@@ -612,6 +615,13 @@ function YoinkService.Extend(player, key: string, seconds: number)
 	extend(player, key, seconds)
 end
 -- Ladybug Lucy's wagon (EconomyConfig.Wagon entry)
+-- Studio only: ServerStorage.DevBuff:Fire(player, "magnet", 30) turns a buff on for testing (no coins spent)
+if RunService:IsStudio() then
+	local dev = game:GetService("ServerStorage"):FindFirstChild("DevBuff") or Instance.new("BindableEvent")
+	dev.Name = "DevBuff"
+	dev.Parent = game:GetService("ServerStorage")
+	dev.Event:Connect(function(player, key, seconds) extend(player, key, seconds or 30) end)
+end
 function YoinkService.WagonBuff(player, item)
 	if item.Buff then
 		extend(player, item.Buff, item.Seconds)
@@ -785,6 +795,53 @@ function YoinkService.Start(services, remoteFolder)
 				-- Magnet Moth / Auto-Yoink pass: an "auto tug" on the nearest bug. Nothing is instant: it
 				-- takes the bug's full tug time, and fails if you walk out of reach.
 				local pdata = DataService.Get(plr)
+				-- session 30c: the Magnet Moth pulls up to 3 bugs AT ONCE from far away; each glows purple and
+				-- flies to you over 0.8 s, then it's yours. Runs alongside your own yoinking.
+				if active(plr, "magnet") and root and pdata then
+					local pulls = magnetPulls[plr] or {}
+					magnetPulls[plr] = pulls
+					for i = #pulls, 1, -1 do
+						local mp = pulls[i]
+						if not mp.target.Parent then
+							table.remove(pulls, i)
+						else
+							local k = math.clamp((os.clock() - mp.start) / MAGNET_PULL, 0, 1)
+							local goal = root.Position + Vector3.new(0, 2, 0)
+							mp.target:PivotTo(CFrame.new(mp.from:Lerp(goal, k * k)) * mp.target:GetPivot().Rotation)
+							if k >= 1 then
+								table.remove(pulls, i)
+								if mp.glow then mp.glow:Destroy() end
+								catchBug(plr, mp.target, true)
+							end
+						end
+					end
+					if #pulls < 3 and os.clock() - (mp_last[plr] or 0) >= 0.35 then
+						local reach = Econ.ReachOf(pdata) + 45
+						local best, bd
+						for _, m in folder:GetChildren() do
+							if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") then
+								local dist = (m:GetPivot().Position - root.Position).Magnitude
+								if dist <= reach and (not bd or dist < bd) then best, bd = m, dist end
+							end
+						end
+						if best then
+							mp_last[plr] = os.clock()
+							best:SetAttribute("Busy", true)
+							local glow = Instance.new("Highlight")
+							glow.FillColor = Color3.fromRGB(220, 80, 255)
+							glow.OutlineColor = Color3.fromRGB(255, 255, 255)
+							glow.FillTransparency = 0.2
+							glow.Parent = best
+							table.insert(pulls, { target = best, from = best:GetPivot().Position, start = os.clock(), glow = glow })
+						end
+					end
+				elseif magnetPulls[plr] then
+					for _, mp in magnetPulls[plr] do
+						if mp.target.Parent then mp.target:SetAttribute("Busy", nil) end
+						if mp.glow then mp.glow:Destroy() end
+					end
+					magnetPulls[plr] = nil
+				end
 				local at = autoTugs[plr]
 				if at then
 					if not at.target.Parent then
@@ -807,9 +864,9 @@ function YoinkService.Start(services, remoteFolder)
 				end
 				local auto = pdata ~= nil and Econ.HasPass(pdata, "AutoYoink")
 				if not buffs[plr] and not auto then continue end
-				if root and pdata and (active(plr, "magnet") or auto) and not tugs[plr]
-					and os.clock() - (lastAuto[plr] or 0) >= (if active(plr, "magnet") then 0.1 else 0.5) then
-					local magnet = active(plr, "magnet")
+				if root and pdata and auto and not active(plr, "magnet") and not tugs[plr]
+					and os.clock() - (lastAuto[plr] or 0) >= 0.5 then
+					local magnet = false
 					-- the moth reaches much farther than your tongue
 					local reach = Econ.ReachOf(pdata) + (if magnet then 25 else 0)
 					local best, bd

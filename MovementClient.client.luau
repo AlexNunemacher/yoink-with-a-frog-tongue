@@ -186,11 +186,9 @@ for _, zone in Move.Zones do
 		local f = workspace:WaitForChild("Map"):WaitForChild("Future"):WaitForChild(zone.Island, 60)
 		local lab = f and f:WaitForChild("LockLabel", 30)
 		local sub = lab and lab:FindFirstChild("Sous", true)
-		-- session 30b: each island has a big gateway; its door sinks into the ground (just for you) once
-		-- you have enough 👅. Invisible walls around the island keep everyone else out.
-		local gw = f and f:WaitForChild("Gateway", 30)
-		local door = gw and gw:WaitForChild("GateDoor", 10)
-		if sub then table.insert(islands, { zone = zone, sub = sub, open = nil, door = door, home = door and door.CFrame }) end
+		-- session 30c: no gateway. The island's edge is an invisible line: walk in without enough 👅 and
+		-- GateService sends you back outside (zone.Contains / ReturnTo); with enough you just walk in.
+		if sub then table.insert(islands, { zone = zone, sub = sub, open = nil }) end
 	end)
 end
 local function refreshIslands(snap)
@@ -201,12 +199,6 @@ local function refreshIslands(snap)
 		if isl.open == false and open then
 			notice(("🌸 The %s is open! 🌸"):format(isl.zone.Name), Color3.fromRGB(255, 222, 60))
 			Sfx.Play("Unlock")
-		end
-		if isl.door and isl.open ~= open then
-			local down = isl.home - Vector3.new(0, isl.door.Size.Y + 1, 0)
-			isl.door.CanCollide = not open
-			TweenService:Create(isl.door, TweenInfo.new(if isl.open == nil then 0 else 2.5, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut),
-				{ CFrame = if open then down else isl.home }):Play()
 		end
 		isl.open = open
 	end

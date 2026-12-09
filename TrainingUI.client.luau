@@ -331,6 +331,30 @@ remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function(power)
 	local char = player.Character
 	local head = char and char:FindFirstChild("Head")
 	if not head or type(power) ~= "number" then return end
+	-- session 30c: while training, the "+N 💪" pops rise on the LEFT of the screen (not behind the top text)
+	local gym = pg:FindFirstChild("GymTraining")
+	if gym and gym.Enabled then
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.AnchorPoint = Vector2.new(0.5, 0.5)
+		t.Position = UDim2.new(0.22 + math.random(-4, 4) / 100, 0, 0.55, 0)
+		t.Size = UDim2.fromOffset(220, 50)
+		t.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+		t.TextSize = 40
+		t.TextColor3 = Color3.fromRGB(255, 210, 63)
+		t.Text = "+" .. short(power) .. " 💪"
+		local s = Instance.new("UIStroke")
+		s.Thickness = 4
+		s.Color = Color3.fromRGB(25, 15, 35)
+		s.Parent = t
+		t.Parent = gym
+		TweenService:Create(t, TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = t.Position - UDim2.fromScale(0, 0.14) }):Play()
+		TweenService:Create(t, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6), { TextTransparency = 1 }):Play()
+		TweenService:Create(s, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6), { Transparency = 1 }):Play()
+		task.delay(1.05, t.Destroy, t)
+		Sfx.Play("Slurp", 1.5 + math.random() * 0.2, 0.25)
+		return
+	end
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.fromOffset(160, 40)
 	bb.StudsOffset = Vector3.new(math.random(-10, 10) / 10, 2, 0)
@@ -465,10 +489,14 @@ do
 end
 leaveBtn.Parent = gymGui
 
+local boosted = false -- a x2 bubble is running: a green "x2" sits next to the Strength number
+local lastTopSnap
 local function paintTop(snap)
 	if not snap then return end
+	lastTopSnap = snap
 	local s = snap.Strength or 1
 	topLbl.Text = '💪 STRENGTH: <font color="#FFD23F">' .. short(s) .. "</font>"
+		.. (if boosted then ' <font color="#7CFF6B">x2</font>' else "")
 	-- next goal: the next Strength tier (each tier = bigger critters more often)
 	local tier = Econ.StrengthTier(s)
 	local goal = Econ.StrengthTiers[tier + 1]
@@ -684,8 +712,11 @@ task.spawn(function()
 				spawnBubble()
 			end
 			local left = boostEnd - os.clock()
-			boostLabel.Visible = left > 0
-			if left > 0 then boostLabel.Text = ("⚡ x2 LICKS %ds ⚡"):format(math.ceil(left)) end
+			boostLabel.Visible = false -- (session 30c: no "x2 LICKS" text; the x2 sits by the Strength number)
+			if (left > 0) ~= boosted then
+				boosted = left > 0
+				paintTop(lastTopSnap)
+			end
 		else
 			nextBubble = os.clock() + 4
 		end

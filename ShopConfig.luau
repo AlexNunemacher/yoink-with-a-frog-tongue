@@ -17,13 +17,13 @@ local ShopConfig = {}
 -- gamepasses (bought once, forever). Order = the Pass_1..7 cards in the shop.
 ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "BigBelly", "x2Strength" }
 ShopConfig.Passes = {
-	x2Coins = { Name = "x2 Coins", Robux = 149, Id = 0, Blurb = "Your pond earns double coins, forever." },
-	x2Tongue = { Name = "x2 Tongue Length", Robux = 149, Id = 0, Blurb = "Every bug gives double tongue." },
-	AutoYoink = { Name = "Auto-Yoink", Robux = 199, Id = 0, Blurb = "Tugs in the bugs near you for you, forever." },
-	VIPPond = { Name = "VIP Pond", Robux = 249, Id = 0, Blurb = "+10 pond slots, forever." },
-	RainbowTongue = { Name = "Rainbow Tongue", Robux = 99, Id = 0, Blurb = "A shiny rainbow tongue skin." },
-	BigBelly = { Name = "Big Belly", Robux = 99, Id = 0, Blurb = "Carry 3 more critters at once." },
-	x2Strength = { Name = "x2 Strength Training", Robux = 149, Id = 0, Blurb = "Every lollipop lick counts twice." },
+	x2Coins = { Name = "x2 Coins", Robux = 149, Id = 2114935238, Blurb = "Your pond earns double coins, forever." },
+	x2Tongue = { Name = "x2 Tongue Length", Robux = 149, Id = 2113857348, Blurb = "Every bug gives double tongue." },
+	AutoYoink = { Name = "Auto-Yoink", Robux = 199, Id = 2114749214, Blurb = "Tugs in the bugs near you for you, forever." },
+	VIPPond = { Name = "VIP Pond", Robux = 249, Id = 2113281386, Blurb = "+10 pond slots, forever." },
+	RainbowTongue = { Name = "Rainbow Tongue", Robux = 99, Id = 2115097424, Blurb = "A shiny rainbow tongue skin." },
+	BigBelly = { Name = "Big Belly", Robux = 99, Id = 2114399347, Blurb = "Carry 3 more critters at once." },
+	x2Strength = { Name = "x2 Strength Training", Robux = 149, Id = 2114441328, Blurb = "Every lollipop lick counts twice." },
 }
 ShopConfig.VIP_SLOTS = 10
 ShopConfig.BIG_BELLY = 3
