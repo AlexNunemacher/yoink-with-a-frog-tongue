@@ -41,6 +41,8 @@ return {
 	Receipts = {}, -- last Robux receipt ids already granted (so a retry never gives twice)
 	Skin = "", -- tongue skin being worn: "" (Classic) or a ShopConfig.TongueSkins name
 	OwnedSkins = {}, -- [skin name] = true (Tongue Tailor, session 29)
+	FrogSkin = "", -- frog skin being worn: "" (your own avatar) or a ShopConfig.FrogSkins name (session 33)
+	OwnedFrogSkins = {}, -- [frog skin name] = true
 
 	Settings = {
 		Musique = true,

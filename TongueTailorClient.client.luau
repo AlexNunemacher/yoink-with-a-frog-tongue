@@ -4,6 +4,9 @@
 	ShopConfig.TongueSkins: a tongue swatch in the skin's colour, name, rarity, and one button:
 	  EQUIPPED (grey) / EQUIP (blue) / coin picture + price (always green, session 32) / ROBUX (opens the Shop).
 	Tapping a card selects it (yellow border); the button asks Remotes.TongueSkin to buy and/or wear it.
+	Session 33: two tabs on top, 👅 TONGUES and 🐸 FROGS. The Frogs tab is a copy of the card grid showing
+	ShopConfig.FrogSkins (a little frog face in the skin colour; "Your Avatar" shows your headshot), bought/worn
+	through Remotes.FrogSkin. ShopService paints your character.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +24,11 @@ local SkinRemote = remotes:WaitForChild("TongueSkin", 30)
 
 local gui = pg:WaitForChild("MenuTongueTailor")
 local grid = gui:WaitForChild("Fenetre"):WaitForChild("Corps"):WaitForChild("Grille")
+local corps = grid.Parent
+local FrogRemote = remotes:WaitForChild("FrogSkin", 30)
+for i = 1, 8 do grid:WaitForChild("Carte_" .. i, 10) end
+local frogGrid = corps:FindFirstChild("GrilleFrog") or grid:Clone()
+frogGrid.Name = "GrilleFrog"
 local SEL = Color3.fromRGB(255, 230, 60)
 local selected = nil
 local rainbowSwatches = {}
@@ -173,6 +181,206 @@ for _, e in cards do
 		end)
 	end
 end
+
+---------------------------------------------------------------- Frogs tab (session 33)
+local DARK = Color3.fromRGB(40, 15, 30)
+local function round(g, r) local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(r or 0.5, 0); c.Parent = g end
+local function stroke(g) local s = Instance.new("UIStroke"); s.Thickness = 3; s.Color = DARK; s.Parent = g end
+-- a little frog face drawn with frames: head, two eyes on top, a smile, pink cheeks
+local function frogFace(parent, skin, z)
+	local old = parent:FindFirstChild("FrogFace")
+	if old then old:Destroy() end
+	local face = Instance.new("Frame")
+	face.Name = "FrogFace"
+	face.AnchorPoint = Vector2.new(0.5, 0.5)
+	face.Position = UDim2.fromScale(0.5, 0.5)
+	face.Size = UDim2.fromScale(0.56, 0.36)
+	face.BackgroundColor3 = skin.Color
+	face.ZIndex = z
+	round(face, 0.45); stroke(face)
+	if skin.Neon then
+		local g = Instance.new("UIGradient")
+		g.Color = ColorSequence.new(skin.Color:Lerp(Color3.new(1, 1, 1), 0.4), skin.Color)
+		g.Rotation = 90
+		g.Parent = face
+	end
+	for _, side in { -1, 1 } do
+		local ball = Instance.new("Frame")
+		ball.AnchorPoint = Vector2.new(0.5, 0.5)
+		ball.Position = UDim2.fromScale(0.5 + side * 0.26, -0.05)
+		ball.Size = UDim2.fromScale(0.42, 0.66)
+		ball.BackgroundColor3 = skin.Color
+		ball.ZIndex = z + 1
+		round(ball); stroke(ball)
+		ball.Parent = face
+		local white = Instance.new("Frame")
+		white.AnchorPoint = Vector2.new(0.5, 0.5)
+		white.Position = UDim2.fromScale(0.5, 0.45)
+		white.Size = UDim2.fromScale(0.7, 0.7)
+		white.BackgroundColor3 = skin.Eye or Color3.fromRGB(255, 255, 255)
+		white.ZIndex = z + 2
+		round(white)
+		white.Parent = ball
+		local pupil = Instance.new("Frame")
+		pupil.AnchorPoint = Vector2.new(0.5, 0.5)
+		pupil.Position = UDim2.fromScale(0.5, 0.55)
+		pupil.Size = UDim2.fromScale(0.45, 0.5)
+		pupil.BackgroundColor3 = Color3.fromRGB(25, 20, 20)
+		pupil.ZIndex = z + 3
+		round(pupil)
+		pupil.Parent = white
+		local cheek = Instance.new("Frame")
+		cheek.AnchorPoint = Vector2.new(0.5, 0.5)
+		cheek.Position = UDim2.fromScale(0.5 + side * 0.33, 0.62)
+		cheek.Size = UDim2.fromScale(0.16, 0.16)
+		cheek.BackgroundColor3 = Color3.fromRGB(255, 140, 170)
+		cheek.BackgroundTransparency = 0.2
+		cheek.ZIndex = z + 1
+		round(cheek)
+		cheek.Parent = face
+	end
+	local smile = Instance.new("Frame")
+	smile.AnchorPoint = Vector2.new(0.5, 0.5)
+	smile.Position = UDim2.fromScale(0.5, 0.66)
+	smile.Size = UDim2.fromScale(0.36, 0.08)
+	smile.BackgroundColor3 = DARK
+	smile.ZIndex = z + 1
+	round(smile)
+	smile.Parent = face
+	if skin.Spots then
+		for k, p in { { 0.2, 0.35 }, { 0.78, 0.3 }, { 0.62, 0.84 } } do
+			local s = Instance.new("Frame")
+			s.AnchorPoint = Vector2.new(0.5, 0.5)
+			s.Position = UDim2.fromScale(p[1], p[2])
+			s.Size = UDim2.fromScale(0.1, 0.16)
+			s.BackgroundColor3 = skin.Spots
+			s.ZIndex = z + 1
+			round(s)
+			s.Parent = face
+		end
+	end
+	face.Parent = parent
+	return face
+end
+
+frogGrid.Visible = false
+frogGrid.Parent = corps
+local frogCards = {}
+for i, skin in Shop.FrogSkins do
+	local card = frogGrid:FindFirstChild("Carte_" .. i)
+	if not card then continue end
+	local case = card:FindFirstChild("Case")
+	local icon = case and case:FindFirstChild("Icone")
+	if skin.Name == "None" then
+		if icon then
+			icon.ImageTransparency = 0
+			task.spawn(function()
+				local ok, img = pcall(Players.GetUserThumbnailAsync, Players, player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+				if ok then icon.Image = img end
+			end)
+		end
+	else
+		if icon then icon.ImageTransparency = 1 end
+		frogFace(case or card, skin, (icon and icon.ZIndex or 3) + 1)
+	end
+	if case then
+		local nom = case:FindFirstChild("Nom")
+		if nom then nom.Text = skin.Display end
+		local et = case:FindFirstChild("Etiquette")
+		if et then
+			et.Text = skin.Rarity
+			et.TextColor3 = (Yoink.RARITY_COLORS and Yoink.RARITY_COLORS[skin.Rarity]) or et.TextColor3
+		end
+	end
+	local btn
+	for _, ch in card:GetChildren() do if ch:IsA("GuiButton") and ch ~= case then btn = ch end end
+	frogCards[i] = { card = card, case = case, skin = skin, btn = btn }
+end
+local selectedFrog = nil
+local function paintFrogs(snap)
+	if not snap then return end
+	local wearing = if (snap.FrogSkin or "") == "" then "None" else snap.FrogSkin
+	for _, e in frogCards do
+		local s = e.skin
+		local owned = Shop.OwnsFrogSkin(snap, s.Name)
+		local on = wearing == s.Name
+		local coche = e.case and e.case:FindFirstChild("Coche")
+		if coche then coche.Visible = on end
+		local lock = e.case and e.case:FindFirstChild("Cadenas")
+		if lock then lock.Visible = not owned end
+		local st = e.card:FindFirstChild("SelStroke") or Instance.new("UIStroke")
+		st.Name = "SelStroke"
+		st.Color = SEL
+		st.Thickness = 5
+		st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		st.Enabled = selectedFrog == s.Name or (selectedFrog == nil and on)
+		st.Parent = e.card
+		if e.btn then
+			local text, theme, image
+			if on then text, theme = "EQUIPPED", "gris"
+			elseif owned then text, theme = "EQUIP", "blue"
+			elseif s.Robux then text, theme, image = "ROBUX", "robux", ROBUX_IMAGE
+			else text, theme, image = Econ.Short(s.Coins), "green", COIN_IMAGE end
+			setIcon(e.btn, image)
+			setText(e.btn, text)
+			pcall(UI.Recolor, e.btn, theme)
+		end
+	end
+end
+for _, e in frogCards do
+	if e.case and e.case:IsA("GuiButton") then
+		e.case.Activated:Connect(function() selectedFrog = e.skin.Name; paintFrogs(ClientData.Get()) end)
+	end
+	if e.btn and e.btn:IsA("GuiButton") then
+		e.btn.Activated:Connect(function()
+			selectedFrog = e.skin.Name
+			local snap = ClientData.Get()
+			if snap and e.skin.Robux and not Shop.OwnsFrogSkin(snap, e.skin.Name) then
+				local shop = pg:FindFirstChild("MenuShop")
+				local b = shop and shop:FindFirstChild("Basculer")
+				if b then b:Fire(true) end
+				return
+			end
+			if not FrogRemote then return end
+			local ok, msg = FrogRemote:InvokeServer(e.skin.Name)
+			if msg and msg ~= "" then banner(msg, if ok then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 170, 170)) end
+		end)
+	end
+end
+
+-- the two tabs: copies of a card button, above the grids (the grids move down to make room)
+local TAB_H = 46
+local tabs = {}
+local function showTab(which)
+	grid.Visible = which == "Tongue"
+	frogGrid.Visible = which == "Frog"
+	for k, b in tabs do pcall(UI.Recolor, b, if k == which then "yellow" else "gris") end
+end
+local template = (cards[1] and cards[1].btn) or (frogCards[1] and frogCards[1].btn)
+if template and not corps:FindFirstChild("Onglet_Tongue") then
+	for _, g in { grid, frogGrid } do
+		g.Position = UDim2.new(g.Position.X.Scale, g.Position.X.Offset, 0, 4 + TAB_H + 6)
+		g.Size = UDim2.new(g.Size.X.Scale, g.Size.X.Offset, 1, -(4 + TAB_H + 10))
+	end
+	for i, t in { { "Tongue", "👅 TONGUES" }, { "Frog", "🐸 FROGS" } } do
+		local b = template:Clone()
+		b.Name = "Onglet_" .. t[1]
+		local ic = b:FindFirstChild("Icone")
+		if ic then ic:Destroy() end
+		b.AnchorPoint = Vector2.zero
+		b.Position = UDim2.fromOffset(10 + (i - 1) * 186, 4)
+		b.Size = UDim2.fromOffset(176, TAB_H)
+		b.Parent = corps
+		setIcon(b, nil)
+		setText(b, t[2])
+		b.Activated:Connect(function() showTab(t[1]) end)
+		tabs[t[1]] = b
+	end
+	showTab("Tongue")
+end
+
+ClientData.Changed:Connect(paintFrogs)
+task.spawn(function() paintFrogs(ClientData.Get()) end)
 
 ClientData.Changed:Connect(paint)
 task.spawn(function() paint(ClientData.Get()) end)

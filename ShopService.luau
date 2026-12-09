@@ -91,6 +91,101 @@ end
 local function setSkin(player, d)
 	local skin = if d.Skin ~= "" then d.Skin elseif Shop.HasPass(d, "RainbowTongue") then "Rainbow" else ""
 	if player:GetAttribute("TongueSkin") ~= skin then player:SetAttribute("TongueSkin", skin) end
+	local frog = d.FrogSkin or ""
+	if player:GetAttribute("FrogSkin") ~= frog then player:SetAttribute("FrogSkin", frog) end
+end
+
+-- Frog skins (session 33): paint the avatar as a frog. Clothes go into a hidden folder, body parts take the skin
+-- colour (belly on the torso), two big frog eyes sit on top of the head, spotty skins get spots.
+-- Everything is undone when you go back to "Your Avatar".
+local FROG_TAG = "FrogSkinParts"
+local function frogPart(parent, name, size, color, weldTo, offset, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Shape = Enum.PartType.Ball
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.CanCollide, p.CanTouch, p.CanQuery, p.Massless = false, false, false, true
+	p.CFrame = weldTo.CFrame * offset
+	local w = Instance.new("WeldConstraint")
+	w.Part0, w.Part1 = weldTo, p
+	w.Parent = p
+	p.Parent = parent
+	return p
+end
+local function dressFrog(player)
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	if not (char and head) then return end
+	local name = player:GetAttribute("FrogSkin") or ""
+	local s = if name ~= "" then Shop.FrogSkin(name) else nil
+	if s and s.Name == "None" then s = nil end
+	local old = char:FindFirstChild(FROG_TAG)
+	if old then old:Destroy() end
+	local hidden = char:FindFirstChild("FrogHiddenClothes")
+	-- body parts: remember the real colour once, then paint or restore
+	for _, p in char:GetChildren() do
+		if not p:IsA("BasePart") or p.Name == "HumanoidRootPart" then continue end
+		if s then
+			if p:GetAttribute("FrogOrigColor") == nil then
+				p:SetAttribute("FrogOrigColor", p.Color)
+				p:SetAttribute("FrogOrigMaterial", p.Material.Name)
+			end
+			local torso = p.Name == "UpperTorso" or p.Name == "LowerTorso" or p.Name == "Torso"
+			p.Color = if torso and s.Belly then s.Belly else s.Color
+			p.Material = Enum.Material.SmoothPlastic
+		elseif p:GetAttribute("FrogOrigColor") ~= nil then
+			p.Color = p:GetAttribute("FrogOrigColor")
+			p.Material = Enum.Material[p:GetAttribute("FrogOrigMaterial")] or Enum.Material.Plastic
+			p:SetAttribute("FrogOrigColor", nil)
+			p:SetAttribute("FrogOrigMaterial", nil)
+		end
+	end
+	-- BodyColors would paint the real colours back on the next appearance refresh: turn it off while a skin is on
+	local bc = char:FindFirstChildOfClass("BodyColors") or (hidden and hidden:FindFirstChildOfClass("BodyColors"))
+	-- clothes: hidden while a skin is on (they only draw when they sit right in the character)
+	if s then
+		if not hidden then
+			hidden = Instance.new("Folder")
+			hidden.Name = "FrogHiddenClothes"
+			hidden.Parent = char
+		end
+		for _, c in char:GetChildren() do
+			if c:IsA("Shirt") or c:IsA("Pants") or c:IsA("ShirtGraphic") or c:IsA("BodyColors") then c.Parent = hidden end
+		end
+	elseif hidden then
+		for _, c in hidden:GetChildren() do c.Parent = char end
+		hidden:Destroy()
+	end
+	if not s then return end
+	-- the frog bits
+	local f = Instance.new("Folder")
+	f.Name = FROG_TAG
+	local hs = head.Size
+	local eye = math.max(hs.X, hs.Z) * 0.5
+	local glow = if s.Neon then Enum.Material.Neon else nil
+	for _, side in { -1, 1 } do
+		local ball = frogPart(f, "FrogEye", Vector3.one * eye, s.Color, head, CFrame.new(side * hs.X * 0.3, hs.Y * 0.5, -hs.Z * 0.05))
+		local white = frogPart(f, "EyeWhite", Vector3.one * eye * 0.72, s.Eye or Color3.fromRGB(255, 255, 255), ball, CFrame.new(0, eye * 0.08, -eye * 0.22), glow)
+		frogPart(f, "Pupil", Vector3.one * eye * 0.36, Color3.fromRGB(25, 20, 20), white, CFrame.new(0, 0, -eye * 0.2))
+		frogPart(f, "Shine", Vector3.one * eye * 0.12, Color3.fromRGB(255, 255, 255), white, CFrame.new(side * -eye * 0.08, eye * 0.1, -eye * 0.32), Enum.Material.Neon)
+	end
+	if s.Spots then
+		local rng = Random.new(#s.Name * 31)
+		for _, p in char:GetChildren() do
+			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Name ~= "Head" then
+				local n = if p.Size.Magnitude > 2.2 then 3 else 1
+				for _ = 1, n do
+					local r = math.min(p.Size.X, p.Size.Y, p.Size.Z) * rng:NextNumber(0.35, 0.55)
+					local face = if rng:NextNumber() < 0.5 then -1 else 1
+					frogPart(f, "Spot", Vector3.new(r, r, r * 0.35), s.Spots, p,
+						CFrame.new(rng:NextNumber(-0.3, 0.3) * p.Size.X, rng:NextNumber(-0.3, 0.3) * p.Size.Y, face * p.Size.Z * 0.5), glow)
+				end
+			end
+		end
+	end
+	f.Parent = char
 end
 
 local function giveLine(player, line, lines)
@@ -138,6 +233,10 @@ local function giveLine(player, line, lines)
 			d.Skin = line.Skin
 			d.OwnedSkins = d.OwnedSkins or {}
 			d.OwnedSkins[line.Skin] = true
+			if line.Skin == "Golden" then -- the Golden tongue comes with the Golden Frog skin (session 33)
+				d.OwnedFrogSkins = d.OwnedFrogSkins or {}
+				d.OwnedFrogSkins.Golden = true
+			end
 		end)
 		table.insert(lines, "✨ " .. line.Skin .. " Tongue skin")
 	end
@@ -490,6 +589,50 @@ function ShopService.Start(services, remoteFolder)
 		return true, "✨ New tongue: " .. s.Display .. "!"
 	end
 	Players.PlayerRemoving:Connect(function(p) lastSkin[p] = nil end)
+
+	-- Tongue Tailor, Frog tab (session 33): ("Frog skin name") -> buy with coins if needed, then wear it
+	local frogRemote = remotes:FindFirstChild("FrogSkin") or Instance.new("RemoteFunction")
+	frogRemote.Name = "FrogSkin"
+	frogRemote.Parent = remotes
+	local lastFrog = {}
+	frogRemote.OnServerInvoke = function(player, name)
+		local t = os.clock()
+		if t - (lastFrog[player] or 0) < 0.4 or type(name) ~= "string" then return false, "" end
+		lastFrog[player] = t
+		local d = DataService.Get(player)
+		local s = Shop.FrogSkin(name)
+		if not d or s.Name ~= name then return false, "" end
+		local wear = if name == "None" then "" else name
+		if Shop.OwnsFrogSkin(d, name) then
+			DataService.Update(player, function(dd) dd.FrogSkin = wear end)
+			setSkin(player, DataService.Get(player))
+			return true, if wear == "" then "🙂 Back to your own avatar" else "🐸 You're a " .. s.Display .. "!"
+		end
+		if s.Robux then return false, "Get it with the " .. s.Robux .. " in the 🛒 Shop" end
+		if d.Coins < s.Coins then return false, ("Need %s coins (you have %s)"):format(Econ.Short(s.Coins), Econ.Short(d.Coins)) end
+		DataService.Update(player, function(dd)
+			dd.Coins -= s.Coins
+			dd.OwnedFrogSkins = dd.OwnedFrogSkins or {}
+			dd.OwnedFrogSkins[name] = true
+			dd.FrogSkin = wear
+		end)
+		setSkin(player, DataService.Get(player))
+		return true, "✨ New frog skin: " .. s.Display .. "!"
+	end
+	-- dress every character: on spawn (after the avatar loads) and whenever the skin changes
+	local function hookFrog(plr)
+		plr:GetAttributeChangedSignal("FrogSkin"):Connect(function() dressFrog(plr) end)
+		plr.CharacterAppearanceLoaded:Connect(function() dressFrog(plr) end)
+		plr.CharacterAdded:Connect(function(char)
+			char:WaitForChild("Head", 10)
+			task.wait(1)
+			if plr.Character == char then dressFrog(plr) end
+		end)
+		if plr.Character then dressFrog(plr) end
+	end
+	Players.PlayerAdded:Connect(hookFrog)
+	for _, plr in Players:GetPlayers() do hookFrog(plr) end
+	Players.PlayerRemoving:Connect(function(p) lastFrog[p] = nil end)
 
 	-- Ladybug Lucy's wagon: coin boosts priced at a few minutes of your income
 	local wagonRemote = remotes:FindFirstChild("WagonBuy") or Instance.new("RemoteFunction")

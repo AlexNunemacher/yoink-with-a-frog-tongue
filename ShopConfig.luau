@@ -208,4 +208,29 @@ function ShopConfig.OwnsSkin(d, name: string): boolean
 	return false
 end
 
+
+-- Frog skins (session 33): the second tab of the Tongue Tailor. They paint your avatar as a frog: body colour,
+-- clothes hidden, big frog eyes on top of the head (ShopService dresses the character, so everyone sees it).
+-- Name "None" = your own avatar (data.FrogSkin = ""). Golden comes with the Big Frog Bundle (with the Golden tongue).
+ShopConfig.FrogSkins = {
+	{ Name = "None", Display = "Your Avatar", Rarity = "Common", Coins = 0, Color = Color3.fromRGB(255, 220, 180) },
+	{ Name = "Pond", Display = "Pond Green", Rarity = "Common", Coins = 1_000, Color = Color3.fromRGB(70, 180, 70), Belly = Color3.fromRGB(200, 235, 140) },
+	{ Name = "Tree", Display = "Tree Frog", Rarity = "Uncommon", Coins = 8_000, Color = Color3.fromRGB(120, 225, 60), Belly = Color3.fromRGB(235, 245, 200), Eye = Color3.fromRGB(230, 40, 40) },
+	{ Name = "Toad", Display = "Bumpy Toad", Rarity = "Rare", Coins = 60_000, Color = Color3.fromRGB(150, 110, 70), Belly = Color3.fromRGB(220, 195, 150), Spots = Color3.fromRGB(105, 75, 45), Eye = Color3.fromRGB(230, 160, 40) },
+	{ Name = "Dart", Display = "Poison Dart", Rarity = "Epic", Coins = 600_000, Color = Color3.fromRGB(40, 120, 255), Spots = Color3.fromRGB(20, 20, 30), Neon = true },
+	{ Name = "Lava", Display = "Lava Frog", Rarity = "Legendary", Coins = 7_500_000, Color = Color3.fromRGB(255, 90, 30), Spots = Color3.fromRGB(255, 220, 60), Eye = Color3.fromRGB(255, 230, 80), Neon = true },
+	{ Name = "Golden", Display = "Golden Frog", Rarity = "Legendary", Robux = "Big Frog Bundle", Color = Color3.fromRGB(255, 205, 50), Belly = Color3.fromRGB(255, 240, 160), Neon = true },
+	{ Name = "Cosmic", Display = "Cosmic Frog", Rarity = "Mythic", Coins = 75_000_000, Color = Color3.fromRGB(110, 60, 230), Spots = Color3.fromRGB(255, 255, 255), Eye = Color3.fromRGB(120, 255, 255), Neon = true },
+}
+function ShopConfig.FrogSkin(name: string?)
+	for _, s in ShopConfig.FrogSkins do if s.Name == name then return s end end
+	return ShopConfig.FrogSkins[1]
+end
+function ShopConfig.OwnsFrogSkin(d, name: string): boolean
+	if ShopConfig.FrogSkin(name).Name == "None" then return true end
+	if d.OwnedFrogSkins and d.OwnedFrogSkins[name] then return true end
+	if name == "Golden" then return ShopConfig.OwnsSkin(d, "Golden") or (d.OwnedSkins ~= nil and d.OwnedSkins.Golden == true) end
+	return false
+end
+
 return ShopConfig
