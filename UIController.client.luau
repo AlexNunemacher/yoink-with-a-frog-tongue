@@ -125,6 +125,29 @@ bindHud(left:FindFirstChild("DailyStreak"), "MenuDaily")
 bindHud(left:FindFirstChild("Shop"), "MenuShop")
 bindHud(left:FindFirstChild("Frogedex"), "MenuFrogedex")
 bindHud(left:FindFirstChild("Evolve"), "MenuEvolve")
+-- session 33: Evolve (rebirth) sits next to Shop; Frogedex and the new Quests button go under them
+do
+	local shopBtn, evo, dex = left:FindFirstChild("Shop"), left:FindFirstChild("Evolve"), left:FindFirstChild("Frogedex")
+	if shopBtn and evo and dex then
+		evo.Visible = true
+		evo.Position = dex.Position -- the spot right of Shop
+		dex.Position = UDim2.new(shopBtn.Position.X.Scale, shopBtn.Position.X.Offset, shopBtn.Position.Y.Scale, shopBtn.Position.Y.Offset + 114)
+		local quests = left:FindFirstChild("Quests") or dex:Clone()
+		quests.Name = "Quests"
+		quests.Position = UDim2.new(evo.Position.X.Scale, evo.Position.X.Offset, dex.Position.Y.Scale, dex.Position.Y.Offset)
+		for _, t in quests:GetDescendants() do
+			if t:IsA("TextLabel") and t.Text == "Frogedex" then t.Text = "Quests" end
+			if t:IsA("ImageLabel") and t.Name == "Icone" then
+				t.ImageTransparency = 1
+				local e = t:FindFirstChild("Emoji") or Instance.new("TextLabel")
+				e.Name = "Emoji"; e.BackgroundTransparency = 1; e.Size = UDim2.fromScale(1, 1); e.TextScaled = true; e.Text = "📜"
+				e.Parent = t
+			end
+		end
+		quests.Parent = left
+		bindHud(quests, "MenuQuests")
+	end
+end
 local right = pg.HudRight.Panneau
 bindHud(right:FindFirstChild("Critters"), "MenuCritters")
 bindHud(right:FindFirstChild("StarterPack"), "MenuStarterPack")

@@ -31,6 +31,8 @@ return {
 	Tutorial = 0, -- last finished tutorial step (0..8)
 	TutorialProgress = 0, -- count toward the current step's goal (e.g. 3 of 5 bugs)
 	Daily = { Streak = 0, LastClaim = 0 },
+	Quests = { Day = 0, List = {}, Claimed = {} }, -- session 33: Daily Quests (ShopService), List = { Kind, Arg?, Zone?, Goal, Have }
+	Playtime = { Day = 0, Secs = 0, Start = 0, Claimed = {} }, -- session 33: minutes played today -> Playtime rewards
 	FirstJoin = 0, -- os.time() of the first session (Starter Pack 72h timer)
 	Codes = {}, -- [CODE] = true once redeemed
 	Purchases = {}, -- [ShopConfig product key] = times bought (Phase 9)

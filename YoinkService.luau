@@ -422,6 +422,12 @@ end
 
 local remotes -- set in Start
 
+-- session 33: Daily Quests count catches (ShopService listens on ServerStorage.QuestProgress)
+local function questProgress(player, kind, info)
+	local ev = game:GetService("ServerStorage"):FindFirstChild("QuestProgress")
+	if ev then ev:Fire(player, kind, info) end
+end
+
 local catchBug, useItem, catchDecor -- defined below (endTug wins any kind of thing)
 local function endTug(player, won)
 	local s = tugs[player]
@@ -480,6 +486,7 @@ local function endTug(player, won)
 			advanceTutorial(d, "Critter")
 		end)
 		if full then catch = { Full = true } end
+		if catch and not full then questProgress(player, "Critter", catch) end
 		if usedLucky and catch then
 			task.delay(1.5, function()
 				if player.Parent then remotes.Notice:FireClient(player, "🍀 Lucky Yoink used! (" .. usedLucky .. " left)") end
@@ -523,6 +530,7 @@ function catchBug(player, target, auto)
 		advanceTutorial(d, "Bug")
 	end)
 	if auto then remotes.YoinkFx:FireAllClients(player, target:GetPivot().Position, gain) end
+	questProgress(player, "Bug")
 	task.delay(Config.TONGUE_OUT, removeAndRespawn, target) -- let the tongue reach it first
 	return gain, kind
 end

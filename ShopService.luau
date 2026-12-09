@@ -310,6 +310,151 @@ function ShopService.Start(services, remoteFolder)
 		return true, day
 	end
 
+	-- session 33: Daily Quests (MenuQuests, QuestsClient) + Playtime rewards (MenuDaily, DailyClient)
+	local rarityRank, sizeRank = {}, {}
+	for i, r in Config.RARITY_ORDER do rarityRank[r] = i end
+	for i, s in Config.Sizes do sizeRank[s.Name] = i end
+	local function today() return math.floor(os.time() / 86400) end
+	local function makeQuests(d, day)
+		local r = Random.new(day * 7919 + (d.FirstJoin or 0) % 100003)
+		local zone = bestZone(d)
+		local list = {}
+		local species = {}
+		for name, c in Config.Critters do
+			if c.Zone == zone and (c.Rarity == "Common" or c.Rarity == "Uncommon") then table.insert(species, name) end
+		end
+		table.sort(species)
+		if #species > 0 then
+			table.insert(list, { Kind = "Species", Arg = species[r:NextInteger(1, #species)], Zone = zone, Goal = r:NextInteger(3, 6), Have = 0 })
+		end
+		local rar = if zone >= 4 then "Epic" else "Rare"
+		table.insert(list, { Kind = "Rarity", Arg = rar, Goal = if rar == "Epic" then r:NextInteger(2, 3) else r:NextInteger(3, 5), Have = 0 })
+		if r:NextNumber() < 0.5 then
+			table.insert(list, { Kind = "Size", Arg = "Big", Goal = r:NextInteger(2, 4), Have = 0 })
+		else
+			table.insert(list, { Kind = "Bugs", Goal = r:NextInteger(2, 6) * 25, Have = 0 })
+		end
+		return list
+	end
+	local playJoin, playBase = {}, {}
+	-- new day: fresh quests and playtime (call inside DataService.Update)
+	local function rollDay(player, d)
+		local day = today()
+		d.Quests = d.Quests or {}
+		if d.Quests.Day ~= day or not d.Quests.List or #d.Quests.List == 0 then
+			d.Quests.Day = day
+			d.Quests.List = makeQuests(d, day)
+			d.Quests.Claimed = {}
+		end
+		d.Playtime = d.Playtime or {}
+		if d.Playtime.Day ~= day then
+			d.Playtime.Day = day
+			d.Playtime.Secs = 0
+			d.Playtime.Claimed = {}
+			playBase[player] = 0
+			playJoin[player] = os.time()
+		end
+		local secs = (playBase[player] or d.Playtime.Secs or 0) + (os.time() - (playJoin[player] or os.time()))
+		d.Playtime.Secs = secs
+		d.Playtime.Start = os.time() - secs -- the client counts up from this
+	end
+	local function startPlaytime(player)
+		-- DataService may not know the player yet (its PlayerAdded can run after this one): wait for the data
+		local d
+		for _ = 1, 60 do
+			d = DataService.Get(player) or DataService.WaitFor(player)
+			if d or not player.Parent then break end
+			task.wait(0.5)
+		end
+		if not d or not player.Parent then return end
+		playBase[player] = if d.Playtime and d.Playtime.Day == today() then (d.Playtime.Secs or 0) else 0
+		playJoin[player] = os.time()
+		DataService.Update(player, function(dd) rollDay(player, dd) end)
+	end
+	Players.PlayerAdded:Connect(startPlaytime)
+	for _, plr in Players:GetPlayers() do task.spawn(startPlaytime, plr) end
+	Players.PlayerRemoving:Connect(function(plr)
+		if playJoin[plr] and DataService.Get(plr) then
+			pcall(DataService.Update, plr, function(dd) rollDay(plr, dd) end)
+		end
+		playJoin[plr], playBase[plr] = nil, nil
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(60)
+			for plr in playJoin do
+				if plr.Parent and DataService.Get(plr) then DataService.Update(plr, function(dd) rollDay(plr, dd) end) end
+			end
+		end
+	end)
+
+	-- progress: YoinkService fires ServerStorage.QuestProgress (player, "Critter", catch) / (player, "Bug")
+	local ServerStorage = game:GetService("ServerStorage")
+	local progress = ServerStorage:FindFirstChild("QuestProgress") or Instance.new("BindableEvent")
+	progress.Name = "QuestProgress"
+	progress.Parent = ServerStorage
+	progress.Event:Connect(function(player, kind, info)
+		if not (player and player.Parent and DataService.Get(player)) then return end
+		local finished = {}
+		DataService.Update(player, function(d)
+			rollDay(player, d)
+			for _, q in d.Quests.List do
+				if q.Have >= q.Goal then continue end
+				local hit = false
+				if kind == "Bug" then
+					hit = q.Kind == "Bugs"
+				elseif kind == "Critter" and info then
+					if q.Kind == "Species" then hit = info.Kind == q.Arg or info.Name == q.Arg
+					elseif q.Kind == "Rarity" then hit = (rarityRank[info.Rarity] or 0) >= (rarityRank[q.Arg] or 99)
+					elseif q.Kind == "Size" then hit = (sizeRank[info.Size] or 0) >= (sizeRank[q.Arg] or 99) end
+				end
+				if hit then
+					q.Have = math.min(q.Goal, q.Have + 1)
+					if q.Have >= q.Goal then table.insert(finished, q) end
+				end
+			end
+		end)
+		if #finished > 0 then notice(player, "📜 Daily Quest complete! Visit Grandpa Toad for your reward") end
+	end)
+
+	local lastQuest = {}
+	local questRemote = remotes:FindFirstChild("ClaimQuest") or Instance.new("RemoteFunction")
+	questRemote.Name = "ClaimQuest"
+	questRemote.Parent = remotes
+	-- ("Quest", tier) claims Daily Quest reward tier 1-3; ("Play", i) claims playtime reward i
+	questRemote.OnServerInvoke = function(player, what, i)
+		local t = os.clock()
+		if t - (lastQuest[player] or 0) < 0.5 or type(i) ~= "number" then return false, "" end
+		lastQuest[player] = t
+		local d = DataService.Get(player)
+		if not d then return false, "Still loading..." end
+		local reward, msg
+		DataService.Update(player, function(dd)
+			rollDay(player, dd)
+			local key = tostring(i)
+			if what == "Quest" then
+				reward = Shop.QuestRewards[i]
+				if not reward then return end
+				local done = 0
+				for _, q in dd.Quests.List do if q.Have >= q.Goal then done += 1 end end
+				if dd.Quests.Claimed[key] then reward, msg = nil, "Already claimed!"
+				elseif done < i then reward, msg = nil, "Finish " .. i .. " quest" .. (if i > 1 then "s" else "") .. " first!"
+				else dd.Quests.Claimed[key] = true end
+			elseif what == "Play" then
+				reward = Shop.Playtime[i]
+				if not reward then return end
+				if dd.Playtime.Claimed[key] then reward, msg = nil, "Already claimed!"
+				elseif dd.Playtime.Secs < reward.Minutes * 60 then reward, msg = nil, "Keep playing! ⏰"
+				else dd.Playtime.Claimed[key] = true end
+			end
+		end)
+		if not reward then return false, msg or "" end
+		local lines = {}
+		for _, line in reward.Contents do giveLine(player, line, lines) end
+		remotes.ShopFx:FireClient(player, "Daily", lines)
+		return true
+	end
+
 	-- Tongue Tailor: ("Skin name") -> buy it with coins if you don't own it, then wear it
 	local skinRemote = remotes:FindFirstChild("TongueSkin") or Instance.new("RemoteFunction")
 	skinRemote.Name = "TongueSkin"

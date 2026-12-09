@@ -91,6 +91,8 @@ local function snapshot(data)
 		Tutorial = data.Tutorial,
 		TutorialProgress = data.TutorialProgress,
 		Daily = data.Daily,
+		Quests = data.Quests,
+		Playtime = data.Playtime,
 		FirstJoin = data.FirstJoin,
 		Settings = data.Settings,
 		Gamepasses = data.Gamepasses,

@@ -92,9 +92,24 @@ ShopConfig.Daily = {
 	{ Title = "LUCKY YOINK!", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 1 } } },
 	{ Title = "X2 LUCK 15M!", Emoji = "✨", Contents = { { Kind = "Luck", Seconds = 900 } } },
 	{ Title = "BIG COINS!", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 15, Min = 2500 } } },
-	{ Title = "BUG JAR!", Emoji = "🫙", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
+	{ Title = "BUG JAR!", Emoji = "🐞", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
 	{ Title = "3 LUCKY YOINKS!", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 3 } } },
 	{ Title = "GOLDEN TONGUE + CRATE!", Emoji = "👑", Contents = { { Kind = "Skin", Skin = "Golden" }, { Kind = "Crate", N = 1 }, { Kind = "IncomeCoins", Minutes = 30, Min = 5000 } } },
+}
+-- session 33: Playtime rewards (bottom of the Daily menu). Minutes played today (UTC day, adds up over visits).
+ShopConfig.Playtime = {
+	{ Minutes = 5, Title = "COINS", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 3, Min = 300 } } },
+	{ Minutes = 10, Title = "LUCKY YOINK", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 1 } } },
+	{ Minutes = 20, Title = "X2 LUCK", Emoji = "✨", Contents = { { Kind = "Luck", Seconds = 600 } } },
+	{ Minutes = 30, Title = "BIG COINS", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 10, Min = 1500 } } },
+	{ Minutes = 45, Title = "BUG JAR", Emoji = "🐞", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
+	{ Minutes = 60, Title = "CRATE!", Emoji = "🎁", Contents = { { Kind = "Crate", N = 1 }, { Kind = "Lucky", N = 2 } } },
+}
+-- session 33: Daily Quests (Grandpa Toad's ring, MenuQuests). 3 quests a day; reward N unlocks when N are done.
+ShopConfig.QuestRewards = {
+	{ Title = "COINS", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 20, Min = 2000 } } },
+	{ Title = "X2 LUCK", Emoji = "🍀", Contents = { { Kind = "Luck", Seconds = 900 } } },
+	{ Title = "MYSTERY CRATE", Emoji = "🎁", Contents = { { Kind = "Crate", N = 1 }, { Kind = "Lucky", N = 3 } } },
 }
 ShopConfig.FreeChest = {
 	{ Kind = "Lucky", N = 3 },

@@ -49,9 +49,9 @@ local function enter(ring: Instance)
 	if cinema and cinema.Enabled then return end
 	local menu = ring:GetAttribute("Menu")
 	if type(menu) ~= "string" then return end
-	-- tutorial step 7: Grandpa's ring gives his gift (TutorialService) instead of opening Evolve
+	-- tutorial step 7: Grandpa's ring gives his gift (TutorialService) instead of opening Daily Quests
 	local snap = ClientData.Get()
-	if menu == "MenuEvolve" and snap and (snap.Tutorial or 0) == 6 then return end
+	if menu == "MenuQuests" and snap and (snap.Tutorial or 0) == 6 then return end
 	local fen = window(menu)
 	if fen and not fen.Visible then
 		toggle(menu, true)
