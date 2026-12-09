@@ -28,15 +28,10 @@ local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 -- a builder gets: add(name, shape, size, color, x, y, z, rot?) where y = height above the ground
 local builders = {}
 
+-- session 33: the Duckling from the Blender reference sheet (ReplicatedStorage.DuckModel, 39 shapes, animated on the client)
+local DuckModel = require(game:GetService("ReplicatedStorage"):WaitForChild("DuckModel"))
 builders.Duckling = function(add, main)
-	main = main or rgb(255, 214, 60)
-	local body = add("Body", BLOCK, Vector3.new(2.2, 1.8, 2.6), main, 0, 0.95, 0)
-	add("Head", BLOCK, Vector3.new(1.6, 1.5, 1.5), main, 0, 2.35, -1)
-	add("Beak", BLOCK, Vector3.new(0.9, 0.35, 0.6), ORANGE, 0, 2.15, -2)
-	add("Eye", BLOCK, Vector3.new(0.25, 0.35, 0.1), BLACK, -0.45, 2.55, -1.78)
-	add("Eye", BLOCK, Vector3.new(0.25, 0.35, 0.1), BLACK, 0.45, 2.55, -1.78)
-	add("Tail", WEDGE, Vector3.new(1.2, 0.8, 0.8), main, 0, 1.55, 1.6, CFrame.Angles(0, math.pi, 0))
-	return body
+	return DuckModel.Build(add, main)
 end
 
 builders.Snail = function(add, main)
