@@ -59,3 +59,5 @@ Every script in the Studio place, where it lives, and what it does. New ones use
 | ~~MockData~~ | — | deleted (copy kept: `Scripts/MockData.luau`) | [[UI and HUD]] | Phase 1 fake data, replaced by ClientData in Phase 2 |
 | StudUI / StudMotion / CheckUIIcons | Module | `ReplicatedStorage` | [[UI and HUD]] | Stud UI Clean Roblox kit (MIT): UI builders, motion, 1,022 icons |
 | StudKit.Build | Module | `ServerStorage.StudKit` | [[Map Design]] | Edit-time map builders (studded floors, cliffs, pines, rocks, palette) |
+
+> **Session 35 overworld kit:** `ServerStorage.OverworldTemplates` holds the 20 Blender models (from `Art/Overworld/Overworld.blend`, asset 92912312929577). They were swapped into the map once by a Studio command (not a script); to add one by hand, clone the template and scale it. Old part models are in `ServerStorage._Backup.Overworld_session35`.
