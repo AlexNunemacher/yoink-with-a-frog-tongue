@@ -5,12 +5,16 @@
 	2. Duck icons: anywhere the UI shows the 🐥 emoji on its own (Critters menu, Frogedex, catch reveal, shops...),
 	   the emoji is hidden and a spinning, flapping 3D duck (ViewportFrame) takes its place. When the label shows
 	   something else again, the emoji comes back.
+	Session 35: the same for the brick Snail 🐌, Koi 🐟, Turtle 🐢, Newt 🦎, Crayfish 🦞 and Swan 🦢 (BrickCritters).
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local DuckModel = require(ReplicatedStorage:WaitForChild("DuckModel"))
+-- session 35: the brick Snail, Koi, Turtle, Newt, Crayfish and Swan animate here too, and get 3D icons for their emoji
+local BrickCritters = require(ReplicatedStorage:WaitForChild("BrickCritters"))
+local NO_ICONS = { MenuEvolve = true } -- the Evolve menu uses 🐟 for the Tadpole
 
 local DUCK = "🐥"
 local NEAR = 140 -- studs: ducks farther away stay still
@@ -18,7 +22,7 @@ local NEAR = 140 -- studs: ducks farther away stay still
 ---------------------------------------------------------------- ducks in the world
 local ducks = {}
 local function watch(m)
-	if m:IsA("Model") and m.Name == "Duckling" then ducks[m] = true end
+	if m:IsA("Model") and (m.Name == "Duckling" or BrickCritters.Kinds[m.Name]) then ducks[m] = true end
 end
 for _, d in workspace:GetDescendants() do watch(d) end
 workspace.DescendantAdded:Connect(watch)
@@ -51,8 +55,9 @@ local function detach(label)
 	end
 end
 
-local function attach(label)
-	if icons[label] then return end
+local function attach(label, kind)
+	if icons[label] and icons[label].kind == kind then return end
+	if icons[label] then detach(label) end
 	local old = label:FindFirstChild("Duck3D") -- copied from a cloned template: build a live one
 	if old then old:Destroy() end
 	local orig = label:GetAttribute("DuckTextTransparency")
@@ -71,21 +76,28 @@ local function attach(label)
 	vf.Ambient = Color3.fromRGB(200, 200, 200)
 	vf.LightColor = Color3.fromRGB(255, 250, 235)
 	vf.LightDirection = Vector3.new(-1, -1.4, -1.2)
+	local model = if kind == "Duckling" then DuckModel.BuildModel() else BrickCritters.BuildModel(kind)
+	-- frame the whole critter (the duck is 3.9 tall: camera 8.4 away); a 3/4 front view
+	model:PivotTo(CFrame.new(0, 0.95, 0))
+	local ext = model:GetExtentsSize()
+	local reach = math.max(ext.X, ext.Y, ext.Z)
 	local cam = Instance.new("Camera")
 	cam.FieldOfView = 30
-	cam.CFrame = CFrame.lookAt(Vector3.new(0, 2.6, -8.2), Vector3.new(0, 1.75, 0))
+	cam.CFrame = CFrame.lookAt(Vector3.new(0, ext.Y * 0.45 + reach * 0.2, -reach * 2.15), Vector3.new(0, ext.Y * 0.45, 0))
 	cam.Parent = vf
 	vf.CurrentCamera = cam
-	local model = DuckModel.BuildModel()
 	model.Parent = vf
 	vf.Parent = label
-	icons[label] = { vf = vf, model = model, transparency = orig }
+	icons[label] = { vf = vf, model = model, transparency = orig, kind = kind }
 	label.TextTransparency = 1
 end
 
 local function check(label)
-	local isDuck = label.Text:gsub("%s", "") == DUCK
-	if isDuck then attach(label) else detach(label) end
+	local text = label.Text:gsub("%s", "")
+	local kind = if text == DUCK then "Duckling" else BrickCritters.Emoji[text]
+	local gui = label:FindFirstAncestorWhichIsA("ScreenGui")
+	if kind and gui and NO_ICONS[gui.Name] then kind = nil end
+	if kind then attach(label, kind) else detach(label) end
 end
 
 local function track(d)
@@ -110,14 +122,14 @@ RunService.Heartbeat:Connect(function()
 		if not m.Parent then ducks[m] = nil; continue end
 		local body = m:FindFirstChild("Body")
 		if body and body:IsA("BasePart") and math.min((body.Position - camPos).Magnitude, (body.Position - rootPos).Magnitude) < NEAR then
-			DuckModel.Animate(m, t)
+			if m.Name == "Duckling" then DuckModel.Animate(m, t) else BrickCritters.Animate(m, t) end
 		end
 	end
 	for label, it in icons do
 		if not label.Parent then icons[label] = nil; continue end
 		if visible(label) then
 			it.model:PivotTo(CFrame.new(0, 0.95 + math.sin(t * 3) * 0.08, 0) * CFrame.Angles(0, t * 1.6, 0))
-			DuckModel.Animate(it.model, t)
+			if it.kind == "Duckling" then DuckModel.Animate(it.model, t) else BrickCritters.Animate(it.model, t) end
 		end
 	end
 end)

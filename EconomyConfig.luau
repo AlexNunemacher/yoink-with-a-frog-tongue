@@ -50,12 +50,13 @@ function EconomyConfig.BugGain(zone: number): number
 end
 
 ---------------------------------------------------------------- evolution (no reset: it costs coins, keeps everything)
+-- session 35: evolve coin costs raised (owner: "not enough"): Bullfrog 60K -> 250K, King 30M -> 100M, Cosmic 2B -> 5B
 EconomyConfig.Evolutions = {
 	{ Name = "Tadpole", Tongue = 0, Coins = 0, TongueMult = 1, CoinMult = 1, Unlocks = { "Yoink" } },
 	{ Name = "Frog", Tongue = 250, Coins = 0, TongueMult = 1, CoinMult = 1, Unlocks = { "Super Hop" } }, -- free, at the Garden gate
-	{ Name = "Bullfrog", Tongue = 6_000, Coins = 60_000, TongueMult = 1.5, CoinMult = 1.5, Unlocks = { "Double Jump", "Belly Flop" } },
-	{ Name = "King Frog", Tongue = 400_000, Coins = 30_000_000, TongueMult = 2.5, CoinMult = 2.25, Unlocks = { "Lily Dash" } },
-	{ Name = "Cosmic Frog", Tongue = 10_000_000, Coins = 2_000_000_000, TongueMult = 4, CoinMult = 3.5, Unlocks = { "Super Yoink" } },
+	{ Name = "Bullfrog", Tongue = 6_000, Coins = 250_000, TongueMult = 1.5, CoinMult = 1.5, Unlocks = { "Double Jump", "Belly Flop" } },
+	{ Name = "King Frog", Tongue = 400_000, Coins = 100_000_000, TongueMult = 2.5, CoinMult = 2.25, Unlocks = { "Lily Dash" } },
+	{ Name = "Cosmic Frog", Tongue = 10_000_000, Coins = 5_000_000_000, TongueMult = 4, CoinMult = 3.5, Unlocks = { "Super Yoink" } },
 }
 
 ---------------------------------------------------------------- pond (Phase 5)

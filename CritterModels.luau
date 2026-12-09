@@ -560,6 +560,13 @@ function CritterModels.Has(kind: string): boolean
 	return builders[kind] ~= nil
 end
 
+-- session 35: Snail, Koi, Turtle, Newt, Crayfish and Swan are brick-built like the duck (ReplicatedStorage.BrickCritters);
+-- the old block builders above stay as a fallback only
+local BrickCritters = require(game:GetService("ReplicatedStorage"):WaitForChild("BrickCritters"))
+for kind in BrickCritters.Kinds do
+	builders[kind] = function(add, main) return BrickCritters.Build(kind, add, main) end
+end
+
 function CritterModels.Build(kind: string, cf: CFrame, opts: { glow: boolean?, scale: number?, mutation: string? }?)
 	opts = opts or {}
 	local m = Instance.new("Model")
