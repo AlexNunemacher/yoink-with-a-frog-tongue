@@ -1,0 +1,287 @@
+--[[
+	BrickBugs (ReplicatedStorage, ModuleScript), session 35
+	All 11 bugs (Fly, Gnat, Mosquito, Moth, Butterfly, Ladybug, Dragonfly, Grasshopper, Beetle, Firefly, Golden Fly)
+	built in the brick-duck style: upright Plastic bricks with studs on top, big cute eyes with shines, rigged wings.
+	Bugs are the same in every area (the area only multiplies their 👅), so this restyles them everywhere.
+	Sizes are before YoinkService scales bugs x1.8. Each faces -Z; the Body brick sits at the model's pivot.
+
+	BrickBugs.Kinds[kind]          -> true for every bug kind built here
+	BrickBugs.BuildModel(kind, cf) -> Model (PrimaryPart Body at cf). Used by YoinkService.makeBug (server).
+	BrickBugs.Animate(model, t)    -> wings flap / shells open / legs kick (client, DuckAnimator, every frame).
+]]
+local BrickBugs = {}
+
+local function V(x, y, z) return Vector3.new(x, y, z) end
+local function C(r, g, b) return Color3.fromRGB(r, g, b) end
+local DARK, WHITE, RED_EYE, PINK = C(30, 28, 32), C(255, 255, 255), C(220, 40, 40), C(255, 153, 170)
+local WING = C(225, 245, 255)
+
+-- { name, rig, center, size, color, transparency?, neon? }
+local function p(name, rig, x, y, z, sx, sy, sz, color, tr, neon)
+	return { name = name, rig = rig, pos = V(x, y, z), size = V(sx, sy, sz), color = color, tr = tr, neon = neon }
+end
+-- two eyes with shines on the plane z, plus pink cheeks when there's room
+local function eyes(L, x, y, z, w, h, color, cheeks)
+	for _, s in { -1, 1 } do
+		table.insert(L, p("Eye", "Body", s * x, y, z, w, h, 0.08, color or DARK))
+		table.insert(L, p("EyeShine", "Body", s * x - 0.04, y + h * 0.25, z - 0.04, w * 0.35, h * 0.3, 0.03, WHITE))
+		if cheeks then table.insert(L, p("Cheek", "Body", s * (x + w * 0.4), y - h * 0.7, z, w * 0.6, 0.07, 0.03, PINK)) end
+	end
+end
+local function legs(L, x, y, zs, color, h)
+	for _, s in { -1, 1 } do
+		for _, z in zs do table.insert(L, p("Leg", "Body", s * x, y, z, 0.09, h or 0.3, 0.09, color)) end
+	end
+end
+local function wings(L, x, y, z, sx, sz, color, tr, extra)
+	for _, s in { -1, 1 } do
+		table.insert(L, p("Wing", s < 0 and "WingL" or "WingR", s * x, y, z, sx, 0.05, sz, color or WING, tr or 0.3))
+		if extra then extra(L, s) end
+	end
+end
+
+local defs = {}
+local FLAP = { fast = 22, mid = 12, slow = 6 }
+
+-- the plain fly: dark round body, grey back stripe, big red eyes, see-through wings
+local function flyDef(body, stripe, eyeColor, wingColor)
+	local L = {
+		p("Body", "Body", 0, 0, 0.1, 0.8, 0.7, 1.0, body),
+		p("Stripe", "Body", 0, 0.36, 0.25, 0.6, 0.06, 0.5, stripe),
+		p("Head", "Body", 0, 0.03, -0.55, 0.7, 0.6, 0.4, body),
+	}
+	eyes(L, 0.2, 0.1, -0.78, 0.28, 0.32, eyeColor)
+	wings(L, 0.45, 0.42, 0.2, 0.6, 0.7, wingColor, 0.3)
+	legs(L, 0.38, -0.45, { -0.2, 0.1, 0.4 }, body)
+	return { Parts = L, Pivots = { WingL = V(-0.15, 0.42, 0.2), WingR = V(0.15, 0.42, 0.2) }, Flap = FLAP.fast, Amp = 0.7 }
+end
+defs.Fly = flyDef(C(45, 45, 55), C(95, 95, 110), RED_EYE)
+defs.GoldenFly = flyDef(C(255, 205, 40), C(255, 240, 150), C(200, 60, 30), C(255, 245, 190))
+defs.GoldenFly.Sparkles = C(255, 230, 120)
+
+do -- Gnat: tiny brown fly
+	local B = C(120, 110, 90)
+	local L = {
+		p("Body", "Body", 0, 0, 0.05, 0.55, 0.5, 0.6, B),
+		p("Head", "Body", 0, 0.02, -0.4, 0.45, 0.4, 0.3, B),
+	}
+	eyes(L, 0.12, 0.06, -0.56, 0.16, 0.2)
+	wings(L, 0.32, 0.3, 0.1, 0.45, 0.35, nil, 0.35)
+	legs(L, 0.25, -0.32, { -0.1, 0.15 }, B, 0.2)
+	defs.Gnat = { Parts = L, Pivots = { WingL = V(-0.1, 0.3, 0.1), WingR = V(0.1, 0.3, 0.1) }, Flap = FLAP.fast, Amp = 0.7 }
+end
+
+do -- Mosquito: thin striped body, long nose, long legs
+	local B, S = C(150, 60, 60), C(90, 30, 30)
+	local L = {
+		p("Body", "Body", 0, 0, 0.2, 0.4, 0.4, 1.0, B),
+		p("Band", "Body", 0, 0, 0.15, 0.44, 0.44, 0.15, S),
+		p("Band", "Body", 0, 0, 0.5, 0.44, 0.44, 0.15, S),
+		p("Head", "Body", 0, 0.03, -0.45, 0.4, 0.4, 0.35, B),
+		p("Nose", "Body", 0, -0.05, -0.9, 0.08, 0.08, 0.6, DARK),
+	}
+	eyes(L, 0.11, 0.08, -0.63, 0.14, 0.18)
+	wings(L, 0.4, 0.25, 0.1, 0.7, 0.3, nil, 0.4)
+	legs(L, 0.3, -0.45, { -0.2, 0.15, 0.5 }, S, 0.6)
+	defs.Mosquito = { Parts = L, Pivots = { WingL = V(-0.1, 0.25, 0.1), WingR = V(0.1, 0.25, 0.1) }, Flap = FLAP.fast, Amp = 0.6 }
+end
+
+do -- Moth: fuzzy cream body, big cream wings with brown eye-spots, feathery antennae
+	local B, W, SPOT = C(200, 190, 160), C(235, 225, 195), C(150, 115, 85)
+	local L = {
+		p("Body", "Body", 0, 0, 0.1, 0.45, 0.45, 0.9, B),
+		p("Fuzz", "Body", 0, 0.25, -0.15, 0.5, 0.1, 0.35, W),
+		p("Head", "Body", 0, 0.02, -0.5, 0.45, 0.4, 0.3, B),
+	}
+	for _, s in { -1, 1 } do
+		table.insert(L, p("Antenna", "Body", s * 0.14, 0.38, -0.6, 0.07, 0.35, 0.07, SPOT))
+		table.insert(L, p("AntennaTip", "Body", s * 0.18, 0.58, -0.62, 0.2, 0.07, 0.12, SPOT))
+	end
+	eyes(L, 0.12, 0.06, -0.66, 0.15, 0.18, nil, true)
+	wings(L, 0.7, 0.15, 0, 1.0, 0.9, W, 0, function(list, s)
+		table.insert(list, p("WingSpot", s < 0 and "WingL" or "WingR", s * 0.78, 0.19, 0.05, 0.35, 0.04, 0.35, SPOT))
+	end)
+	defs.Moth = { Parts = L, Pivots = { WingL = V(-0.2, 0.15, 0), WingR = V(0.2, 0.15, 0) }, Flap = FLAP.slow, Amp = 0.6 }
+end
+
+do -- Butterfly: dark slim body, orange front + back wings with black spots and white dots
+	local B, O, O2 = C(45, 35, 35), C(255, 150, 40), C(255, 120, 30)
+	local L = {
+		p("Body", "Body", 0, 0, 0.1, 0.3, 0.3, 0.9, B),
+		p("Head", "Body", 0, 0.03, -0.48, 0.35, 0.35, 0.3, B),
+	}
+	for _, s in { -1, 1 } do
+		table.insert(L, p("Antenna", "Body", s * 0.1, 0.33, -0.6, 0.06, 0.4, 0.06, B))
+		table.insert(L, p("AntennaTip", "Body", s * 0.1, 0.55, -0.62, 0.13, 0.13, 0.13, B))
+		local rig = s < 0 and "WingL" or "WingR"
+		table.insert(L, p("WingFront", rig, s * 0.6, 0.1, -0.2, 0.9, 0.06, 0.7, O))
+		table.insert(L, p("WingBack", rig, s * 0.5, 0.1, 0.4, 0.7, 0.06, 0.5, O2))
+		table.insert(L, p("WingSpot", rig, s * 0.72, 0.14, -0.2, 0.3, 0.04, 0.3, B))
+		table.insert(L, p("WingDot", rig, s * 0.98, 0.14, -0.45, 0.12, 0.04, 0.12, WHITE))
+		table.insert(L, p("WingDot", rig, s * 0.98, 0.14, -0.05, 0.12, 0.04, 0.12, WHITE))
+	end
+	eyes(L, 0.1, 0.06, -0.64, 0.12, 0.15, WHITE)
+	defs.Butterfly = { Parts = L, Pivots = { WingL = V(-0.15, 0.1, 0.1), WingR = V(0.15, 0.1, 0.1) }, Flap = FLAP.slow, Amp = 0.8 }
+end
+
+-- a round shelled bug: the shell is two halves that lift open a little (Ladybug, Beetle)
+local function shellDef(shell, head, spots, horn)
+	local L = {
+		p("Body", "Body", 0, -0.12, 0.1, 0.85, 0.3, 1.0, head),
+		p("Head", "Body", 0, -0.05, -0.6, 0.6, 0.4, 0.3, head),
+	}
+	for _, s in { -1, 1 } do
+		local rig = s < 0 and "ShellL" or "ShellR"
+		table.insert(L, p("Shell", rig, s * 0.26, 0.15, 0.1, 0.5, 0.45, 1.1, shell))
+		table.insert(L, p("ShellTop", rig, s * 0.21, 0.43, 0.1, 0.4, 0.12, 0.9, shell))
+		for _, sp in spots do table.insert(L, p("Spot", rig, s * sp[1], 0.5, sp[2], 0.22, 0.04, 0.22, DARK)) end
+	end
+	eyes(L, 0.15, 0.0, -0.77, 0.14, 0.17, WHITE)
+	legs(L, 0.45, -0.32, { -0.3, 0.1, 0.45 }, head, 0.25)
+	if horn then
+		table.insert(L, p("Horn", "Body", 0, 0.22, -0.78, 0.12, 0.45, 0.12, head))
+		table.insert(L, p("HornTip", "Body", 0, 0.42, -0.9, 0.12, 0.12, 0.3, head))
+	end
+	return { Parts = L, Pivots = { ShellL = V(-0.05, 0.3, 0.1), ShellR = V(0.05, 0.3, 0.1) }, Shell = true }
+end
+defs.Ladybug = shellDef(C(230, 40, 40), C(30, 28, 32), { { 0.22, -0.1 }, { 0.25, 0.35 } })
+defs.Beetle = shellDef(C(40, 170, 90), C(25, 60, 35), {}, true)
+
+do -- Dragonfly: blue thorax, long thin tail, huge green eyes, four long wings
+	local B, EYE = C(60, 150, 255), C(60, 220, 200)
+	local L = {
+		p("Body", "Body", 0, 0, -0.3, 0.45, 0.45, 0.6, B),
+		p("Tail", "Body", 0, 0, 0.65, 0.25, 0.25, 1.4, B),
+		p("TailBand", "Body", 0, 0, 0.5, 0.29, 0.29, 0.15, C(30, 80, 170)),
+		p("TailBand", "Body", 0, 0, 0.95, 0.29, 0.29, 0.15, C(30, 80, 170)),
+		p("Head", "Body", 0, 0.03, -0.75, 0.55, 0.45, 0.35, B),
+		p("EyeL", "Body", -0.22, 0.12, -0.82, 0.25, 0.3, 0.28, EYE),
+		p("EyeR", "Body", 0.22, 0.12, -0.82, 0.25, 0.3, 0.28, EYE),
+		p("EyeShineL", "Body", -0.27, 0.2, -0.97, 0.08, 0.08, 0.03, WHITE),
+		p("EyeShineR", "Body", 0.17, 0.2, -0.97, 0.08, 0.08, 0.03, WHITE),
+	}
+	for _, s in { -1, 1 } do
+		local rig = s < 0 and "WingL" or "WingR"
+		table.insert(L, p("Wing", rig, s * 0.8, 0.25, -0.45, 1.3, 0.04, 0.3, WING, 0.3))
+		table.insert(L, p("Wing", rig, s * 0.75, 0.25, -0.1, 1.2, 0.04, 0.28, WING, 0.3))
+	end
+	defs.Dragonfly = { Parts = L, Pivots = { WingL = V(-0.15, 0.25, -0.3), WingR = V(0.15, 0.25, -0.3) }, Flap = FLAP.mid, Amp = 0.45 }
+end
+
+do -- Grasshopper: green body, folded darker wings, big back legs that kick
+	local G, D = C(120, 210, 60), C(80, 160, 40)
+	local L = {
+		p("Body", "Body", 0, 0, 0.1, 0.45, 0.45, 1.3, G),
+		p("WingFold", "Body", 0, 0.26, 0.2, 0.4, 0.06, 1.0, D),
+		p("Head", "Body", 0, 0.1, -0.75, 0.5, 0.55, 0.4, G),
+	}
+	for _, s in { -1, 1 } do
+		local rig = s < 0 and "LegL" or "LegR"
+		table.insert(L, p("Thigh", rig, s * 0.3, 0.15, 0.35, 0.15, 0.45, 0.6, D))
+		table.insert(L, p("Shin", rig, s * 0.3, -0.25, 0.6, 0.1, 0.4, 0.1, D))
+		table.insert(L, p("Antenna", "Body", s * 0.12, 0.5, -0.9, 0.06, 0.4, 0.06, D))
+	end
+	eyes(L, 0.14, 0.16, -0.96, 0.16, 0.2, nil, true)
+	legs(L, 0.24, -0.35, { -0.45, -0.1 }, D, 0.3)
+	defs.Grasshopper = { Parts = L, Pivots = { LegL = V(-0.3, 0.3, 0.1), LegR = V(0.3, 0.3, 0.1) }, Kick = true }
+end
+
+do -- Firefly: dark body, a glowing yellow neon tail with a light
+	local B, GLOW = C(60, 50, 40), C(255, 250, 140)
+	local L = {
+		p("Body", "Body", 0, 0, -0.05, 0.45, 0.45, 0.6, B),
+		p("Head", "Body", 0, 0.02, -0.45, 0.45, 0.4, 0.3, C(230, 90, 60)),
+		p("Glow", "Glow", 0, -0.02, 0.45, 0.5, 0.5, 0.5, GLOW, 0, true),
+	}
+	eyes(L, 0.12, 0.06, -0.61, 0.15, 0.18)
+	wings(L, 0.35, 0.3, -0.05, 0.5, 0.5, nil, 0.4)
+	defs.Firefly = { Parts = L, Pivots = { WingL = V(-0.1, 0.3, 0), WingR = V(0.1, 0.3, 0) }, Flap = FLAP.fast, Amp = 0.6, Light = GLOW }
+end
+
+BrickBugs.Kinds = {}
+for k in defs do BrickBugs.Kinds[k] = true end
+
+local function bodyOf(def)
+	for _, d in def.Parts do if d.name == "Body" then return d end end
+end
+
+function BrickBugs.BuildModel(kind: string, cf: CFrame): Model
+	local def = defs[kind]
+	local m = Instance.new("Model")
+	m.Name = kind
+	local origin = cf * CFrame.new(-bodyOf(def).pos)
+	local body
+	for _, d in def.Parts do
+		local part = Instance.new("Part")
+		part.Name = d.name
+		part.Size = d.size
+		part.Color = d.color
+		part.Transparency = d.tr or 0
+		part.Material = if d.neon then Enum.Material.Neon else Enum.Material.Plastic
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CastShadow = false
+		for _, f in { "FrontSurface", "BackSurface", "LeftSurface", "RightSurface", "BottomSurface" } do part[f] = Enum.SurfaceType.Smooth end
+		part.TopSurface = if d.size.X >= 0.25 and d.size.Z >= 0.25 and not d.neon then Enum.SurfaceType.Studs else Enum.SurfaceType.Smooth
+		part.CFrame = origin * CFrame.new(d.pos)
+		part:SetAttribute("Rig", d.rig)
+		part.Parent = m
+		if d.name == "Body" then body = part end
+		if d.neon and def.Light then
+			local l = Instance.new("PointLight")
+			l.Color, l.Range, l.Brightness = def.Light, 8, 1.5
+			l.Parent = part
+		end
+	end
+	if def.Sparkles then
+		local s = Instance.new("Sparkles")
+		s.SparkleColor = def.Sparkles
+		s.Parent = body
+	end
+	m.PrimaryPart = body
+	return m
+end
+
+---------------------------------------------------------------- animation (client)
+local rigs = setmetatable({}, { __mode = "k" })
+function BrickBugs.Animate(model: Model, t: number)
+	local def = defs[model.Name]
+	local body = model:FindFirstChild("Body")
+	if not (def and body and body:IsA("BasePart")) then return end
+	local bdef = bodyOf(def)
+	local st = rigs[model]
+	if not st then
+		st = { rest = {}, phase = (math.abs(body.Position.X * 7.1 + body.Position.Z * 3.3)) % 6.28 }
+		rigs[model] = st
+	end
+	t += st.phase
+	local s = body.Size.X / bdef.size.X -- bugs are scaled x1.8
+	local angles = {}
+	if def.Flap then
+		local a = math.sin(t * def.Flap) * def.Amp
+		angles.WingL, angles.WingR = CFrame.Angles(0, 0, -a), CFrame.Angles(0, 0, a)
+	elseif def.Shell then -- the shell pops open now and then
+		local open = math.max(0, math.sin(t * 1.5)) ^ 3 * 0.5
+		angles.ShellL, angles.ShellR = CFrame.Angles(0, 0, open), CFrame.Angles(0, 0, -open)
+	elseif def.Kick then
+		local k = math.max(0, math.sin(t * 2.2)) ^ 4 * 0.7
+		angles.LegL, angles.LegR = CFrame.Angles(-k, 0, 0), CFrame.Angles(-k, 0, 0)
+	end
+	local frame = body.CFrame
+	for _, part in model:GetChildren() do
+		if not part:IsA("BasePart") then continue end
+		local rig = part:GetAttribute("Rig")
+		local ang = rig and angles[rig]
+		if not ang then continue end
+		local rest = st.rest[part]
+		if not rest then
+			rest = frame:ToObjectSpace(part.CFrame)
+			st.rest[part] = rest
+		end
+		local pivot = (def.Pivots[rig] - bdef.pos) * s
+		part.CFrame = frame * CFrame.new(pivot) * ang * CFrame.new(-pivot) * rest
+	end
+end
+
+return BrickBugs

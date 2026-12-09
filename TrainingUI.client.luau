@@ -243,6 +243,7 @@ local function describe(e): string
 	local bits = {}
 	if e.CoinMult > 1 then table.insert(bits, "x" .. e.CoinMult .. " Coins") end
 	if e.TongueMult > 1 then table.insert(bits, "x" .. e.TongueMult .. " 👅") end
+	if (e.LuckMult or 1) > 1 then table.insert(bits, "x" .. e.LuckMult .. " 🍀 Luck") end -- session 35
 	if #bits == 0 then return table.concat(e.Unlocks, ", ") end
 	return table.concat(bits, "\n")
 end

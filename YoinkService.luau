@@ -59,7 +59,14 @@ local function part(model, name, shape, size, color, cf, transparency)
 	return p
 end
 
+-- session 35: every bug is a brick bug now (ReplicatedStorage.BrickBugs, duck style). The old shapes below are a fallback.
+local BrickBugs = require(game:GetService("ReplicatedStorage"):WaitForChild("BrickBugs"))
 local function makeBug(kind, cf)
+	if BrickBugs.Kinds[kind] then
+		local bm = BrickBugs.BuildModel(kind, cf)
+		pcall(function() bm:ScaleTo(1.8) end) -- session 30b: bugs are bigger so you can spot them
+		return bm
+	end
 	local info = Config.Bugs[kind]
 	local m = Instance.new("Model")
 	m.Name = kind
@@ -347,7 +354,7 @@ local function jumpFor(player): number
 end
 -- mutation luck: decor (Garden Gnome) x Lucky Clover
 local function luckMult(player, d): number
-	return (1 + Econ.DecorBonus(d, "Luck")) * Econ.TongueLuck(d.TongueLevel) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
+	return (1 + Econ.DecorBonus(d, "Luck")) * Econ.TongueLuck(d.TongueLevel) * Econ.EvolutionLuck(d.Evolution) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
 end
 
 -- Pity (EconomyConfig.Pity): after N catches without a Rare (or better), the next catch is upgraded to a

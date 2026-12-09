@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local DuckModel = require(ReplicatedStorage:WaitForChild("DuckModel"))
 -- session 35: the brick Snail, Koi, Turtle, Newt, Crayfish and Swan animate here too, and get 3D icons for their emoji
 local BrickCritters = require(ReplicatedStorage:WaitForChild("BrickCritters"))
+local BrickBugs = require(ReplicatedStorage:WaitForChild("BrickBugs")) -- the 11 brick bugs: wings flap, shells open, legs kick
 local NO_ICONS = { MenuEvolve = true } -- the Evolve menu uses 🐟 for the Tadpole
 
 local DUCK = "🐥"
@@ -22,7 +23,7 @@ local NEAR = 140 -- studs: ducks farther away stay still
 ---------------------------------------------------------------- ducks in the world
 local ducks = {}
 local function watch(m)
-	if m:IsA("Model") and (m.Name == "Duckling" or BrickCritters.Kinds[m.Name]) then ducks[m] = true end
+	if m:IsA("Model") and (m.Name == "Duckling" or BrickCritters.Kinds[m.Name] or BrickBugs.Kinds[m.Name]) then ducks[m] = true end
 end
 for _, d in workspace:GetDescendants() do watch(d) end
 workspace.DescendantAdded:Connect(watch)
@@ -122,7 +123,7 @@ RunService.Heartbeat:Connect(function()
 		if not m.Parent then ducks[m] = nil; continue end
 		local body = m:FindFirstChild("Body")
 		if body and body:IsA("BasePart") and math.min((body.Position - camPos).Magnitude, (body.Position - rootPos).Magnitude) < NEAR then
-			if m.Name == "Duckling" then DuckModel.Animate(m, t) else BrickCritters.Animate(m, t) end
+			if m.Name == "Duckling" then DuckModel.Animate(m, t) elseif BrickBugs.Kinds[m.Name] then BrickBugs.Animate(m, t) else BrickCritters.Animate(m, t) end
 		end
 	end
 	for label, it in icons do
