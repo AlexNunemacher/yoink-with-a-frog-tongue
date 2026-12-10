@@ -69,3 +69,4 @@ Every script in the Studio place, where it lives, and what it does. New ones use
 > **Session 35 structure kit:** `ServerStorage.StructureTemplates` (asset 106921807922595). Map pieces it covers keep their old part as an invisible collider (attribute `KitHiddenTr` = its old transparency) with the new meshes beside it (attribute `StructureKit`, usually in a `Kit` folder/model next to it). To undo one piece: delete its `Kit` meshes and set Transparency back from `KitHiddenTr`.
 | MenuSkin.client.luau | StarterPlayerScripts | Restyles all menus, popups and buttons to the reference style (checker, snow drips, square studs) |
 | FallGuard.client.luau | StarterPlayerScripts | Touch the lake floor, fall below the map or leave the Border = back to the last solid ground |
+| LuckyRain.client.luau | StarterPlayerScripts | Coin rain + big headline when Remotes.LuckyRain fires (first-minute luck) |

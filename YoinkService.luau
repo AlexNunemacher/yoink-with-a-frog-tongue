@@ -316,6 +316,19 @@ end
 ---------------------------------------------------------------- yoink checks
 local lastYoink = {} -- [player] = os.clock()
 local bugsSinceGolden = {} -- [player] = bugs since the last Golden Fly (pity)
+
+-- session 36 (References/2026-12-09 First Minute Video: "give every new player a win in thirty seconds").
+-- A brand-new frog is guaranteed luck in its first minute: x2 Luck for 90 s from the moment it joins, its very first
+-- bug is a Golden Fly, its first critter is an Epic Koi with a mutation, and both rain coins on the screen.
+-- data.FirstLuck remembers what was given (1 = golden bug, 2 = lucky critter), so it only ever happens once.
+local FIRST_LUCK_SECONDS = 90
+local FIRST_LUCK_CRITTER = "Koi"
+local FIRST_LUCK_COINS = 250
+local function luckyRain(player, text)
+	local folder = ReplicatedStorage:FindFirstChild("Remotes")
+	local ev = folder and folder:FindFirstChild("LuckyRain")
+	if ev and player.Parent then ev:FireClient(player, text) end
+end
 local tugs = {} -- [player] = session
 
 local function characterRoot(player)
@@ -385,13 +398,15 @@ local function applyPity(d, kind, zone)
 	return kind, upgraded
 end
 
-local function rollCatch(kind, perfect, zone, luck, sizeBonus)
+local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation)
 	local info = Config.Critters[kind]
 	local mutation
 	local totalLuck = (if perfect then Config.PERFECT_MUTATION_BOOST else 1) * (luck or 1)
 	for _, mu in Config.Mutations do
 		if rng:NextNumber() < totalLuck / mu.OneIn then mutation = mu; break end
 	end
+	-- first-minute luck: at least the most common mutation
+	if forceMutation and not mutation then mutation = Config.Mutations[#Config.Mutations] end
 	-- Mushroom Ring decor: Large / Huge are more likely
 	local sizes = Config.Sizes
 	if sizeBonus and sizeBonus > 0 then
@@ -462,10 +477,19 @@ local function endTug(player, won)
 		local zone = m:GetAttribute("Zone") or 1
 		local full, lucky = false, false
 		local usedLucky
+		local firstLuck = false
 		DataService.Update(player, function(d)
 			if #d.Carried >= Econ.BellyOf(d) then full = true; return end
 			local kind
 			kind, lucky = applyPity(d, s.kind, zone)
+			-- first-minute luck: a new frog's first critter is an Epic Koi with a mutation
+			if d.Tutorial == 2 and math.floor((d.FirstLuck or 0) / 2) % 2 == 0 and Config.Critters[FIRST_LUCK_CRITTER] then
+				kind = FIRST_LUCK_CRITTER
+				lucky = true
+				firstLuck = true
+				d.FirstLuck = (d.FirstLuck or 0) + 2
+				d.Coins += FIRST_LUCK_COINS
+			end
 			-- a Lucky Yoink (Robux shop): at least Rare, and mutations x3 as likely
 			local luck = luckMult(player, d)
 			if (d.Items.LuckyYoinks or 0) > 0 then
@@ -480,7 +504,7 @@ local function endTug(player, won)
 					if #options > 0 then kind = options[rng:NextInteger(1, #options)] end
 				end
 			end
-			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size") + Econ.StrengthSizeBonus(d.Strength or 1))
+			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size") + Econ.StrengthSizeBonus(d.Strength or 1), firstLuck)
 			catch.Kind = kind
 			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
@@ -498,6 +522,9 @@ local function endTug(player, won)
 			task.delay(1.5, function()
 				if player.Parent then remotes.Notice:FireClient(player, "🍀 Lucky Yoink used! (" .. usedLucky .. " left)") end
 			end)
+		end
+		if firstLuck and catch and not full then
+			task.delay(1.2, luckyRain, player, "LUCKY! +" .. FIRST_LUCK_COINS .. " COINS")
 		end
 		if lucky and catch then
 			task.delay(1.5, function()
@@ -523,6 +550,10 @@ function catchBug(player, target, auto)
 	-- pity: after FIRST_GOLDEN_FLY_BY bugs without a Golden Fly, the next fly counts as golden
 	local since = (bugsSinceGolden[player] or 0) + 1
 	if kind ~= "GoldenFly" and since >= Econ.FIRST_GOLDEN_FLY_BY then kind = "GoldenFly" end
+	-- first-minute luck: a brand-new frog's very first bug is a Golden Fly
+	local dFirst = DataService.Get(player)
+	local firstLuck = dFirst ~= nil and dFirst.Tutorial == 0 and (dFirst.FirstLuck or 0) % 2 == 0
+	if firstLuck then kind = "GoldenFly" end
 	bugsSinceGolden[player] = if kind == "GoldenFly" then 0 else since
 	local gain = Config.Bugs[kind].Gain * Econ.BugGain(target:GetAttribute("Zone") or 1)
 	local d0 = DataService.Get(player)
@@ -530,12 +561,20 @@ function catchBug(player, target, auto)
 		gain *= Econ.TongueMult(d0.Evolution) -- Bullfrog x1.5 ...
 		if Econ.HasPass(d0, "x2Tongue") then gain *= 2 end
 		if (workspace:GetAttribute("SwarmUntil") or 0) > workspace:GetServerTimeNow() then gain *= Shop.SWARM_MULT end -- Fly Swarm
+		if player:GetAttribute("FriendBoost") then gain *= 2 end -- a Roblox friend is in this server (session 36)
 		gain = math.floor(gain + 0.5)
 	end
 	DataService.Update(player, function(d)
 		d.Tongue += gain
+		if firstLuck then
+			d.FirstLuck = (d.FirstLuck or 0) + 1
+			d.Coins += FIRST_LUCK_COINS
+		end
 		advanceTutorial(d, "Bug")
 	end)
+	if firstLuck then
+		task.delay(0.8, luckyRain, player, "GOLDEN FLY! +" .. FIRST_LUCK_COINS .. " COINS")
+	end
 	if auto then remotes.YoinkFx:FireAllClients(player, target:GetPivot().Position, gain) end
 	questProgress(player, "Bug")
 	task.delay(Config.TONGUE_OUT, removeAndRespawn, target) -- let the tongue reach it first
@@ -812,6 +851,49 @@ function YoinkService.Start(services, remoteFolder)
 		if got > 0 then notice(plr, "💥 BELLY FLOP! Shook " .. got .. " bug" .. (if got > 1 then "s" else "") .. " loose!") end
 	end)
 	Players.PlayerRemoving:Connect(function(plr) lastFlop[plr] = nil end)
+
+	-- session 36: first-minute luck (see FIRST_LUCK_SECONDS) and the friend bonus
+	local rain = remotes:FindFirstChild("LuckyRain") or Instance.new("RemoteEvent")
+	rain.Name = "LuckyRain"
+	rain.Parent = remotes
+	local function welcomeLuck(plr)
+		local d = DataService.WaitFor(plr)
+		if d and d.Tutorial == 0 and plr.Parent then
+			extend(plr, "luck", FIRST_LUCK_SECONDS)
+			task.delay(4, function() notice(plr, "🍀 Welcome! x2 LUCK for your first 90 seconds") end)
+		end
+	end
+	-- FRIENDS ("Roblox counts the days friends come back together"): when a Roblox friend is in your server,
+	-- you both get x2 tongue from bugs and x2 pond coins (PondService), shown as a FRIEND x2 pill (BuffHud)
+	local friendCache = {}
+	local function areFriends(a, b)
+		local k = math.min(a.UserId, b.UserId) .. "_" .. math.max(a.UserId, b.UserId)
+		if friendCache[k] == nil then
+			local ok, yes = pcall(a.IsFriendsWith, a, b.UserId)
+			if not ok then return false end
+			friendCache[k] = yes
+		end
+		return friendCache[k]
+	end
+	local function refreshFriends()
+		local all = Players:GetPlayers()
+		for _, p in all do
+			local pal
+			for _, q in all do
+				if q ~= p and q.Parent and areFriends(p, q) then pal = q break end
+			end
+			local was = p:GetAttribute("FriendBoost")
+			p:SetAttribute("FriendBoost", if pal then true else nil)
+			if pal and not was then notice(p, "🤝 " .. pal.DisplayName .. " is here! x2 coins and tongue for you both") end
+		end
+	end
+	Players.PlayerAdded:Connect(function(p)
+		task.spawn(welcomeLuck, p)
+		task.spawn(refreshFriends)
+	end)
+	Players.PlayerRemoving:Connect(function() task.defer(refreshFriends) end)
+	for _, p in Players:GetPlayers() do task.spawn(welcomeLuck, p) end
+	task.spawn(refreshFriends)
 	Players.PlayerRemoving:Connect(function(plr)
 		local s = tugs[plr]
 		tugs[plr] = nil

@@ -34,6 +34,7 @@ return {
 	Quests = { Day = 0, List = {}, Claimed = {} }, -- session 33: Daily Quests (ShopService), List = { Kind, Arg?, Zone?, Goal, Have }
 	Playtime = { Day = 0, Secs = 0, Start = 0, Claimed = {} }, -- session 33: minutes played today -> Playtime rewards
 	FirstJoin = 0, -- os.time() of the first session (Starter Pack 72h timer)
+	FirstLuck = 0, -- session 36: first-minute luck given (1 = Golden Fly first bug, 2 = Epic Koi first critter)
 	Codes = {}, -- [CODE] = true once redeemed
 	Purchases = {}, -- [ShopConfig product key] = times bought (Phase 9)
 	FreeChestClaimed = false, -- favorited the game and opened the hub's Free Chest (once)

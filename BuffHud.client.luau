@@ -50,6 +50,7 @@ local KINDS = {
 	magnet = { 4, "🧲", Color3.fromRGB(220, 110, 255) },
 	honey = { 5, "🍯", Color3.fromRGB(255, 170, 30) },
 	lucky = { 6, "🌟", Color3.fromRGB(255, 210, 60) },
+	friend = { 7, "🤝", Color3.fromRGB(120, 200, 255) }, -- session 36: a Roblox friend in the server
 	Coins = { 10, "COIN", Color3.fromRGB(255, 210, 60) }, -- session 32: the coin picture, not 💰
 	Luck = { 11, "🍀", Color3.fromRGB(110, 235, 80) },
 	Size = { 12, "🍄", Color3.fromRGB(255, 140, 110) },
@@ -173,6 +174,7 @@ while true do
 	timed("swarm", workspace:GetAttribute("SwarmUntil"), "x2 TONGUE")
 	timed("speed", player:GetAttribute("SpeedUntil"), "SPEED")
 	timed("magnet", player:GetAttribute("MagnetUntil"), "AUTO-TUG")
+	set("friend", if player:GetAttribute("FriendBoost") then "FRIEND x2" else nil, nil)
 	if snap then
 		local items = snap.Items or {}
 		set("honey", if (items.StickyHoney or 0) > 0 then "STICKY x" .. items.StickyHoney else nil, items.StickyHoney)
