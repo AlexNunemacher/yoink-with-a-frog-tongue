@@ -23,7 +23,6 @@ return {
 	Settings = {
 		Musique = true,
 		Sons = true,
-		ModeRaid = false,
 		GraphismesBas = false,
 		PasserCommuns = false,
 		AutresLangues = true,

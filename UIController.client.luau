@@ -4,7 +4,7 @@
 	Phase 2: MockData is gone; values come from the server (DataService -> Remotes.DataChanged).
 
 	Studio-only test keys (never active in a live server):
-	  Z = catch reveal   X = reward banner   C = tutorial dialogue   V = tug meter   N = perfect ring   M = raid alert
+	  Z = catch reveal   X = reward banner   C = tutorial dialogue   V = tug meter   N = perfect ring
 	  (R/T/G/L are avoided: Roblox uses them in its own menus.)
 ]]
 local Players = game:GetService("Players")
@@ -437,9 +437,6 @@ if RunService:IsStudio() then
 		elseif k == Enum.KeyCode.C then tuto.Dialogue.Visible = not tuto.Dialogue.Visible
 		elseif k == Enum.KeyCode.V then tug.Tir.Visible = not tug.Tir.Visible
 		elseif k == Enum.KeyCode.N then tug.Anneau.Visible = not tug.Anneau.Visible
-		elseif k == Enum.KeyCode.M and alerts then
-			local raid = alerts:FindFirstChild("Raid", true)
-			if raid then raid.Visible = not raid.Visible end
 		end
 	end)
 end
