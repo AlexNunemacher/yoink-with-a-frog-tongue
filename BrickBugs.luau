@@ -200,6 +200,190 @@ do -- Firefly: dark body, a glowing yellow neon tail with a light
 	defs.Firefly = { Parts = L, Pivots = { WingL = V(-0.1, 0.3, 0), WingR = V(0.1, 0.3, 0) }, Flap = FLAP.fast, Amp = 0.6, Light = GLOW }
 end
 
+-- v158: the 9 new islands' themed bugs (2 per island), same brick style
+local function fancyFly(body, stripe, eyeColor, wingColor, extra)
+	local d = flyDef(body, stripe, eyeColor, wingColor)
+	if extra then extra(d.Parts) end
+	return d
+end
+local function fancyShell(shell, head, spots, horn, extra)
+	local d = shellDef(shell, head, spots, horn)
+	if extra then extra(d.Parts) end
+	return d
+end
+local function fancyMoth(body, wing, spot, glow, light)
+	local L = {
+		p("Body", "Body", 0, 0, 0.1, 0.45, 0.45, 0.9, body),
+		p("Head", "Body", 0, 0.02, -0.5, 0.45, 0.4, 0.3, body),
+	}
+	for _, s in { -1, 1 } do
+		table.insert(L, p("Antenna", "Body", s * 0.14, 0.38, -0.6, 0.07, 0.35, 0.07, spot))
+		table.insert(L, p("AntennaTip", "Body", s * 0.18, 0.58, -0.62, 0.2, 0.07, 0.12, spot, nil, glow))
+	end
+	eyes(L, 0.12, 0.06, -0.66, 0.15, 0.18, nil, true)
+	wings(L, 0.7, 0.15, 0, 1.0, 0.9, wing, 0, function(list, sd)
+		table.insert(list, p("WingSpot", sd < 0 and "WingL" or "WingR", sd * 0.78, 0.19, 0.05, 0.35, 0.04, 0.35, spot, nil, glow))
+	end)
+	return { Parts = L, Pivots = { WingL = V(-0.2, 0.15, 0), WingR = V(0.2, 0.15, 0) }, Flap = FLAP.slow, Amp = 0.6, Light = light }
+end
+local GOLD = C(255, 205, 50)
+
+-- Desert: blue scarab with a gold sun, a striped sand wasp with a stinger
+defs.Scarab = fancyShell(C(40, 120, 160), C(30, 60, 80), {}, true, function(L)
+	table.insert(L, p("Sun", "Body", 0, 0.52, 0.1, 0.4, 0.06, 0.4, GOLD, nil, true))
+end)
+defs.Scarab.Light = GOLD
+defs.SandWasp = fancyFly(C(240, 190, 60), DARK, DARK, C(255, 245, 220), function(L)
+	for _, z in { 0, 0.35 } do table.insert(L, p("Band", "Body", 0, 0, z, 0.84, 0.74, 0.12, DARK)) end
+	table.insert(L, p("Stinger", "Body", 0, -0.1, 0.72, 0.1, 0.1, 0.3, DARK))
+end)
+-- Haunted: a see-through glowing ghost moth, a purple spider with eight legs
+defs.GhostMoth = fancyMoth(C(220, 235, 255), C(230, 240, 255), C(140, 255, 220), true, C(140, 255, 220))
+for _, d in defs.GhostMoth.Parts do if d.name == "Wing" or d.name == "Body" then d.tr = 0.35 end end
+do
+	local B = C(70, 40, 100)
+	local L = {
+		p("Body", "Body", 0, 0, 0.25, 0.8, 0.65, 0.8, B),
+		p("Head", "Body", 0, -0.05, -0.35, 0.55, 0.45, 0.45, B),
+		p("Mark", "Body", 0, 0.33, 0.25, 0.3, 0.05, 0.3, C(255, 120, 30), nil, true),
+	}
+	eyes(L, 0.13, 0.05, -0.59, 0.15, 0.18, C(255, 50, 60))
+	for _, s in { -1, 1 } do
+		for i, z in { -0.3, -0.05, 0.2, 0.45 } do
+			table.insert(L, p("Leg", s < 0 and "LegL" or "LegR", s * 0.55, 0.05, z, 0.5, 0.08, 0.08, DARK))
+			table.insert(L, p("Foot", s < 0 and "LegL" or "LegR", s * 0.82, -0.2, z, 0.08, 0.45, 0.08, DARK))
+		end
+	end
+	defs.Spider = { Parts = L, Pivots = { LegL = V(-0.3, 0.05, 0.1), LegR = V(0.3, 0.05, 0.1) }, Kick = true }
+end
+-- Reef: a glowing pink jelly-fly, a bubble bug inside a clear bubble
+do
+	local J = C(255, 140, 220)
+	local L = {
+		p("Body", "Body", 0, 0.1, 0, 0.9, 0.55, 0.9, J, 0.2),
+		p("Head", "Body", 0, 0.42, 0, 0.6, 0.2, 0.6, J, 0.2),
+		p("Core", "Body", 0, 0.1, 0, 0.4, 0.3, 0.4, C(255, 220, 250), nil, true),
+	}
+	eyes(L, 0.15, 0.1, -0.48, 0.14, 0.17)
+	for i = 0, 3 do
+		local a = i / 4 * math.pi * 2 + 0.4
+		table.insert(L, p("Tentacle", i % 2 == 0 and "WingL" or "WingR", math.sin(a) * 0.28, -0.4, math.cos(a) * 0.28, 0.08, 0.6, 0.08, J, 0.2))
+	end
+	defs.JellyFly = { Parts = L, Pivots = { WingL = V(0, -0.15, 0), WingR = V(0, -0.15, 0) }, Flap = FLAP.slow, Amp = 0.35, Light = J }
+end
+defs.BubbleBug = fancyFly(C(60, 170, 230), C(150, 220, 255), DARK, C(210, 240, 255), function(L)
+	table.insert(L, p("Bubble", "Body", 0, 0, -0.1, 1.5, 1.4, 1.7, C(200, 240, 255), 0.75))
+end)
+-- Dino: an amber mosquito (stuck in a glowing amber block), a giant ancient dragonfly
+do
+	local B, S = C(150, 80, 40), C(90, 45, 20)
+	local L = {
+		p("Body", "Body", 0, 0, 0.2, 0.4, 0.4, 1.0, B),
+		p("Head", "Body", 0, 0.03, -0.45, 0.4, 0.4, 0.35, B),
+		p("Nose", "Body", 0, -0.05, -0.9, 0.08, 0.08, 0.6, DARK),
+		p("Amber", "Body", 0, 0, 0, 1.5, 1.1, 2.0, C(255, 170, 40), 0.55, true),
+	}
+	eyes(L, 0.11, 0.08, -0.63, 0.14, 0.18)
+	wings(L, 0.4, 0.25, 0.1, 0.7, 0.3, nil, 0.4)
+	legs(L, 0.3, -0.45, { -0.2, 0.15, 0.5 }, S, 0.6)
+	defs.AmberMosquito = { Parts = L, Pivots = { WingL = V(-0.1, 0.25, 0.1), WingR = V(0.1, 0.25, 0.1) }, Flap = FLAP.slow, Amp = 0.25, Light = C(255, 170, 40) }
+end
+do
+	local B, EYE = C(90, 120, 60), C(220, 120, 40)
+	local L = {
+		p("Body", "Body", 0, 0, -0.3, 0.6, 0.6, 0.8, B),
+		p("Tail", "Body", 0, 0, 0.9, 0.35, 0.35, 2.0, B),
+		p("Head", "Body", 0, 0.03, -0.9, 0.7, 0.55, 0.45, B),
+		p("EyeL", "Body", -0.28, 0.14, -1.0, 0.32, 0.36, 0.32, EYE),
+		p("EyeR", "Body", 0.28, 0.14, -1.0, 0.32, 0.36, 0.32, EYE),
+	}
+	for _, z in { 0.4, 0.9, 1.4 } do table.insert(L, p("TailBand", "Body", 0, 0, z, 0.39, 0.39, 0.15, C(60, 80, 40))) end
+	for _, s in { -1, 1 } do
+		local rig = s < 0 and "WingL" or "WingR"
+		table.insert(L, p("Wing", rig, s * 1.2, 0.32, -0.55, 2.0, 0.05, 0.4, C(240, 230, 200), 0.3))
+		table.insert(L, p("Wing", rig, s * 1.1, 0.32, -0.05, 1.8, 0.05, 0.38, C(240, 230, 200), 0.3))
+	end
+	defs.Meganeura = { Parts = L, Pivots = { WingL = V(-0.2, 0.32, -0.3), WingR = V(0.2, 0.32, -0.3) }, Flap = FLAP.mid, Amp = 0.4 }
+end
+-- Circus: a sprinkle fly, a gumdrop beetle
+defs.SprinkleFly = fancyFly(C(255, 150, 200), WHITE, C(80, 40, 120), C(255, 240, 250), function(L)
+	for i, c in { C(255, 80, 80), C(80, 200, 255), C(255, 230, 60), C(120, 230, 120) } do
+		table.insert(L, p("Sprinkle", "Body", (i - 2.5) * 0.17, 0.37, 0.05 + (i % 2) * 0.2, 0.06, 0.04, 0.2, c))
+	end
+end)
+defs.GumdropBeetle = fancyShell(C(120, 230, 160), C(255, 120, 180), { { 0.2, -0.2 }, { 0.22, 0.35 } }, false, function(L)
+	for _, d in L do if d.name == "Spot" then d.color = WHITE end end
+	table.insert(L, p("Sugar", "Body", 0, 0.52, 0.1, 0.35, 0.08, 0.35, WHITE))
+end)
+-- Volcano: an ember fly with a burning tail, a cracked lava beetle
+defs.EmberFly = fancyFly(C(60, 40, 40), C(255, 120, 30), C(255, 220, 60), C(255, 200, 140), function(L)
+	table.insert(L, p("Ember", "Body", 0, 0, 0.6, 0.45, 0.45, 0.4, C(255, 110, 20), nil, true))
+end)
+defs.EmberFly.Light = C(255, 120, 30)
+defs.LavaBeetle = fancyShell(C(45, 35, 40), C(30, 25, 28), {}, true, function(L)
+	for _, s in { -1, 1 } do
+		table.insert(L, p("Crack", s < 0 and "ShellL" or "ShellR", s * 0.26, 0.38, 0.1, 0.06, 0.1, 0.8, C(255, 110, 20), nil, true))
+	end
+end)
+defs.LavaBeetle.Light = C(255, 110, 20)
+-- Sakura: a pink petal butterfly, a lantern fly with a glowing paper lantern
+do
+	local B, P1, P2 = C(90, 50, 60), C(255, 180, 210), C(255, 140, 190)
+	local L = {
+		p("Body", "Body", 0, 0, 0.1, 0.3, 0.3, 0.9, B),
+		p("Head", "Body", 0, 0.03, -0.48, 0.35, 0.35, 0.3, B),
+	}
+	for _, s in { -1, 1 } do
+		table.insert(L, p("Antenna", "Body", s * 0.1, 0.33, -0.6, 0.06, 0.4, 0.06, B))
+		local rig = s < 0 and "WingL" or "WingR"
+		table.insert(L, p("WingFront", rig, s * 0.6, 0.1, -0.2, 0.9, 0.06, 0.7, P1))
+		table.insert(L, p("WingBack", rig, s * 0.5, 0.1, 0.4, 0.7, 0.06, 0.5, P2))
+		table.insert(L, p("Petal", rig, s * 0.7, 0.14, -0.2, 0.3, 0.04, 0.3, WHITE))
+	end
+	eyes(L, 0.1, 0.06, -0.64, 0.12, 0.15, WHITE)
+	defs.PetalButterfly = { Parts = L, Pivots = { WingL = V(-0.15, 0.1, 0.1), WingR = V(0.15, 0.1, 0.1) }, Flap = FLAP.slow, Amp = 0.8 }
+end
+defs.LanternFly = fancyFly(C(60, 40, 40), C(210, 40, 45), DARK, C(255, 230, 200), function(L)
+	table.insert(L, p("Lantern", "Body", 0, -0.75, 0.1, 0.5, 0.6, 0.5, C(255, 80, 60), nil, true))
+	table.insert(L, p("LanternCap", "Body", 0, -0.42, 0.1, 0.55, 0.08, 0.55, DARK))
+end)
+defs.LanternFly.Light = C(255, 120, 80)
+-- Cosmic: a comet fly with a glowing tail, a star beetle
+defs.CometFly = fancyFly(C(40, 40, 90), C(90, 230, 255), C(90, 230, 255), C(200, 230, 255), function(L)
+	table.insert(L, p("Comet", "Body", 0, 0, 0.85, 0.5, 0.5, 0.7, C(120, 220, 255), nil, true))
+	table.insert(L, p("CometTail", "Body", 0, 0, 1.4, 0.3, 0.3, 0.6, C(200, 240, 255), 0.3, true))
+end)
+defs.CometFly.Light = C(120, 220, 255)
+defs.StarBeetle = fancyShell(C(50, 30, 120), C(25, 20, 60), { { 0.2, -0.2 }, { 0.22, 0.3 } }, false, function(L)
+	for _, d in L do if d.name == "Spot" then d.color, d.neon = C(255, 240, 150), true end end
+end)
+defs.StarBeetle.Light = C(255, 240, 150)
+-- Celestial: a halo fly, the rainbow moth
+defs.HaloFly = fancyFly(WHITE, C(255, 230, 150), C(120, 180, 255), C(255, 255, 255), function(L)
+	for _, h in { { 0, -0.3, 0.6, 0.1 }, { 0, 0.3, 0.6, 0.1 }, { -0.3, 0, 0.1, 0.5 }, { 0.3, 0, 0.1, 0.5 } } do
+		table.insert(L, p("Halo", "Body", h[1], 0.75, -0.55 + h[2], h[3], 0.06, h[4], GOLD, nil, true))
+	end
+end)
+defs.HaloFly.Light = GOLD
+defs.HaloFly.Sparkles = C(255, 240, 180)
+do
+	local L = {
+		p("Body", "Body", 0, 0, 0.1, 0.45, 0.45, 0.9, WHITE),
+		p("Head", "Body", 0, 0.02, -0.5, 0.45, 0.4, 0.3, WHITE),
+	}
+	eyes(L, 0.12, 0.06, -0.66, 0.15, 0.18, nil, true)
+	local RB = { C(255, 80, 80), C(255, 160, 50), C(255, 230, 60), C(90, 220, 90), C(80, 170, 255), C(170, 100, 240) }
+	for _, s in { -1, 1 } do
+		local rig = s < 0 and "WingL" or "WingR"
+		for i, c in RB do
+			table.insert(L, p("Wing", rig, s * 0.7, 0.15, -0.5 + i * 0.16, 1.1, 0.05, 0.17, c, nil, true))
+		end
+		table.insert(L, p("Antenna", "Body", s * 0.14, 0.38, -0.6, 0.07, 0.35, 0.07, GOLD))
+	end
+	defs.RainbowMoth = { Parts = L, Pivots = { WingL = V(-0.2, 0.15, 0), WingR = V(0.2, 0.15, 0) }, Flap = FLAP.slow, Amp = 0.6,
+		Light = C(255, 200, 255), Sparkles = C(255, 200, 255) }
+end
+
 BrickBugs.Kinds = {}
 for k in defs do BrickBugs.Kinds[k] = true end
 

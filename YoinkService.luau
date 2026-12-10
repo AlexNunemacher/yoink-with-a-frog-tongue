@@ -152,8 +152,15 @@ local function weightedPick(list)
 end
 -- weighted pick lists: bugs (Golden Flies come from GoldenChance instead) and critters per zone
 local bugList = {}
+local zoneBugLists = {} -- v158: [zone] = the usual bugs + that island's themed bugs (Bugs[k].Zone)
 for name, b in Config.Bugs do
-	if b.Weight > 0 then table.insert(bugList, { Name = name, Weight = b.Weight }) end
+	if b.Weight > 0 and not b.Zone then table.insert(bugList, { Name = name, Weight = b.Weight }) end
+end
+for name, b in Config.Bugs do
+	if b.Weight > 0 and b.Zone then
+		if not zoneBugLists[b.Zone] then zoneBugLists[b.Zone] = table.clone(bugList) end
+		table.insert(zoneBugLists[b.Zone], { Name = name, Weight = b.Weight })
+	end
 end
 local critterLists = {} -- [zone] = { { Name, Weight } }
 for name, c in Config.Critters do
@@ -227,7 +234,7 @@ function spawnOne(area, typ)
 		if rng:NextNumber() < area.settings.GoldenChance then
 			kind = "GoldenFly"
 		elseif not area.settings.Tutorial then
-			kind = weightedPick(bugList).Name
+			kind = weightedPick(zoneBugLists[area.part:GetAttribute("Zone") or 1] or bugList).Name
 		end
 		local cf = spreadPointIn(area.part, 3, math.min(area.part.Size.Y - 1, 9))
 		local m = makeBug(kind, CFrame.new(cf.Position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))

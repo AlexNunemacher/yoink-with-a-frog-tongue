@@ -167,7 +167,7 @@ local function refresh(snap)
 		emojiIcon(card:FindFirstChild("Icone"), pad.Emoji)
 		local btn = card:FindFirstChild("Bouton")
 		if btn then
-			if i <= claimed then paint(btn, "CLAIMED ✓", "gray")
+			if i <= claimed then paint(btn, "CLAIMED", "gray")
 			elseif ready and i == today then paint(btn, "CLAIM!", "green")
 			else paint(btn, "DAY " .. i, "gray") end
 		end
@@ -181,7 +181,7 @@ local function refresh(snap)
 		local card = playCards[i]
 		emojiIcon(card:FindFirstChild("Icone"), p.Emoji)
 		local left = p.Minutes * 60 - secs
-		if claimedPlay[tostring(i)] then paint(card.Bouton, "CLAIMED ✓", "gray")
+		if claimedPlay[tostring(i)] then paint(card.Bouton, "CLAIMED", "gray")
 		elseif left <= 0 then paint(card.Bouton, "CLAIM!", "green")
 		else paint(card.Bouton, clock(left), "gray") end
 	end

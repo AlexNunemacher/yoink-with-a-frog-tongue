@@ -594,6 +594,7 @@ local function hatch(catch)
 	local rayColor = if isDecor then rarityColor(catch.Rarity) else Color3.fromRGB(255, 240, 170)
 	local rays, placeRays = worldRays(stageFolder, base, rayColor, eggH * 2.4)
 	local tilt = 0 -- egg wobble angle (radians)
+	local lean = 0 -- v158: the egg tips back a little when it gets licked
 	local camDist = eggH * 1.2
 	local wantDist = eggH * 2.7
 	if camConn then camConn:Disconnect() end
@@ -612,7 +613,8 @@ local function hatch(catch)
 			cf *= CFrame.Angles((math.random() - 0.5) * shake * 0.04, (math.random() - 0.5) * shake * 0.04, 0)
 		end
 		camera.CFrame = cf
-		if egg.Parent then egg:PivotTo(base * CFrame.Angles(0, 0, tilt)) end
+		lean += (0 - lean) * (1 - math.exp(-dt * 7))
+		if egg.Parent then egg:PivotTo(base * CFrame.Angles(lean, 0, tilt)) end
 		if rays.Parent then placeRays(CFrame.lookAt(focus + look * eggH * s * 1.2, focus + look * eggH * s * 2), eggH * s * 1.15) end
 	end)
 
@@ -676,6 +678,59 @@ local function hatch(catch)
 			task.wait()
 		end
 		tilt = 0
+	end
+	-- v158: the frog LICKS the egg (owner: "the character licks the egg over and over like a frog as it changes size,
+	-- so have the egg be licked, shake then it can size change or open"). A pink tongue shoots from the bottom of the
+	-- screen (your mouth), slaps the egg's front, slides up it with a slurp and snaps back; the egg tips back each time.
+	local function lick(times: number)
+		local PINK = Color3.fromRGB(255, 105, 150)
+		local function piece(name, shape)
+			local p = Instance.new("Part")
+			p.Name = name
+			p.Shape = shape
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+			p.Material = Enum.Material.SmoothPlastic
+			p.Color = PINK
+			p.Transparency = 1
+			p.Parent = stageFolder
+			return p
+		end
+		local tongue = piece("LickTongue", Enum.PartType.Cylinder)
+		local tip = piece("LickTip", Enum.PartType.Ball)
+		for k = 1, times do
+			if not (stageFolder and stageFolder.Parent) then break end
+			Sfx.Play("Thwip", 1.25 + math.random() * 0.3, 0.3)
+			local t0, DUR, slurped = os.clock(), 0.32, false
+			while true do
+				local p = math.min(1, (os.clock() - t0) / DUR)
+				local s = math.max(scale, 0.3)
+				local cam = camera.CFrame
+				local mouth = cam.Position + cam.LookVector * (camDist * 0.25) - cam.UpVector * (camDist * 0.2)
+				local out = math.min(1, math.sin(p * math.pi) * 1.2) -- 0 -> out -> back
+				-- the tip slides up the egg's front while it's out
+				local target = ground + Vector3.new(0, eggH * s * (0.18 + 0.5 * p), 0) - look * (eggH * s * 0.34)
+				local tipPos = mouth:Lerp(target, out)
+				local len = (tipPos - mouth).Magnitude
+				local w = camDist * 0.05
+				tongue.Size = Vector3.new(math.max(len, 0.05), w, w)
+				-- a cylinder runs along X; turned 90 degrees so X points along the tongue
+				tongue.CFrame = CFrame.lookAt((mouth + tipPos) / 2, tipPos) * CFrame.Angles(0, math.rad(90), 0)
+				tip.Size = Vector3.one * w * 1.6
+				tip.CFrame = CFrame.new(tipPos)
+				local vis = if out > 0.04 then 0 else 1
+				tongue.Transparency, tip.Transparency = vis, vis
+				if p > 0.45 and not slurped then
+					slurped = true
+					lean = math.rad(9)
+					Sfx.Play("Slurp", 1.05 + k * 0.06, 0.35)
+				end
+				if p >= 1 then break end
+				task.wait()
+			end
+			task.wait(0.05)
+		end
+		tongue:Destroy()
+		tip:Destroy()
 	end
 	local function burst()
 		local f = frame(gui, { BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.35, Size = UDim2.fromScale(1, 1), ZIndex = 8 })
@@ -742,6 +797,7 @@ local function hatch(catch)
 
 	local word
 	for i, st in steps do
+		lick(if quick then 1 else 2) -- v158: licked, then shakes, then grows
 		wobble(if quick then 0.4 else 0.55 + i * 0.05, 9 + i * 3, 22 + i * 3)
 		burst()
 		Sfx.Play("Perfect", 0.9 + i * 0.08, 0.45)
@@ -757,7 +813,8 @@ local function hatch(catch)
 		task.wait(0.3)
 	end
 
-	-- 4) hatch: one big shake, poof, the real model
+	-- 4) hatch: a last round of licks, one big shake, poof, the real model
+	lick(if quick then 2 else 3)
 	wobble(if quick then 0.45 else 0.8, 16, 34)
 	local finalScale = scale
 	local center = ground + Vector3.new(0, eggH * finalScale * 0.5, 0)

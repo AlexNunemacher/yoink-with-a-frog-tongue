@@ -37,11 +37,33 @@ YoinkConfig.Bugs = {
 	Beetle = { Gain = 19, Weight = 1.2, Tug = 6, Color = Color3.fromRGB(40, 170, 90) },
 	Firefly = { Gain = 32, Weight = 0.3, Tug = 6.5, Color = Color3.fromRGB(255, 250, 140) },
 	GoldenFly = { Gain = 40, Weight = 0, Tug = 5, Color = Color3.fromRGB(255, 205, 40), Display = "Golden Fly" },
+	-- v158: two themed bugs per new island (Zone = only spawns there, next to the usual bugs)
+	Scarab = { Gain = 12, Weight = 7, Tug = 5, Color = Color3.fromRGB(40, 120, 160), Zone = 7, Rarity = "Rare", Emoji = "🪲" },
+	SandWasp = { Gain = 22, Weight = 2.5, Tug = 6, Color = Color3.fromRGB(240, 190, 60), Zone = 7, Rarity = "Epic", Display = "Sand Wasp", Emoji = "🐝" },
+	GhostMoth = { Gain = 12, Weight = 7, Tug = 5, Color = Color3.fromRGB(210, 230, 255), Zone = 8, Rarity = "Rare", Display = "Ghost Moth" },
+	Spider = { Gain = 22, Weight = 2.5, Tug = 6, Color = Color3.fromRGB(70, 40, 90), Zone = 8, Rarity = "Epic", Emoji = "🕷️" },
+	JellyFly = { Gain = 12, Weight = 7, Tug = 5, Color = Color3.fromRGB(255, 140, 220), Zone = 9, Rarity = "Rare", Display = "Jelly Fly" },
+	BubbleBug = { Gain = 22, Weight = 2.5, Tug = 6, Color = Color3.fromRGB(120, 220, 255), Zone = 9, Rarity = "Epic", Display = "Bubble Bug" },
+	AmberMosquito = { Gain = 12, Weight = 7, Tug = 5, Color = Color3.fromRGB(255, 160, 40), Zone = 10, Rarity = "Rare", Display = "Amber Mosquito" },
+	Meganeura = { Gain = 22, Weight = 2.5, Tug = 6, Color = Color3.fromRGB(60, 200, 120), Zone = 10, Rarity = "Epic" },
+	SprinkleFly = { Gain = 12, Weight = 7, Tug = 5, Color = Color3.fromRGB(255, 120, 200), Zone = 11, Rarity = "Rare", Display = "Sprinkle Fly" },
+	GumdropBeetle = { Gain = 22, Weight = 2.5, Tug = 6, Color = Color3.fromRGB(120, 230, 90), Zone = 11, Rarity = "Epic", Display = "Gumdrop Beetle" },
+	EmberFly = { Gain = 12, Weight = 7, Tug = 5, Color = Color3.fromRGB(255, 110, 30), Zone = 12, Rarity = "Rare", Display = "Ember Fly" },
+	LavaBeetle = { Gain = 22, Weight = 2.5, Tug = 6, Color = Color3.fromRGB(40, 30, 35), Zone = 12, Rarity = "Epic", Display = "Lava Beetle" },
+	PetalButterfly = { Gain = 12, Weight = 7, Tug = 5, Color = Color3.fromRGB(255, 180, 210), Zone = 13, Rarity = "Rare", Display = "Petal Butterfly", Emoji = "🦋" },
+	LanternFly = { Gain = 22, Weight = 2.5, Tug = 6, Color = Color3.fromRGB(255, 80, 60), Zone = 13, Rarity = "Epic", Display = "Lantern Fly" },
+	CometFly = { Gain = 12, Weight = 7, Tug = 5, Color = Color3.fromRGB(120, 200, 255), Zone = 14, Rarity = "Rare", Display = "Comet Fly" },
+	StarBeetle = { Gain = 22, Weight = 2.5, Tug = 6, Color = Color3.fromRGB(110, 60, 200), Zone = 14, Rarity = "Epic", Display = "Star Beetle" },
+	HaloFly = { Gain = 12, Weight = 7, Tug = 5, Color = Color3.fromRGB(255, 245, 200), Zone = 15, Rarity = "Rare", Display = "Halo Fly" },
+	RainbowMoth = { Gain = 22, Weight = 2.5, Tug = 6, Color = Color3.fromRGB(255, 120, 255), Zone = 15, Rarity = "Legendary", Display = "Rainbow Moth", Emoji = "🦋" },
 }
-YoinkConfig.BUG_ORDER = { "Fly", "Gnat", "Mosquito", "Moth", "Butterfly", "Ladybug", "Dragonfly", "Grasshopper", "Beetle", "Firefly", "GoldenFly" }
+YoinkConfig.BUG_ORDER = { "Fly", "Gnat", "Mosquito", "Moth", "Butterfly", "Ladybug", "Dragonfly", "Grasshopper", "Beetle", "Firefly", "GoldenFly",
+	"Scarab", "SandWasp", "GhostMoth", "Spider", "JellyFly", "BubbleBug", "AmberMosquito", "Meganeura", "SprinkleFly", "GumdropBeetle",
+	"EmberFly", "LavaBeetle", "PetalButterfly", "LanternFly", "CometFly", "StarBeetle", "HaloFly", "RainbowMoth" }
 do -- rarity tier and "1 in N" of each bug (Golden Flies: ~1 in 17 from GoldenChance)
 	local tiers = { Fly = "Common", Gnat = "Common", Mosquito = "Uncommon", Moth = "Uncommon", Butterfly = "Rare", Ladybug = "Rare",
 		Dragonfly = "Epic", Grasshopper = "Epic", Beetle = "Legendary", Firefly = "Legendary", GoldenFly = "Mythic" }
+	for name, b in YoinkConfig.Bugs do if b.Rarity then tiers[name] = b.Rarity end end -- v158 themed bugs carry their own
 	-- session 30: rare finds a bit easier (Rare x1.4, Epic x1.6, Legendary x1.8 of their old weight)
 	local BOOST = { Rare = 1.7, Epic = 2.1, Legendary = 2.5 } -- (session 30b: a bit easier again)
 	for name, b in YoinkConfig.Bugs do b.Weight *= (BOOST[tiers[name] or ""] or 1) end
@@ -49,7 +71,7 @@ do -- rarity tier and "1 in N" of each bug (Golden Flies: ~1 in 17 from GoldenCh
 	for _, b in YoinkConfig.Bugs do total += b.Weight end
 	for name, b in YoinkConfig.Bugs do
 		b.Rarity = tiers[name] or "Common"
-		b.Emoji = ({ Butterfly = "🦋", Moth = "🦋", Ladybug = "🐞", Grasshopper = "🦗", Beetle = "🐜", Firefly = "✨", GoldenFly = "⭐" })[name] or "🦟"
+		b.Emoji = b.Emoji or ({ Butterfly = "🦋", Moth = "🦋", Ladybug = "🐞", Grasshopper = "🦗", Beetle = "🐜", Firefly = "✨", GoldenFly = "⭐" })[name] or "🦟"
 		b.OneIn = if b.Weight > 0 then math.max(1, math.floor(total / b.Weight + 0.5)) else 17
 	end
 end
@@ -109,7 +131,102 @@ YoinkConfig.Critters = {
 	["Polar Bear"] = { Emoji = "🐻", Rarity = "Rare", Zone = 6, Weight = 7 },
 	Whale = { Emoji = "🐳", Rarity = "Epic", Zone = 6, Weight = 2.5 },
 	["Ice Dragon"] = { Emoji = "🐲", Rarity = "Legendary", Zone = 6, Weight = 0.5 },
+	-- v158: 9 new islands that keep climbing the spiral (owner: "more extravagant themes", "each island has higher
+	-- rarity of things and potential for more absurd animals"). Each one adds a Mythic; islands 11-15 a second,
+	-- even rarer Mythic. Rare and up get likelier the higher you go (RISE below).
+	-- Zone 7: Sunscorch Desert
+	Jerboa = { Emoji = "🐁", Rarity = "Common", Zone = 7, Weight = 35 },
+	Camel = { Emoji = "🐪", Rarity = "Common", Zone = 7, Weight = 30 },
+	Scorpion = { Emoji = "🦂", Rarity = "Uncommon", Zone = 7, Weight = 15 },
+	Vulture = { Emoji = "🦅", Rarity = "Uncommon", Zone = 7, Weight = 10 },
+	["Sand Cat"] = { Emoji = "🐆", Rarity = "Rare", Zone = 7, Weight = 7 },
+	["Sphinx Cat"] = { Emoji = "🐈", Rarity = "Epic", Zone = 7, Weight = 2.5 },
+	["Anubis Jackal"] = { Emoji = "🐕", Rarity = "Legendary", Zone = 7, Weight = 0.5 },
+	["Sandworm King"] = { Emoji = "🪱", Rarity = "Mythic", Zone = 7, Weight = 0.12 },
+	-- Zone 8: Haunted Hollow
+	Bat = { Emoji = "🦇", Rarity = "Common", Zone = 8, Weight = 35 },
+	["Black Cat"] = { Emoji = "🐱", Rarity = "Common", Zone = 8, Weight = 30 },
+	Raven = { Emoji = "🪶", Rarity = "Uncommon", Zone = 8, Weight = 15 },
+	["Pumpkin Hog"] = { Emoji = "🐗", Rarity = "Uncommon", Zone = 8, Weight = 10 },
+	["Skeleton Pup"] = { Emoji = "🦴", Rarity = "Rare", Zone = 8, Weight = 7 },
+	["Ghost Deer"] = { Emoji = "🦌", Rarity = "Epic", Zone = 8, Weight = 2.5 },
+	["Headless Horse"] = { Emoji = "🐎", Rarity = "Legendary", Zone = 8, Weight = 0.5 },
+	["Count Batula"] = { Emoji = "🧛", Rarity = "Mythic", Zone = 8, Weight = 0.12 },
+	-- Zone 9: Coral Reef
+	Crab = { Emoji = "🦀", Rarity = "Common", Zone = 9, Weight = 35 },
+	Clownfish = { Emoji = "🐠", Rarity = "Common", Zone = 9, Weight = 30 },
+	Pufferfish = { Emoji = "🐡", Rarity = "Uncommon", Zone = 9, Weight = 15 },
+	Octopus = { Emoji = "🐙", Rarity = "Uncommon", Zone = 9, Weight = 10 },
+	Dolphin = { Emoji = "🐬", Rarity = "Rare", Zone = 9, Weight = 7 },
+	Shark = { Emoji = "🦈", Rarity = "Epic", Zone = 9, Weight = 2.5 },
+	["Giant Squid"] = { Emoji = "🦑", Rarity = "Legendary", Zone = 9, Weight = 0.5 },
+	["Trident Leviathan"] = { Emoji = "🔱", Rarity = "Mythic", Zone = 9, Weight = 0.12 },
+	-- Zone 10: Dino Valley
+	Dodo = { Emoji = "🦤", Rarity = "Common", Zone = 10, Weight = 35 },
+	Raptor = { Emoji = "🦖", Rarity = "Common", Zone = 10, Weight = 30 },
+	Stegosaurus = { Emoji = "🌿", Rarity = "Uncommon", Zone = 10, Weight = 15 },
+	Triceratops = { Emoji = "🦬", Rarity = "Uncommon", Zone = 10, Weight = 10 },
+	Mammoth = { Emoji = "🦣", Rarity = "Rare", Zone = 10, Weight = 7 },
+	Brontosaurus = { Emoji = "🦕", Rarity = "Epic", Zone = 10, Weight = 2.5 },
+	["T-Rex"] = { Emoji = "🦷", Rarity = "Legendary", Zone = 10, Weight = 0.5 },
+	["Meteor Rex"] = { Emoji = "☄️", Rarity = "Mythic", Zone = 10, Weight = 0.12 },
+	-- Zone 11: Candy Circus
+	Poodle = { Emoji = "🐩", Rarity = "Common", Zone = 11, Weight = 35 },
+	["Juggling Seal"] = { Emoji = "🦭", Rarity = "Common", Zone = 11, Weight = 30 },
+	Panda = { Emoji = "🐼", Rarity = "Uncommon", Zone = 11, Weight = 15 },
+	["Boxing Kangaroo"] = { Emoji = "🦘", Rarity = "Uncommon", Zone = 11, Weight = 10 },
+	["Candy Llama"] = { Emoji = "🦙", Rarity = "Rare", Zone = 11, Weight = 7 },
+	["Ringmaster Tiger"] = { Emoji = "🎩", Rarity = "Epic", Zone = 11, Weight = 2.5 },
+	["Clown Elephant"] = { Emoji = "🤡", Rarity = "Legendary", Zone = 11, Weight = 0.5 },
+	["Lollipop Dragon"] = { Emoji = "🍭", Rarity = "Mythic", Zone = 11, Weight = 0.12 },
+	["Jester Giraffe"] = { Emoji = "🃏", Rarity = "Mythic", Zone = 11, Weight = 0.03 },
+	-- Zone 12: Magma Forge
+	["Ember Pup"] = { Emoji = "🐶", Rarity = "Common", Zone = 12, Weight = 35 },
+	["Magma Mole"] = { Emoji = "🦫", Rarity = "Common", Zone = 12, Weight = 30 },
+	["Ash Ram"] = { Emoji = "🐏", Rarity = "Uncommon", Zone = 12, Weight = 15 },
+	["Obsidian Bull"] = { Emoji = "🐂", Rarity = "Uncommon", Zone = 12, Weight = 10 },
+	["Flame Fox"] = { Emoji = "🔥", Rarity = "Rare", Zone = 12, Weight = 7 },
+	["Lava Golem"] = { Emoji = "🗿", Rarity = "Epic", Zone = 12, Weight = 2.5 },
+	Phoenix = { Emoji = "🐦‍🔥", Rarity = "Legendary", Zone = 12, Weight = 0.5 },
+	["Magma Dragon"] = { Emoji = "🌋", Rarity = "Mythic", Zone = 12, Weight = 0.12 },
+	["Inferno Hydra"] = { Emoji = "♨️", Rarity = "Mythic", Zone = 12, Weight = 0.03 },
+	-- Zone 13: Sakura Temple
+	["Red Panda"] = { Emoji = "🦝", Rarity = "Common", Zone = 13, Weight = 35 },
+	Crane = { Emoji = "🕊️", Rarity = "Common", Zone = 13, Weight = 30 },
+	Tanuki = { Emoji = "🦡", Rarity = "Uncommon", Zone = 13, Weight = 15 },
+	["Snow Monkey"] = { Emoji = "🙈", Rarity = "Uncommon", Zone = 13, Weight = 10 },
+	Shiba = { Emoji = "🐕‍🦺", Rarity = "Rare", Zone = 13, Weight = 7 },
+	["Lucky Cat"] = { Emoji = "🎋", Rarity = "Epic", Zone = 13, Weight = 2.5 },
+	Kirin = { Emoji = "⛩️", Rarity = "Legendary", Zone = 13, Weight = 0.5 },
+	["Blossom Dragon"] = { Emoji = "🌸", Rarity = "Mythic", Zone = 13, Weight = 0.12 },
+	["Nine-Tail Fox"] = { Emoji = "🎐", Rarity = "Mythic", Zone = 13, Weight = 0.03 },
+	-- Zone 14: Cosmic Nebula
+	["Space Hamster"] = { Emoji = "🐹", Rarity = "Common", Zone = 14, Weight = 35 },
+	["Moon Bunny"] = { Emoji = "🌙", Rarity = "Common", Zone = 14, Weight = 30 },
+	["Alien Cat"] = { Emoji = "👽", Rarity = "Uncommon", Zone = 14, Weight = 15 },
+	["Astro Pup"] = { Emoji = "🧑‍🚀", Rarity = "Uncommon", Zone = 14, Weight = 10 },
+	["Robo Dog"] = { Emoji = "🤖", Rarity = "Rare", Zone = 14, Weight = 7 },
+	["Star Whale"] = { Emoji = "🌠", Rarity = "Epic", Zone = 14, Weight = 2.5 },
+	["Galaxy Stag"] = { Emoji = "🌌", Rarity = "Legendary", Zone = 14, Weight = 0.5 },
+	["Black Hole Kraken"] = { Emoji = "🕳️", Rarity = "Mythic", Zone = 14, Weight = 0.12 },
+	["Saturn Turtle"] = { Emoji = "🪐", Rarity = "Mythic", Zone = 14, Weight = 0.03 },
+	-- Zone 15: Celestial Kingdom
+	["Cloud Sheep"] = { Emoji = "☁️", Rarity = "Common", Zone = 15, Weight = 35 },
+	["Angel Bunny"] = { Emoji = "😇", Rarity = "Common", Zone = 15, Weight = 30 },
+	["Rainbow Pony"] = { Emoji = "🌈", Rarity = "Uncommon", Zone = 15, Weight = 15 },
+	["Halo Owl"] = { Emoji = "💫", Rarity = "Uncommon", Zone = 15, Weight = 10 },
+	["Golden Lion"] = { Emoji = "🏆", Rarity = "Rare", Zone = 15, Weight = 7 },
+	["Seraph Swan"] = { Emoji = "🪽", Rarity = "Epic", Zone = 15, Weight = 2.5 },
+	Pegasus = { Emoji = "⚡", Rarity = "Legendary", Zone = 15, Weight = 0.5 },
+	["Rainbow Dragon"] = { Emoji = "🌟", Rarity = "Mythic", Zone = 15, Weight = 0.12 },
+	["Heavenly Hydra"] = { Emoji = "🔆", Rarity = "Mythic", Zone = 15, Weight = 0.03 },
 }
+do -- v158: the higher the island, the likelier its Rare / Epic / Legendary / Mythic (+30% per island past the Arctic)
+	local RISE = { Rare = true, Epic = true, Legendary = true, Mythic = true }
+	for _, c in YoinkConfig.Critters do
+		if (c.Zone or 1) > 6 and RISE[c.Rarity] then c.Weight *= 1 + 0.3 * (c.Zone - 6) end
+	end
+end
 do -- session 30: rare critters a bit easier to find (same boost as the bugs)
 	local BOOST = { Rare = 1.7, Epic = 2.1, Legendary = 2.5, Mythic = 2.5 } -- (session 30b: a bit easier again)
 	for _, c in YoinkConfig.Critters do c.Weight = (c.Weight or 0) * (BOOST[c.Rarity] or 1) end
@@ -119,7 +236,8 @@ YoinkConfig.RARITY_COLORS = {
 	Common = Color3.fromRGB(235, 235, 235), Uncommon = Color3.fromRGB(124, 255, 107), Rare = Color3.fromRGB(90, 180, 255),
 	Epic = Color3.fromRGB(222, 150, 255), Legendary = Color3.fromRGB(255, 190, 40), Mythic = Color3.fromRGB(255, 70, 110),
 }
-YoinkConfig.ZONE_NAMES = { "Lily Marsh", "Garden", "Farm", "Jungle", "Safari", "Arctic" }
+YoinkConfig.ZONE_NAMES = { "Lily Marsh", "Garden", "Farm", "Jungle", "Safari", "Arctic",
+	"Sunscorch Desert", "Haunted Hollow", "Coral Reef", "Dino Valley", "Candy Circus", "Magma Forge", "Sakura Temple", "Cosmic Nebula", "Celestial Kingdom" }
 
 -- "1 in N" for one critter in its zone (its Weight out of the zone's total)
 function YoinkConfig.CritterOneIn(kind: string): number

@@ -59,7 +59,7 @@ local n = #MovementConfig.Travel
 local win = Instance.new("Frame")
 win.AnchorPoint = Vector2.new(0.5, 0.5)
 win.Position = UDim2.fromScale(0.5, 0.5)
-win.Size = UDim2.fromOffset(440, 86 + n * 66)
+win.Size = UDim2.fromOffset(440, math.min(86 + n * 66, 620)) -- v158: 15 places -> the list scrolls
 win.BackgroundColor3 = Color3.fromRGB(34, 30, 52)
 corner(win, 18)
 stroke(win, INK, 4, true)
@@ -99,19 +99,30 @@ corner(x, 10)
 stroke(x, INK, 3, true)
 x.Parent = head
 
+local list = Instance.new("ScrollingFrame")
+list.Name = "List"
+list.BackgroundTransparency = 1
+list.BorderSizePixel = 0
+list.Position = UDim2.fromOffset(0, 66)
+list.Size = UDim2.new(1, 0, 1, -72)
+list.CanvasSize = UDim2.fromOffset(0, n * 66 + 8)
+list.ScrollBarThickness = 8
+list.ScrollBarImageColor3 = Color3.fromRGB(200, 170, 255)
+list.ScrollingDirection = Enum.ScrollingDirection.Y
+list.Parent = win
 local rows = {}
 for i, dest in MovementConfig.Travel do
 	local b = Instance.new("TextButton")
 	b.Name = dest.Key
 	b.AutoButtonColor = false
 	b.Text = ""
-	b.Position = UDim2.fromOffset(16, 72 + (i - 1) * 66)
-	b.Size = UDim2.new(1, -32, 0, 58)
+	b.Position = UDim2.fromOffset(16, 6 + (i - 1) * 66)
+	b.Size = UDim2.new(1, -36, 0, 58)
 	b.BackgroundColor3 = GREEN
 	corner(b, 14)
 	stroke(b, INK, 3, true)
 	local g = Instance.new("UIGradient"); g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)); g.Rotation = 90; g.Parent = b
-	b.Parent = win
+	b.Parent = list
 	icon(b, dest.Icon, 48, UDim2.new(0, 8, 0.5, 0), -8)
 	local name = text(b, dest.Name, 30, { Size = UDim2.new(0.6, -50, 1, 0), Position = UDim2.fromOffset(64, 0), TextXAlignment = Enum.TextXAlignment.Left })
 	local state = text(b, "", 24, { Size = UDim2.new(0.4, -16, 1, 0), Position = UDim2.new(0.6, 0, 0, 0), TextXAlignment = Enum.TextXAlignment.Right })

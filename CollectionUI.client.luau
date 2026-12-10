@@ -564,7 +564,8 @@ do
 	local recompense = detail:FindFirstChild("Recompense")
 	if recompense then recompense.Visible = false end -- zone rewards come later
 
-	local ZONE_TABS = { Pond = 1, Garden = 2, Farm = 3, Jungle = 4, Safari = 5, Arctic = 6 }
+	local ZONE_TABS = { Pond = 1, Garden = 2, Farm = 3, Jungle = 4, Safari = 5, Arctic = 6, -- v158: + the 9 new islands (Zones is a scrolling list now)
+		Desert = 7, Haunted = 8, Reef = 9, Dino = 10, Circus = 11, Volcano = 12, Sakura = 13, Cosmic = 14, Celestial = 15 }
 	local zone = 1
 	local category = "Critters" -- or "Decor"
 	local RANK = {}

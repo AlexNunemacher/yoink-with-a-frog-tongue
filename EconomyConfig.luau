@@ -31,6 +31,16 @@ EconomyConfig.Zones = {
 	{ Name = "Jungle", Gate = 15_000, BugGain = 30, CritterRate = 65, Strength = 3_000 },
 	{ Name = "Safari", Gate = 150_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
 	{ Name = "Arctic", Gate = 2_000_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
+	-- v158: 9 new islands up the spiral. Gates x6, bugs x3, critters x4 per island.
+	{ Name = "Sunscorch Desert", Gate = 12_000_000, BugGain = 810, CritterRate = 4_200, Strength = 3_000_000 },
+	{ Name = "Haunted Hollow", Gate = 72_000_000, BugGain = 2_400, CritterRate = 17_000, Strength = 30_000_000 },
+	{ Name = "Coral Reef", Gate = 430_000_000, BugGain = 7_300, CritterRate = 67_000, Strength = 300_000_000 },
+	{ Name = "Dino Valley", Gate = 2_600_000_000, BugGain = 22_000, CritterRate = 270_000, Strength = 3_000_000_000 },
+	{ Name = "Candy Circus", Gate = 15_000_000_000, BugGain = 66_000, CritterRate = 1_070_000, Strength = 30_000_000_000 },
+	{ Name = "Magma Forge", Gate = 93_000_000_000, BugGain = 200_000, CritterRate = 4_300_000, Strength = 300_000_000_000 },
+	{ Name = "Sakura Temple", Gate = 560_000_000_000, BugGain = 600_000, CritterRate = 17_000_000, Strength = 3_000_000_000_000 },
+	{ Name = "Cosmic Nebula", Gate = 3_400_000_000_000, BugGain = 1_800_000, CritterRate = 69_000_000, Strength = 30_000_000_000_000 },
+	{ Name = "Celestial Kingdom", Gate = 20_000_000_000_000, BugGain = 5_400_000, CritterRate = 275_000_000, Strength = 300_000_000_000_000 },
 }
 -- session 30b: Strength TIERS. Every tier you reach makes bigger critters (Big, Huge, Giant...) more
 -- likely: +15% weight on every size above normal per tier. Shown in the gym as "NEXT TIER".
@@ -175,7 +185,7 @@ end
 -- 1234 -> "1.2K", 5600000 -> "5.6M" (for signs and billboards)
 function EconomyConfig.Short(n: number): string
 	n = math.floor(n * 10 + 0.5) / 10
-	for _, s in { { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } } do
+	for _, s in { { 1e18, "Qi" }, { 1e15, "Qa" }, { 1e12, "T" }, { 1e9, "B" }, { 1e6, "M" }, { 1e3, "K" } } do
 		if n >= s[1] then
 			local v = n / s[1]
 			return (if v >= 100 then tostring(math.floor(v)) else string.format("%.1f", v):gsub("%.0$", "")) .. s[2]

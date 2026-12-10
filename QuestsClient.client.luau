@@ -197,7 +197,7 @@ local function refresh(snap)
 	totalText.Text = done .. "/3 done"
 	local claimed = (fresh and qs.Claimed) or {}
 	for i, card in cards do
-		if claimed[tostring(i)] then paint(card.Bouton, "CLAIMED ✓", "gray")
+		if claimed[tostring(i)] then paint(card.Bouton, "CLAIMED", "gray")
 		elseif done >= i then paint(card.Bouton, "CLAIM!", "green")
 		else paint(card.Bouton, "DO " .. i .. " QUEST" .. (if i > 1 then "S" else ""), "gray") end
 	end

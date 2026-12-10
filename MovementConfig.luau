@@ -44,6 +44,34 @@ local ISLANDS = {
 	{ Zone = 5, Name = "Safari", Center = Vector3.new(-308, 114.8, 311), ReturnTo = Vector3.new(-190, 107, 380), Hub = Vector3.new(-349, 114.8, 360.6), R = 92 }, -- session 34: Farm-sized
 	{ Zone = 6, Name = "Arctic", Center = Vector3.new(-470, 144.1, 0), ReturnTo = Vector3.new(-435, 136, 142), Hub = Vector3.new(-533.8, 144.1, -5.6), R = 92 }, -- session 34: Farm-sized
 }
+-- v158: 9 more islands keep climbing the spiral: 45 degrees further round and 50 studs higher each, hubs 560 studs
+-- from the middle (the second lap floats 400 studs over the first). Center = the landing (64 studs from the hub,
+-- toward the island before), ReturnTo = the last step pad before it. IslandBuilder (ServerStorage) uses these too.
+MovementConfig.NEW_ISLANDS = {
+	{ Zone = 7, Name = "Desert", Theme = "Desert" },
+	{ Zone = 8, Name = "Haunted", Theme = "Haunted" },
+	{ Zone = 9, Name = "Reef", Theme = "Reef" },
+	{ Zone = 10, Name = "Dino", Theme = "Dino" },
+	{ Zone = 11, Name = "Circus", Theme = "Circus" },
+	{ Zone = 12, Name = "Volcano", Theme = "Volcano" },
+	{ Zone = 13, Name = "Sakura", Theme = "Sakura" },
+	{ Zone = 14, Name = "Cosmic", Theme = "Cosmic" },
+	{ Zone = 15, Name = "Celestial", Theme = "Celestial" },
+}
+do
+	local prev = ISLANDS[#ISLANDS].Hub
+	for i, n in MovementConfig.NEW_ISLANDS do
+		local a = math.rad(-135 - 45 * (i - 1))
+		local hub = Vector3.new(560 * math.sin(a), 144.1 + 50 * i, 560 * math.cos(a))
+		local u = Vector3.new(prev.X - hub.X, 0, prev.Z - hub.Z).Unit
+		n.Hub, n.Prev, n.U = hub, prev, u
+		n.Center = hub + u * 64
+		n.ReturnTo = hub + u * 100 + Vector3.new(0, 1, 0) -- on the last step pad (pads end 100 studs out)
+		n.R = 92
+		table.insert(ISLANDS, { Zone = n.Zone, Name = n.Name, Center = n.Center, ReturnTo = n.ReturnTo, Hub = hub, R = 92 })
+		prev = hub
+	end
+end
 for _, isl in ISLANDS do
 	local c = isl.Center
 	table.insert(MovementConfig.Zones, {
@@ -63,9 +91,12 @@ end
 
 -- session 30: portals. Touching the 🌀 Travel portal by spawn (or an island's portal) opens a "Where to?"
 -- picker; an open area teleports you next to its portal (not into it).
-local EMOJI = { Farm = "🌾", Jungle = "🌴", Safari = "🦁", Arctic = "❄️" }
+local EMOJI = { Farm = "🌾", Jungle = "🌴", Safari = "🦁", Arctic = "❄️", Desert = "🏜️", Haunted = "🎃", Reef = "🐠", Dino = "🦕",
+	Circus = "🎪", Volcano = "🌋", Sakura = "🌸", Cosmic = "🪐", Celestial = "🌈" }
 -- session 35: a real icon per place for the "Where to?" menu (CheckUIIcons 1st Outline): wheat, banana, paw, ice crystal
-local ICON = { Home = 113557408634141, Farm = 126430448804915, Jungle = 112556823045798, Safari = 85994359350332, Arctic = 75464478896141 }
+local ICON = { Home = 113557408634141, Farm = 126430448804915, Jungle = 112556823045798, Safari = 85994359350332, Arctic = 75464478896141,
+	Desert = 96112047202196, Haunted = 83738751439313, Reef = 81714912397250, Dino = 86873987099451, Circus = 97965574919706,
+	Volcano = 132160586991855, Sakura = 88748821950417, Cosmic = 102027666188634, Celestial = 99075977473111 }
 MovementConfig.TRAVEL_ICON = 134244641375149 -- Purple Magical Teleport (the menu's header)
 MovementConfig.Travel = { { Key = "Home", Name = "Spawn", Emoji = "🏠", Icon = ICON.Home, Need = 0, Spot = Vector3.new(-12, 8, -58) } }
 for _, isl in ISLANDS do

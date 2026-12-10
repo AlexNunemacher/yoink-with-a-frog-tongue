@@ -119,7 +119,7 @@ panelText.TextWrapped = true
 panelText.TextYAlignment = Enum.TextYAlignment.Top
 panelText.Parent = panel
 local panelToken = 0
-local HEADINGS = { Daily = "🌸 Daily Lily Pad! You got:", FreeChest = "🎁 Free Chest! You got:" }
+local HEADINGS = { Daily = "Daily Lily Pad! You got:", FreeChest = "Free Chest! You got:" }
 local function showGot(lines: { string }, key: string?)
 	panelToken += 1
 	local my = panelToken
