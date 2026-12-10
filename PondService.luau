@@ -317,11 +317,17 @@ local function rebuildCritters(pond, data)
 	local y = floorY(pond) + SWIM_Y_OFFSET
 	local rng = Random.new()
 	for id, c in want do
-		local r = rng:NextNumber(4, 13)
+		local sc = YoinkCfg.CritterScale(c.Size) * rng:NextNumber(0.94, 1.06)
+		-- v161: sizes match the hatch now (Huge 10x ... Titanic 45x). Big ones swim slow, tight circles near the middle
+		local r = if sc >= 4 then rng:NextNumber(1.5, 3.5) else rng:NextNumber(4, 13)
 		local a = rng:NextNumber(0, math.pi * 2)
 		local cf = CFrame.new(c0.X + math.cos(a) * r, y, c0.Z + math.sin(a) * r)
-		local sc = YoinkCfg.CritterScale(c.Size) * rng:NextNumber(0.94, 1.06)
 		local m = CritterModels.Build(c.Name, cf, { scale = sc, mutation = c.Mutation })
+		m:SetAttribute("Swim", if sc > 1 then 1 / math.sqrt(sc) else 1)
+		if sc > 2 then
+			-- a giant in the pond must not catch the mouse / tongue aim meant for things behind it
+			for _, p in m:GetDescendants() do if p:IsA("BasePart") then p.CanQuery = false end end
+		end
 		m:SetAttribute("Id", id)
 		-- name tag (CritterTags, client): name, size, rarity, mutation, coins/s
 		m:SetAttribute("Kind", c.Name)
@@ -394,7 +400,8 @@ local function updateHeld(player)
 	local _, _, c = findAny(d, d.Held)
 	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm") or char:FindFirstChild("HumanoidRootPart")
 	if not (c and hand) then return end
-	local ok, m = pcall(CritterModels.Build, c.Name, hand.CFrame, { scale = 0.45 * YoinkCfg.CritterScale(c.Size), mutation = c.Mutation })
+	-- v161: pond sizes go to 45x now; the one in your hand stays holdable (up to 2.5x a normal one)
+	local ok, m = pcall(CritterModels.Build, c.Name, hand.CFrame, { scale = 0.45 * math.min(YoinkCfg.CritterScale(c.Size), 2.5), mutation = c.Mutation })
 	if not (ok and m) then return end
 	m.Name = "HeldCritter"
 	local _, size = m:GetBoundingBox()

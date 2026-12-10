@@ -550,9 +550,10 @@ end
 -- How wild it gets is LEVEL 0..7 (rarity, +1 mutation, +1 Giant or bigger): beams from the sky, orbiting rings,
 -- crystal spikes bursting from the ground, darker dramatic grading, more cracks, more shards, more shake.
 local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
+local FxLayers = require(ReplicatedStorage:WaitForChild("FxLayers")) -- v161: every burst in 8 layers (core, body, dark twin, motion, contact, debris, tail, light)
 local RARITY_LEVEL = { Common = 0, Uncommon = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5 }
 local BIG_SIZES = { Giant = true, Massive = true, Colossal = true, Titanic = true }
-local EGG_SCALE = { Tiny = 0.6, Small = 0.8, Normal = 1, Big = 2.2, Large = 4.6, Huge = 10, Giant = 15, Massive = 22, Colossal = 32, Titanic = 45 }
+local EGG_SCALE = Config.SizeScale -- v161: one table for the egg AND the critter in your pond (Huge 10x ... Titanic 45x)
 
 local function fxPart(parent: Instance, color: Color3, tr: number, shape: Enum.PartType?): Part
 	local p = Instance.new("Part")
@@ -940,6 +941,7 @@ local function hatch(catch)
 				if p > 0.45 and not slurped then
 					slurped = true
 					lean = math.rad(10 + L)
+					FxLayers.Burst(target, { color = tongueColor, size = eggW * s * 0.3, dir = -look + Vector3.yAxis * 0.4, normal = -look, count = 0.6, light = false, parent = stageFolder })
 					Sfx.Play("Slurp", 1.05 + k * 0.06, 0.35)
 				end
 				if p >= 1 then break end
@@ -957,6 +959,7 @@ local function hatch(catch)
 		fovKick = 4 + L
 		smokePoof(ground + Vector3.new(0, eggH * scale * 0.5, 0), 0.6 * scale)
 		shockwave(fx, ground, eggW * scale * 1.6, ringColor, 0.45)
+		FxLayers.Burst(ground + Vector3.new(0, eggH * scale * 0.5, 0) - look * eggW * scale * 0.45, { color = ringColor, size = eggW * scale * 0.9, dir = -look + Vector3.yAxis, count = 1 + L * 0.15, parent = fx })
 	end
 
 	-- the egg falls out of the sky with a trail (a light beam shows where, for rare ones) and lands with a shockwave
@@ -994,6 +997,7 @@ local function hatch(catch)
 	shockwave(fx, ground, eggW * 2.4, theme, 0.55)
 	if L >= 2 then task.delay(0.12, shockwave, fx, ground, eggW * 3.4, WHITE3, 0.6) end
 	smokePoof(ground + Vector3.new(0, 0.5, 0), 0.7)
+	FxLayers.Burst(ground + Vector3.new(0, 0.4, 0), { color = theme, size = eggW * 1.1, dir = Vector3.yAxis, normal = Vector3.yAxis, parent = fx })
 	tweenScale(0.82, 0.07)
 	tweenScale(1, 0.3)
 	if beam then
@@ -1121,6 +1125,7 @@ local function hatch(catch)
 	cc.Brightness = 0.45
 	TweenService:Create(cc, TweenInfo.new(0.7, Enum.EasingStyle.Quad), { Brightness = ccBase.Brightness }):Play()
 	smokePoof(center, 1.4 * finalScale)
+	FxLayers.Burst(center, { color = ringColor, size = eggSize * 0.9, dir = Vector3.yAxis, count = 1.5 + L * 0.2, debris = { eggMain, eggSecond, eggAccent }, parent = fx })
 	fling(fx, center, eggSize, 14 + L * 5, { eggMain, eggSecond, eggMain, eggAccent }, false)
 	if L >= 3 then
 		fling(fx, center + Vector3.new(0, eggSize * 0.4, 0), eggSize, 24 + L * 8,
@@ -1175,6 +1180,7 @@ local function hatch(catch)
 		shake = 0.8
 		fovKick = 6
 		shockwave(fx, ground, eggW * finalScale * 3, ringColor, 0.5)
+		FxLayers.Burst(center, { color = ringColor, size = eggSize * 0.7, dir = Vector3.yAxis, count = 1.2, parent = fx })
 		fling(fx, center, eggSize, 18 + L * 4, { ringColor, WHITE3, Color3.fromRGB(255, 220, 80) }, true)
 	end
 

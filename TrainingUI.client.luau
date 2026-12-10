@@ -590,6 +590,7 @@ end
 -- stick, the candy jiggles like jelly, the swirl dots on its face spin faster, its face flashes, and sparkles + candy
 -- crumbs fly off where the tongue hit. Everything goes back exactly as it was when you LEAVE.
 local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
+local FxLayers = require(ReplicatedStorage:WaitForChild("FxLayers")) -- v161: layered hit effect
 local LOLLY_PARTS = { "Candy", "Ring2", "Ring3", "Stick" }
 local JIGGLE = { Candy = true, Ring2 = true, Ring3 = true }
 local LICK_DUR = 0.42
@@ -698,6 +699,7 @@ local function lollyStart()
 		spark.Color = ColorSequence.new(candy.Color:Lerp(Color3.new(1, 1, 1), 0.5), Color3.new(1, 1, 1))
 		spark:Emit(if boosted2 then 14 else 8)
 		Sfx.Play("Pop", 1.35 + math.random() * 0.3, 0.15)
+		FxLayers.Burst(at, { color = candy.Color, size = if boosted2 then 2 else 1.5, dir = -dir + Vector3.yAxis * 0.5, normal = -dir, count = 0.7, parent = L.fx })
 		local cols = { candy.Color, Color3.new(1, 1, 1), candy.Color:Lerp(Color3.new(1, 1, 1), 0.4) }
 		local r2 = padModel:FindFirstChild("Ring2")
 		if r2 then table.insert(cols, r2.Color) end
@@ -829,10 +831,14 @@ local function enter()
 	camera.CameraType = Enum.CameraType.Scriptable
 	-- side view: the frog on one side, the lollipop on the other, both in the top half of the screen
 	local right = dir:Cross(Vector3.yAxis)
-	local mid = (stand + Vector3.new(candy.Position.X, stand.Y, candy.Position.Z)) / 2 + Vector3.new(0, 1.5, 0)
-	local camPos = mid - right * 15 - dir * 2 + Vector3.new(0, 3, 0)
+	-- v161 (owner: "have the lollipop gym zoom out more so you can see the whole thing"): frame the whole pad AND the
+	-- whole lollipop, from further out, aimed a little above their middle so they sit below the Strength labels
+	local top = candy.Position.Y + candy.Size.Y / 2
+	local low = c.Y
+	local mid = Vector3.new((c.X + candy.Position.X) / 2, (top + low) / 2 + 2, (c.Z + candy.Position.Z) / 2)
+	local camPos = mid - right * 21 - dir * 4 + Vector3.new(0, 5, 0)
 	TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ CFrame = CFrame.lookAt(camPos, mid - Vector3.new(0, 2.5, 0)) }):Play()
+		{ CFrame = CFrame.lookAt(camPos, mid) }):Play()
 	paintTop(ClientData.Get())
 	gymGui.Enabled = true
 	Cinema.Focus(true) -- hide the HUD, buttons and the big floating labels

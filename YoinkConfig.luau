@@ -343,8 +343,10 @@ function YoinkConfig.Size(name: string?)
 end
 -- how big the model looks in your pond / hand. v157 (owner: "have the size display when an animal is in the
 -- pond"): you can SEE the size now, Tiny 0.7x ... Titanic 4x (was 0.9x ... 1.35x).
-YoinkConfig.SizeScale = { Tiny = 0.7, Small = 0.85, Normal = 1, Big = 1.2, Large = 1.45, Huge = 1.75, Giant = 2.1,
-	Massive = 2.6, Colossal = 3.2, Titanic = 4 }
+-- v161 (owner: "make the animals in the pond apply the size that is given when they come out of the egg"): the
+-- critter in your pond is as many times bigger as its egg grew in the hatch (CatchCinema uses this same table)
+YoinkConfig.SizeScale = { Tiny = 0.6, Small = 0.8, Normal = 1, Big = 2.2, Large = 4.6, Huge = 10, Giant = 15,
+	Massive = 22, Colossal = 32, Titanic = 45 }
 function YoinkConfig.CritterScale(sizeName: string?): number
 	return YoinkConfig.SizeScale[sizeName or "Normal"] or 1
 end

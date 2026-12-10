@@ -27,6 +27,7 @@ local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema"))
+local FxLayers = require(ReplicatedStorage:WaitForChild("FxLayers")) -- v161: layered hit effects
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local YoinkRemote = remotes:WaitForChild("Yoink")
 local TugTap = remotes:WaitForChild("TugTap")
@@ -348,6 +349,11 @@ local function fire()
 		else
 			Sfx.Play("Grab")
 		end
+		-- v161: a layered hit where the tongue sticks (core, body, dark twin, streaks, ground ring, debris, smoke, light)
+		local root2 = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local back = if root2 then (root2.Position - lastPos) else Vector3.yAxis
+		FxLayers.Burst(lastPos, { color = if res.perfect then Color3.fromRGB(255, 222, 60) else Color3.fromRGB(255, 130, 175), size = if res.perfect then 3.2 else 2.4,
+			dir = (if back.Magnitude > 0.1 then back.Unit else Vector3.zero) + Vector3.yAxis, count = if res.perfect then 1.4 else 0.8 })
 		duel.Text = (res.emoji or "🐥") .. "  vs  🐸   HOLD TO PULL!"
 		fill.Size = UDim2.fromScale(res.progress, 1)
 		valeur.Text = math.floor(res.progress * 100) .. "%"

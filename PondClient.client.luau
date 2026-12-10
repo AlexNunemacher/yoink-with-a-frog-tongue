@@ -41,7 +41,7 @@ RunService.RenderStepped:Connect(function()
 				if r and m.PrimaryPart then
 					local dir = m:GetAttribute("Dir") or 1
 					local a0 = m:GetAttribute("Angle") or 0
-					local a = a0 + dir * t * SWIM_SPEED / r
+					local a = a0 + dir * t * SWIM_SPEED * (m:GetAttribute("Swim") or 1) / r -- v161: big ones turn slowly
 					local y = (m:GetAttribute("BaseY") or c.Y) + math.sin(t * 2.2 + a0 * 3) * 0.15
 					local pos = Vector3.new(c.X + math.cos(a) * r, y, c.Z + math.sin(a) * r)
 					local forward = Vector3.new(-math.sin(a), 0, math.cos(a)) * dir
