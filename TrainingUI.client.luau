@@ -538,6 +538,10 @@ do
 		if look and r2 then r2.Color = look.B end
 		local center = padModel:FindFirstChild("Center")
 		if center then center.Color = col:Lerp(Color3.new(1, 1, 1), 0.35) end
+		-- v162d: the Blender lollipop keeps its pink body (owner's sheet); its wide swirl stripe wears your lollipop's colour
+		local nl = padModel:FindFirstChild("NewLook")
+		local purple = nl and nl:FindFirstChild("Lolly_HeadPurple")
+		if purple then purple.Color = col end
 	end
 	ClientData.Changed:Connect(paintCandy)
 	task.spawn(function() paintCandy(ClientData.Get()) end)
@@ -727,6 +731,10 @@ local function lollyStart()
 		local p = padModel:FindFirstChild(n)
 		if p and p:IsA("BasePart") then L.orig[p] = { p.CFrame, p.Size } end
 	end
+	-- v162d: the Blender lollipop (LickPad.NewLook) wobbles too: Lolly = "Head" follows the candy, "Stick" tips with the stick
+	for _, p in padModel:GetDescendants() do
+		if p:IsA("BasePart") and p:GetAttribute("Lolly") then L.orig[p] = { p.CFrame, p.Size } end
+	end
 	if not L.orig[candy] then return end
 	local dir = Vector3.new(candy.Position.X - c.X, 0, candy.Position.Z - c.Z).Unit
 	-- the lollipop tips about the bottom of its stick, away from you when licked
@@ -829,7 +837,9 @@ local function lollyStart()
 		local candyNow = rot * candy0
 		for p, o in L.orig do
 			if p.Parent then
-				if JIGGLE[p.Name] then
+				if p:GetAttribute("Lolly") == "Head" then
+					p.CFrame = candyNow * (candy0:Inverse() * o[1])
+				elseif JIGGLE[p.Name] then
 					local sz = o[2]
 					p.Size = Vector3.new(sz.X * (1 - L.q * 0.5), sz.Y * (1 + L.q * 0.35), sz.Z * (1 + L.q * 0.35))
 					p.CFrame = candyNow * (candy0:Inverse() * o[1])
