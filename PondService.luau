@@ -816,7 +816,7 @@ function PondService.Start(services, remoteFolder)
 					end
 					if tick % 2 == 0 then
 						local income = PondService.IncomeOf(data)
-						if plr:GetAttribute("FriendBoost") then income *= 2 end -- a Roblox friend is here (YoinkService, session 36)
+						if plr:GetAttribute("FriendBoost") then income *= 1.5 end -- a Roblox friend is here (YoinkService, session 36)
 						DataService.Update(plr, function(d)
 							d.Coins += income
 							d.LastSeen = now

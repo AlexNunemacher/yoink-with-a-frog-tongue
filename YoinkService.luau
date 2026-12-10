@@ -561,7 +561,7 @@ function catchBug(player, target, auto)
 		gain *= Econ.TongueMult(d0.Evolution) -- Bullfrog x1.5 ...
 		if Econ.HasPass(d0, "x2Tongue") then gain *= 2 end
 		if (workspace:GetAttribute("SwarmUntil") or 0) > workspace:GetServerTimeNow() then gain *= Shop.SWARM_MULT end -- Fly Swarm
-		if player:GetAttribute("FriendBoost") then gain *= 2 end -- a Roblox friend is in this server (session 36)
+		if player:GetAttribute("FriendBoost") then gain *= 1.5 end -- a Roblox friend is in this server (session 36)
 		gain = math.floor(gain + 0.5)
 	end
 	DataService.Update(player, function(d)
@@ -864,7 +864,7 @@ function YoinkService.Start(services, remoteFolder)
 		end
 	end
 	-- FRIENDS ("Roblox counts the days friends come back together"): when a Roblox friend is in your server,
-	-- you both get x2 tongue from bugs and x2 pond coins (PondService), shown as a FRIEND x2 pill (BuffHud)
+	-- you both get x1.5 tongue from bugs and x1.5 pond coins (PondService), shown as a FRIEND x1.5 pill (BuffHud)
 	local friendCache = {}
 	local function areFriends(a, b)
 		local k = math.min(a.UserId, b.UserId) .. "_" .. math.max(a.UserId, b.UserId)
@@ -884,7 +884,7 @@ function YoinkService.Start(services, remoteFolder)
 			end
 			local was = p:GetAttribute("FriendBoost")
 			p:SetAttribute("FriendBoost", if pal then true else nil)
-			if pal and not was then notice(p, "🤝 " .. pal.DisplayName .. " is here! x2 coins and tongue for you both") end
+			if pal and not was then notice(p, "🤝 " .. pal.DisplayName .. " is here! x1.5 coins and tongue for you both") end
 		end
 	end
 	Players.PlayerAdded:Connect(function(p)

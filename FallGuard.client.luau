@@ -1,7 +1,8 @@
 --[[
 	FallGuard (StarterPlayerScripts, LocalScript), session 36 (v151).
-	You can't fall off the islands: the moment you touch the lake floor (Map.Lake), drop below the world,
-	or end up outside the Border walls, you are put back on the last solid ground you stood on.
+	You can't fall off the islands: the moment you land on the lake floor (Map.Lake) after FALLING from higher ground
+	(more than DROP studs above it), drop below the world, or end up outside the Border walls, you are put back on the
+	last solid ground you stood on. Wading into the water from a shore at lake level is fine (v154: pond water).
 	"Solid ground" = you stood on a collidable part that is not the lake for at least 0.4 s.
 ]]
 local Players = game:GetService("Players")
@@ -12,8 +13,10 @@ local map = workspace:WaitForChild("Map")
 local lake = map:WaitForChild("Lake")
 
 local LOW_Y = -6 -- below the lake floor (top at y 0) = fallen
+local DROP = 12 -- the last ground was this much higher than the lake floor you landed on = you fell off an island
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
+params.RespectCanCollide = true -- only what you can stand on (decor over invisible floors is skipped)
 
 local safeCF: CFrame? = nil
 local groundedSince = 0
@@ -66,7 +69,8 @@ RunService.Heartbeat:Connect(function()
 	local hit = workspace:Raycast(hrp.Position, Vector3.new(0, -(hum.HipHeight + 6), 0), params)
 
 	local fell = hrp.Position.Y < LOW_Y
-		or (hit ~= nil and isLake(hit.Instance) and hrp.Position.Y - hit.Position.Y < hum.HipHeight + 4)
+		or (hit ~= nil and isLake(hit.Instance) and hrp.Position.Y - hit.Position.Y < hum.HipHeight + 4
+			and safeCF ~= nil and safeCF.Position.Y - hrp.Position.Y > DROP)
 		or not inside(hrp.Position)
 	if fell then
 		rescue(char, hrp)

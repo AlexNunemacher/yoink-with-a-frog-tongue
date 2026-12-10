@@ -174,7 +174,7 @@ while true do
 	timed("swarm", workspace:GetAttribute("SwarmUntil"), "x2 TONGUE")
 	timed("speed", player:GetAttribute("SpeedUntil"), "SPEED")
 	timed("magnet", player:GetAttribute("MagnetUntil"), "AUTO-TUG")
-	set("friend", if player:GetAttribute("FriendBoost") then "FRIEND x2" else nil, nil)
+	set("friend", if player:GetAttribute("FriendBoost") then "FRIEND x1.5" else nil, nil)
 	if snap then
 		local items = snap.Items or {}
 		set("honey", if (items.StickyHoney or 0) > 0 then "STICKY x" .. items.StickyHoney else nil, items.StickyHoney)
