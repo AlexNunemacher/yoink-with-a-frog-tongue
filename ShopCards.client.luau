@@ -122,7 +122,7 @@ local function styleRowCard(card: Frame)
 	end
 	card.BackgroundTransparency = 1
 	card.ClipsDescendants = false
-	card.Size = UDim2.new(0, CARD_W, 1, -26)
+	card.Size = UDim2.new(0, CARD_W, 1, -14) -- v161b: taller cards fill the window
 
 	local rar = card:FindFirstChild("Rarete")
 	local f = face(card, rarityColor(rar and rar.Text))

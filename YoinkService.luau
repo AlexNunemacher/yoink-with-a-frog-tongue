@@ -520,9 +520,10 @@ local function endTug(player, won)
 			end
 			-- a Lucky Yoink (Robux shop): at least Rare, and mutations x3 as likely
 			local luck = luckMult(player, d)
-			if (d.Items.LuckyYoinks or 0) > 0 then
+			if (d.Items.LuckyYoinks or 0) > 0 and player:GetAttribute("LuckyArmed") == true then
 				d.Items.LuckyYoinks -= 1
 				usedLucky = d.Items.LuckyYoinks
+				player:SetAttribute("LuckyArmed", false) -- one use; arm the next one yourself
 				luck *= Shop.LUCKY_MUTATION_LUCK
 				if rarityRank[Config.Critters[kind].Rarity] < rarityRank.Rare then
 					local options = {}
@@ -803,7 +804,7 @@ local function onYoink(player, target, stamp)
 		notice(player, "🍯 Sticky Honey: auto-win!" .. (if left > 0 then " (" .. left .. " left)" else ""))
 	end
 	local luck = luckMult(player, data) * (if perfect then Config.PERFECT_MUTATION_BOOST else 1)
-	if typ == "Critter" and ((data.Items and data.Items.LuckyYoinks) or 0) > 0 then luck *= Shop.LUCKY_MUTATION_LUCK end
+	if typ == "Critter" and ((data.Items and data.Items.LuckyYoinks) or 0) > 0 and player:GetAttribute("LuckyArmed") == true then luck *= Shop.LUCKY_MUTATION_LUCK end
 	local session = {
 		typ = typ,
 		tap = Econ.TugTap(seconds, start),
@@ -850,6 +851,17 @@ function YoinkService.Start(services, remoteFolder)
 
 	remotes.Yoink.OnServerInvoke = onYoink
 	remotes.TugTap.OnServerEvent:Connect(onTap)
+
+	-- v161b: Lucky Yoinks are used when YOU choose (LuckyYoinkClient button): UseLucky(true) arms one for your next
+	-- critter catch (player attribute LuckyArmed), UseLucky(false) puts it back. Not saved: rejoining = not armed.
+	local useLucky = remotes:FindFirstChild("UseLucky") or Instance.new("RemoteEvent")
+	useLucky.Name = "UseLucky"
+	useLucky.Parent = remotes
+	useLucky.OnServerEvent:Connect(function(plr, on)
+		local d = DataService.Get(plr)
+		local have = (d and d.Items and d.Items.LuckyYoinks) or 0
+		plr:SetAttribute("LuckyArmed", on == true and have > 0)
+	end)
 
 	-- session 35: BELLY FLOP (Bullfrog). The client slams you down; on landing it fires BellyFlop and the server
 	-- shakes up to 4 bugs within 16 studs loose: they fly to you like the Magnet Moth's (catchBug, auto). 5 s cooldown.

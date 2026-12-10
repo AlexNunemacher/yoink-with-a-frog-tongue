@@ -1,0 +1,193 @@
+--[[
+	LuckyYoinkClient (StarterPlayer.StarterPlayerScripts, LocalScript), v161b.
+	Owner: "when using lucky yoink make it a item that you can use whenever you choose and not just the next tongue, and
+	have it have an animation where clovers appear in the corner of the screen and it looks lucky".
+	  - While you own Lucky Yoinks, a green 🍀 USE LUCKY button sits beside the hotbar (and the LUCKY YOINK pill in the
+	    buffs list can be clicked too). Click = Remotes.UseLucky -> the server arms one (player attribute LuckyArmed).
+	  - Armed: clovers burst out of all four screen corners, a soft green glow hugs the corners, a few clovers keep
+	    drifting there, and the button says LUCKY ON. Your next CRITTER catch uses it (at least Rare, x3 mutation luck).
+	  - Click again while armed = put it back (not used).
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
+local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local useRemote = remotes:WaitForChild("UseLucky")
+
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+
+local gui = UI.ScreenGui("LuckyYoink", 6, { Parent = pg, Menu = false })
+
+-- the button, to the right of the hotbar
+local btn = UI.Button(gui, { Name = "UseLucky", Theme = "green", Size = Vector2.new(150, 62), AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0.5, 50, 1, -10), Text = "USE LUCKY", TextSize = 22, Icon = "rbxassetid://83040598127035" })
+btn.Visible = false
+local scale = Instance.new("UIScale") -- screen size (the corner clovers stay full-screen)
+scale.Parent = btn
+local baseScale = 1
+local count = UI.Text(btn, "x0", { Name = "Nombre", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 8, 0, -12),
+	Size = UDim2.fromOffset(52, 26), TextSize = 22, ZIndex = 20 })
+count.Rotation = 8
+
+-- corner glow + clover layer (under menus, over the world)
+local fx = Instance.new("Frame")
+fx.Name = "Clovers"
+fx.BackgroundTransparency = 1
+fx.Size = UDim2.fromScale(1, 1)
+fx.ZIndex = 1
+fx.Parent = gui
+local corners = {}
+for i, c in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
+	-- a green glow that fades from the corner into the screen (diagonal gradient); its strength = the frame's
+	-- BackgroundTransparency, tweened below
+	local g = Instance.new("Frame")
+	g.Name = "Glow" .. i
+	g.BorderSizePixel = 0
+	g.BackgroundColor3 = Color3.fromRGB(90, 255, 120)
+	g.BackgroundTransparency = 1
+	g.AnchorPoint = c
+	g.Position = UDim2.fromScale(c.X, c.Y)
+	g.Size = UDim2.fromOffset(420, 420)
+	local grad = Instance.new("UIGradient")
+	grad.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.45, 0.75), NumberSequenceKeypoint.new(0.7, 1), NumberSequenceKeypoint.new(1, 1) })
+	-- gradient runs left->right at 0 deg; point it from this corner toward the middle
+	grad.Rotation = if c.X == 0 and c.Y == 0 then 45 elseif c.X == 1 and c.Y == 0 then 135 elseif c.X == 0 then -45 else -135
+	grad.Parent = g
+	g.Parent = fx
+	corners[i] = { glow = g, at = c }
+end
+
+local CLOVER = "rbxassetid://83040598127035" -- the shop's Lucky Yoink clover picture
+local function clover(corner: Vector2, big: boolean)
+	local t = Instance.new("ImageLabel")
+	t.BackgroundTransparency = 1
+	t.Image = CLOVER
+	t.ScaleType = Enum.ScaleType.Fit
+	t.AnchorPoint = Vector2.new(0.5, 0.5)
+	local s = if big then math.random(34, 62) else math.random(22, 38)
+	t.Size = UDim2.fromOffset(s, s)
+	t.Position = UDim2.new(corner.X, (if corner.X == 0 then 1 else -1) * math.random(0, 30), corner.Y, (if corner.Y == 0 then 1 else -1) * math.random(0, 30))
+	t.Rotation = math.random(-40, 40)
+	t.ImageTransparency = 0
+	t.ZIndex = 2
+	t.Parent = fx
+	-- fly in toward the middle a little, spin, float, fade
+	local dx = (if corner.X == 0 then 1 else -1) * math.random(60, if big then 260 else 140)
+	local dy = (if corner.Y == 0 then 1 else -1) * math.random(40, if big then 200 else 110)
+	local dur = if big then math.random(9, 14) / 10 else math.random(16, 24) / 10
+	TweenService:Create(t, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = t.Position + UDim2.fromOffset(dx, dy - 30),
+		Rotation = t.Rotation + math.random(-200, 200),
+		ImageTransparency = 1,
+		Size = UDim2.fromOffset(s * 1.3, s * 1.3),
+	}):Play()
+	task.delay(dur + 0.1, t.Destroy, t)
+end
+
+local armed = false
+local function burst()
+	Sfx.Play("Unlock", 1.2, 0.8)
+	for _, c in corners do
+		for _ = 1, 9 do clover(c.at, true) end
+		c.glow.BackgroundTransparency = 0.05
+		TweenService:Create(c.glow, TweenInfo.new(1.2, Enum.EasingStyle.Quad), { BackgroundTransparency = 0.45 }):Play()
+	end
+	-- the word, big in the middle for a moment
+	local w = UI.Text(fx, "LUCKY YOINK ON!", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3),
+		Size = UDim2.fromOffset(620, 70), TextSize = 54, ZIndex = 5 })
+	w.TextColor3 = Color3.fromRGB(150, 255, 120)
+	local sc = Instance.new("UIScale")
+	sc.Scale = 0.3
+	sc.Parent = w
+	TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	task.delay(1.6, function()
+		TweenService:Create(w, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
+		local st = w:FindFirstChildOfClass("UIStroke")
+		if st then TweenService:Create(st, TweenInfo.new(0.4), { Transparency = 1 }):Play() end
+		task.delay(0.45, w.Destroy, w)
+	end)
+end
+local function calm()
+	for _, c in corners do
+		TweenService:Create(c.glow, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
+	end
+end
+-- while armed: a clover now and then in a random corner, the glow breathes
+task.spawn(function()
+	while true do
+		task.wait(0.35)
+		if armed then
+			clover(corners[math.random(1, 4)].at, false)
+			for _, c in corners do
+				c.glow.BackgroundTransparency = 0.45 + math.sin(os.clock() * 3) * 0.12
+			end
+		end
+	end
+end)
+
+local function refresh()
+	local snap = ClientData.Get()
+	local n = (snap and snap.Items and snap.Items.LuckyYoinks) or 0
+	local on = player:GetAttribute("LuckyArmed") == true and n > 0
+	btn.Visible = n > 0
+	count.Text = "x" .. n
+	UI.SetButtonText(btn, if on then "LUCKY ON!" else "USE LUCKY")
+	if on ~= armed then
+		armed = on
+		if on then burst() else calm() end
+	end
+end
+ClientData.Changed:Connect(refresh)
+player:GetAttributeChangedSignal("LuckyArmed"):Connect(refresh)
+task.spawn(refresh)
+
+local function use()
+	scale.Scale = baseScale * 0.9
+	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = baseScale }):Play()
+	useRemote:FireServer(not armed)
+end
+btn.Activated:Connect(use)
+-- the LUCKY YOINK pill in the buffs list (BuffHud) works as a button too
+task.spawn(function()
+	while true do
+		local buffs = pg:FindFirstChild("BuffHud")
+		if buffs then
+			for _, d in buffs:GetDescendants() do
+				if d:IsA("TextLabel") and string.find(d.Text, "LUCKY YOINK") and not d:GetAttribute("LuckyClick") then
+					d:SetAttribute("LuckyClick", true)
+					local hit = Instance.new("TextButton")
+					hit.Name = "LuckyHit"
+					hit.BackgroundTransparency = 1
+					hit.Text = ""
+					hit.Size = UDim2.fromScale(1, 1)
+					hit.ZIndex = d.ZIndex + 5
+					hit.Parent = d -- inside the label (the pill itself sizes to its children)
+					hit.Activated:Connect(use)
+				end
+			end
+		end
+		task.wait(1)
+	end
+end)
+
+-- keep it in proportion on small screens, and out of the way of the hotbar
+task.spawn(function()
+	local camera = workspace.CurrentCamera
+	while true do
+		local v = camera.ViewportSize
+		baseScale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1)
+		scale.Scale = baseScale
+		local hot = pg:FindFirstChild("Hotbar")
+		local bar = hot and hot:FindFirstChild("Barre")
+		if bar and bar:IsA("GuiObject") and bar.AbsoluteSize.X > 0 then
+			local right = bar.AbsolutePosition.X + bar.AbsoluteSize.X
+			btn.Position = UDim2.new(0, right + 14, 1, -10)
+		end
+		task.wait(1)
+	end
+end)

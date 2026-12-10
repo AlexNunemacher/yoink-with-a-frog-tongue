@@ -48,19 +48,34 @@ function CoinIcon.Attach(label: TextLabel, mode: string?)
 	icon.ZIndex = label.ZIndex + 1
 	icon.Parent = label
 
+	-- v161b (owner: "move that coin logo"): AbsoluteSize and TextBounds are in SCREEN pixels (after the menus'
+	-- UIScale), the offsets we set are not: divide by the UIScales above the label, or on a scaled-down screen the
+	-- coin lands on top of the number (Evolve "1M[coin]M coins", gym "[coin]900")
+	local function uiScale(): number
+		local s = 1
+		local a: Instance? = label
+		while a and not a:IsA("LayerCollector") do
+			local u = a:FindFirstChildOfClass("UIScale")
+			if u then s *= u.Scale end
+			a = a.Parent
+		end
+		return if s > 0.01 then s else 1
+	end
 	local busy = false
 	local function update()
 		if busy or not label.Parent then return end
 		busy = true
 		local on = mode == "always" or CoinIcon.LooksLikeMoney(label.Text)
-		local h = math.floor(math.clamp(label.AbsoluteSize.Y * 0.85, 14, 44))
+		local k = uiScale()
+		local absW, absH = label.AbsoluteSize.X / k, label.AbsoluteSize.Y / k
+		local h = math.floor(math.clamp(absH * 0.85, 14, 44))
 		local extra = if on then h + 4 else 0
 		for i, p in pads do p.PaddingLeft = UDim.new(0, baseL[i] + extra) end
 		icon.Visible = on
 		icon.Size = UDim2.fromOffset(h, h)
 		-- children of a padded label sit in its content box (which starts after the padding)
-		local inner = label.AbsoluteSize.X - baseL[1] - extra - baseR
-		local tb = math.min(label.TextBounds.X, math.max(inner, 0))
+		local inner = absW - baseL[1] - extra - baseR
+		local tb = math.min(label.TextBounds.X / k, math.max(inner, 0))
 		local x
 		if label.TextXAlignment == Enum.TextXAlignment.Left then
 			x = 0

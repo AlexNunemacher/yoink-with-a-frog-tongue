@@ -302,7 +302,7 @@ end
 
 -- spinning light rays behind the reveal
 local function rays(color: Color3)
-	local holder = frame(stage, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52),
+	local holder = frame(stage, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(10, 10), ZIndex = 2 })
 	for i = 0, 7 do
 		local r = frame(holder, { BackgroundColor3 = color, BackgroundTransparency = 0.72, AnchorPoint = Vector2.new(0.5, 0.5),
@@ -323,7 +323,7 @@ end
 
 -- a soft glow with sparkles circling it (replaced the grey swoosh streaks, which looked like spinning sticks)
 local function sparkles(color: Color3)
-	local holder = frame(stage, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52),
+	local holder = frame(stage, { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(10, 10), ZIndex = 3 })
 	local glow = frame(holder, { BackgroundColor3 = color, BackgroundTransparency = 0.55, AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(330, 330), ZIndex = 2 })
@@ -843,7 +843,13 @@ local function hatch(catch)
 		sparkBox.Size = Vector3.new(w, eggH * s, w)
 		sparkBox.CFrame = CFrame.new(mid)
 		glow.Range = math.clamp(eggH * s * 2.5, 10, 60)
-		if wRays.Parent then placeRays(CFrame.lookAt(focus + look * eggH * s * 1.2, focus + look * eggH * s * 2), eggH * s * 1.15) end
+		-- v161b: the rays sit straight behind the egg/critter ALONG THE CAMERA'S VIEW, so their centre is on the critter on
+		-- screen (behind it flat on the ground looked like a light above it, since the camera looks down)
+		if wRays.Parent then
+			local fwd = camera.CFrame.LookVector
+			local rc = focus + fwd * eggH * s * 1.2
+			placeRays(CFrame.lookAt(rc, rc + fwd), eggH * s * 1.15)
+		end
 	end)
 
 	-- anything between the camera and the egg (flowers, signs, trees) fades out so the egg is never hidden
@@ -875,6 +881,42 @@ local function hatch(catch)
 			task.wait(0.15)
 		end
 		for p, v in faded do if p.Parent then p.LocalTransparencyModifier = v end end
+	end)
+
+	-- v161b (owner: "hide other animals when in the animation"): every other critter, bug and item in the world, the
+	-- critters in the ponds and the ones players hold vanish (only on your screen) until the hatch is over
+	task.spawn(function()
+		local hidden = {}
+		local function hideIn(root: Instance?)
+			if not root then return end
+			for _, d in root:GetDescendants() do
+				if hidden[d] == nil then
+					if d:IsA("BasePart") then
+						hidden[d] = d.LocalTransparencyModifier
+						d.LocalTransparencyModifier = 1
+					elseif d:IsA("BillboardGui") or d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Light") then
+						hidden[d] = d.Enabled
+						d.Enabled = false
+					end
+				end
+			end
+		end
+		while stageFolder and stageFolder.Parent do
+			hideIn(workspace:FindFirstChild("Yoinkables"))
+			local map = workspace:FindFirstChild("Map")
+			local ponds = map and map:FindFirstChild("PlayerPonds")
+			if ponds then for _, pond in ponds:GetChildren() do hideIn(pond:FindFirstChild("PondCritters")) end end
+			for _, pl in Players:GetPlayers() do
+				if pl.Character then hideIn(pl.Character:FindFirstChild("HeldCritter")) end
+			end
+			hideIn(player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("CritterTags")) -- their name tags
+			task.wait(0.3)
+		end
+		for d, v in hidden do
+			if d.Parent then
+				if d:IsA("BasePart") then d.LocalTransparencyModifier = v else (d :: any).Enabled = v end
+			end
+		end
 	end)
 
 	local function tweenScale(to: number, dur: number)

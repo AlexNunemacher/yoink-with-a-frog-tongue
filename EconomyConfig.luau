@@ -69,9 +69,11 @@ end
 EconomyConfig.RarityRate = { Common = 1, Uncommon = 2, Rare = 4, Epic = 10, Legendary = 30, Mythic = 100 }
 EconomyConfig.RarityPull = { Common = 1, Uncommon = 1.15, Rare = 1.3, Epic = 1.5, Legendary = 1.75, Mythic = 2 }
 
+-- v161b (owner: "easier to get tongues, like get more from bugs"): every bug gives x1.35 tongue
+EconomyConfig.BUG_TONGUE_MULT = 1.35
 function EconomyConfig.BugGain(zone: number): number
 	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
-	return z.BugGain
+	return z.BugGain * EconomyConfig.BUG_TONGUE_MULT
 end
 
 ---------------------------------------------------------------- evolution (no reset: it costs coins, keeps everything)
@@ -273,6 +275,27 @@ EconomyConfig.Lollipops = {
 	{ Name = "Dino Jawbuster", Cost = 350_000_000_000_000, Power = 82_000_000_000, Rarity = "Mythic", Blurb = "Fossil-hard. Roar-strong." },
 	{ Name = "Nebula Whirlpop", Cost = 4_200_000_000_000_000, Power = 650_000_000_000, Rarity = "Mythic", Blurb = "Swirls like a star cloud." },
 	{ Name = "Halo Lolly", Cost = 50_000_000_000_000_000, Power = 5_200_000_000_000, Rarity = "Mythic", Blurb = "The sweetest thing in the sky." },
+}
+-- v161b (owner: "fix all the [lollipops] having 1 texture"): each lollipop's own look, drawn as a little 3D lollipop on
+-- its Lollipop Gym card (TrainingUI) and on the big pad lollipop. Shape: Disc (flat swirl), Ball (gobstopper), Halo (ring).
+-- A = main colour, B = swirl colour, C = middle, Neon = it glows, Dots = sprinkles
+local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
+EconomyConfig.LollipopLooks = {
+	{ Shape = "Disc", A = rgb(255, 120, 170), B = rgb(255, 255, 255), C = rgb(255, 200, 220) }, -- Lil' Lolly
+	{ Shape = "Disc", A = rgb(90, 220, 110), B = rgb(250, 255, 240), C = rgb(200, 255, 150) }, -- Swirl Pop
+	{ Shape = "Ball", A = rgb(235, 60, 60), B = rgb(255, 220, 60), C = rgb(60, 140, 255) }, -- Jawbreaker
+	{ Shape = "Disc", A = rgb(150, 80, 230), B = rgb(255, 160, 50), C = rgb(255, 230, 120) }, -- Mega Sucker
+	{ Shape = "Disc", A = rgb(255, 70, 70), B = rgb(255, 210, 60), C = rgb(80, 200, 255), Rainbow = true }, -- Rainbow Whirl
+	{ Shape = "Disc", A = rgb(30, 30, 90), B = rgb(120, 90, 255), C = rgb(255, 255, 200), Neon = true, Dots = rgb(255, 240, 140) }, -- Cosmic Candy
+	{ Shape = "Ball", A = rgb(50, 20, 90), B = rgb(255, 80, 200), C = rgb(80, 230, 255), Neon = true, Dots = rgb(255, 255, 255) }, -- Galaxy Gobstopper
+	{ Shape = "Disc", A = rgb(255, 170, 30), B = rgb(255, 240, 90), C = rgb(255, 255, 230), Neon = true }, -- Sunburst Swirl
+	{ Shape = "Disc", A = rgb(160, 20, 20), B = rgb(255, 110, 20), C = rgb(40, 20, 20), Neon = true }, -- Dragon Drop
+	{ Shape = "Disc", A = rgb(235, 250, 255), B = rgb(60, 220, 255), C = rgb(255, 255, 255), Neon = true, Dots = rgb(150, 240, 255) }, -- Infinity Lolly
+	{ Shape = "Disc", A = rgb(255, 120, 20), B = rgb(30, 20, 30), C = rgb(150, 255, 60), Neon = true }, -- Spooky Swirl
+	{ Shape = "Disc", A = rgb(255, 120, 110), B = rgb(60, 210, 200), C = rgb(255, 230, 200), Dots = rgb(255, 255, 255) }, -- Coral Crunch
+	{ Shape = "Ball", A = rgb(90, 160, 60), B = rgb(140, 95, 50), C = rgb(230, 220, 150), Dots = rgb(60, 90, 40) }, -- Dino Jawbuster
+	{ Shape = "Disc", A = rgb(200, 40, 200), B = rgb(60, 100, 255), C = rgb(255, 200, 255), Neon = true, Dots = rgb(255, 255, 255) }, -- Nebula Whirlpop
+	{ Shape = "Halo", A = rgb(255, 215, 80), B = rgb(255, 255, 240), C = rgb(255, 250, 200), Neon = true }, -- Halo Lolly
 }
 -- coins per lick: about 1/1800 of what the lollipop cost, so licking pays it back in ~15 minutes on the pad
 function EconomyConfig.LollipopCoins(index: number?): number

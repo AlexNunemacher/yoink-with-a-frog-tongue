@@ -120,6 +120,100 @@ for i in Econ.Lollipops do
 	local btn = card and card:FindFirstChild("AchatArgent")
 	if btn then btn.Activated:Connect(function() ask(btn, "Lollipop", i) end) end
 end
+-- v161b (owner: "fix all the [lollipops] having 1 texture" + "fill the space in the menu"): every card shows its own
+-- little 3D lollipop (EconomyConfig.LollipopLooks), big enough to fill the card between the name and the info pill,
+-- turning slowly while the menu is open
+local lollyViews = {}
+do
+	local function piece(parent: Instance, shape: Enum.PartType, size: Vector3, cf: CFrame, color: Color3, neon: boolean?)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.Shape = shape
+		p.Size = size
+		p.CFrame = cf
+		p.Color = color
+		p.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		p.Parent = parent
+		return p
+	end
+	local RAINBOW = { Color3.fromRGB(255, 70, 70), Color3.fromRGB(255, 160, 40), Color3.fromRGB(255, 230, 60),
+		Color3.fromRGB(90, 220, 90), Color3.fromRGB(70, 160, 255), Color3.fromRGB(170, 90, 255) }
+	local function build(look): Model
+		local m = Instance.new("Model")
+		local head = CFrame.new(0, 1.3, 0)
+		piece(m, Enum.PartType.Cylinder, Vector3.new(2.8, 0.32, 0.32), CFrame.new(0, -0.4, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			Color3.fromRGB(250, 250, 245)) -- stick
+		if look.Shape == "Ball" then
+			piece(m, Enum.PartType.Ball, Vector3.one * 3.6, head, look.A, false)
+			piece(m, Enum.PartType.Cylinder, Vector3.new(0.5, 3.66, 3.66), head * CFrame.Angles(0, 0, math.rad(25)), look.B, look.Neon)
+			piece(m, Enum.PartType.Cylinder, Vector3.new(0.4, 3.64, 3.64), head * CFrame.Angles(0, math.rad(90), math.rad(-35)), look.C, look.Neon)
+		elseif look.Shape == "Halo" then
+			for i = 0, 17 do
+				local a = i / 18 * math.pi * 2
+				piece(m, Enum.PartType.Ball, Vector3.one * 0.85, head * CFrame.new(math.cos(a) * 1.75, math.sin(a) * 1.75, 0), look.A, look.Neon)
+			end
+			piece(m, Enum.PartType.Ball, Vector3.one * 1.3, head, look.C, look.Neon)
+			piece(m, Enum.PartType.Cylinder, Vector3.new(0.12, 3.2, 3.2), head * CFrame.Angles(0, math.rad(90), 0), look.B, false).Transparency = 0.5
+		else
+			-- flat swirl: a disc facing the camera with rings stacked a hair in front, alternating colours
+			local face = head * CFrame.Angles(0, math.rad(90), 0) -- the cylinder's axis (X) points at the camera (+Z)
+			piece(m, Enum.PartType.Cylinder, Vector3.new(0.7, 4.2, 4.2), face, look.A, false)
+			local n = 4
+			for i = 1, n do
+				local d = 4.2 * (1 - i / (n + 1))
+				local col = if look.Rainbow then RAINBOW[(i % #RAINBOW) + 1] elseif i % 2 == 1 then look.B else look.A
+				piece(m, Enum.PartType.Cylinder, Vector3.new(0.72 + i * 0.02, d, d), face, col, look.Neon and i % 2 == 1)
+			end
+			piece(m, Enum.PartType.Cylinder, Vector3.new(0.84, 0.8, 0.8), face, look.C, look.Neon)
+		end
+		if look.Dots then
+			for i = 1, 9 do
+				local a = i * 2.4
+				local r = 0.6 + (i % 3) * 0.45
+				piece(m, Enum.PartType.Ball, Vector3.one * 0.28, head * CFrame.new(math.cos(a) * r, math.sin(a) * r, 0.5), look.Dots, true)
+			end
+		end
+		m.PrimaryPart = m:FindFirstChildWhichIsA("BasePart")
+		return m
+	end
+	for i in Econ.Lollipops do
+		local card = gymList:FindFirstChild("Carte_" .. i)
+		local look = Econ.LollipopLooks and Econ.LollipopLooks[i]
+		if not (card and look) then continue end
+		local icon = card:FindFirstChild("Icone")
+		if icon and icon:IsA("GuiObject") then icon.Visible = false end
+		local vp = Instance.new("ViewportFrame")
+		vp.Name = "LollyView"
+		vp.AnchorPoint = Vector2.new(0.5, 0.5)
+		vp.Position = UDim2.new(0.5, 0, 0, 148)
+		vp.Size = UDim2.fromOffset(128, 128)
+		vp.BackgroundTransparency = 1
+		vp.ZIndex = 2 -- under the info pill, so the stick end tucks behind it
+		vp.Ambient = Color3.fromRGB(170, 170, 180)
+		vp.LightColor = Color3.new(1, 1, 1)
+		vp.LightDirection = Vector3.new(-0.6, -1, -0.8)
+		local world = Instance.new("WorldModel")
+		world.Parent = vp
+		local model = build(look)
+		model.Parent = world
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = 40
+		cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.8, 8.2), Vector3.new(0, 0.8, 0))
+		cam.Parent = vp
+		vp.CurrentCamera = cam
+		vp.Parent = card
+		lollyViews[i] = { model = model, base = model:GetPivot(), phase = i * 0.7 }
+	end
+	local gymGui = gym.Parent :: ScreenGui
+	game:GetService("RunService").RenderStepped:Connect(function()
+		if not (gymGui.Enabled and gym.Visible) then return end
+		local t = os.clock()
+		for _, v in lollyViews do
+			v.model:PivotTo(v.base * CFrame.Angles(0, math.sin(t * 1.1 + v.phase) * 0.55, math.rad(-10) + math.sin(t * 1.7 + v.phase) * 0.05))
+		end
+	end)
+end
 local function refreshGym(snap)
 	local owned = snap.Lollipops or 0
 	for i, lolly in Econ.Lollipops do
@@ -129,7 +223,7 @@ local function refreshGym(snap)
 		local rar = card:FindFirstChild("Rarete")
 		setText(rar, lolly.Rarity)
 		if rar then rar.TextColor3 = rarityColor(lolly.Rarity) end
-		local tip = if i == owned then "\nGo stand on the 💪 Strength Pad and lick!" else "\n" .. lolly.Blurb
+		local tip = if i == owned then "\nGo stand on the 💪 Pad and lick!" else "\n" .. lolly.Blurb
 		setText(card:FindFirstChild("Description"), "Every lick = +" .. short(lolly.Power) .. " 💪 and +" .. short(Econ.LollipopCoins(i)) .. " coins" .. tip)
 		local state = if i == owned then "Licking ✓" elseif i < owned then "Owned" elseif i == owned + 1 then "Available" else "Locked"
 		setText(card:FindFirstChild("Stock"), state)
@@ -433,10 +527,15 @@ do
 		local YC = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 		local col = YC.RARITY_COLORS[lolly.Rarity] or rarityColor(lolly.Rarity)
 		if (snap.Lollipops or 0) > 6 then col = Color3.fromHSV(((snap.Lollipops - 6) * 0.21) % 1, 0.75, 1) end
+		-- v161b: the pad lollipop wears the same colours as its card (EconomyConfig.LollipopLooks)
+		local look = Econ.LollipopLooks and Econ.LollipopLooks[snap.Lollipops or 0]
+		if look then col = look.A end
 		for _, n in { "Candy", "Ring3" } do
 			local p = padModel:FindFirstChild(n)
 			if p then p.Color = col end
 		end
+		local r2 = padModel:FindFirstChild("Ring2")
+		if look and r2 then r2.Color = look.B end
 		local center = padModel:FindFirstChild("Center")
 		if center then center.Color = col:Lerp(Color3.new(1, 1, 1), 0.35) end
 	end

@@ -62,7 +62,7 @@ local function buyLollipop(player, index): (boolean, string)
 		dd.Lollipops = index
 		tutorialStep(dd, 5)
 	end)
-	return true, "🍭 " .. lolly.Name .. "! Lick it on the 💪 Strength Pad: +" .. short(lolly.Power) .. " 💪 and +" .. short(Econ.LollipopCoins(index)) .. " coins per lick"
+	return true, "🍭 " .. lolly.Name .. "! Lick it on the 💪 Pad: +" .. short(lolly.Power) .. " 💪 and +" .. short(Econ.LollipopCoins(index)) .. " coins per lick"
 end
 
 local function buyStat(player, stat): (boolean, string)
