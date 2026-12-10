@@ -53,5 +53,6 @@ return {
 		PasserCommuns = false,
 		AutresLangues = true,
 		PasserTuto = false,
+		AfficherBonus = false, -- v161c: Settings > Show Buffs (the buff pills under the left menu buttons), off by default
 	},
 }

@@ -62,26 +62,48 @@ ShopConfig.Products = {
 		},
 	},
 	-- Lucky Yoinks
-	Lucky1 = { Name = "+1 Lucky Yoink", Robux = 14, Id = 3741901720, Contents = { { Kind = "Lucky", N = 1 } } },
-	Lucky3 = { Name = "+3 Lucky Yoinks", Robux = 39, Id = 3741901728, Contents = { { Kind = "Lucky", N = 3 } } },
-	Lucky10 = { Name = "+10 Lucky Yoinks", Robux = 119, Id = 3741901740, Contents = { { Kind = "Lucky", N = 10 } } },
-	Lucky25 = { Name = "+25 Lucky Yoinks", Robux = 269, Id = 3741901757, Contents = { { Kind = "Lucky", N = 25 } } },
+	Lucky1 = { Name = "+1 Lucky Yoink", Robux = 10, Id = 3741901720, Contents = { { Kind = "Lucky", N = 1 } } },
+	Lucky3 = { Name = "+3 Lucky Yoinks", Robux = 25, Id = 3741901728, Contents = { { Kind = "Lucky", N = 3 } } },
+	Lucky10 = { Name = "+10 Lucky Yoinks", Robux = 75, Id = 3741901740, Contents = { { Kind = "Lucky", N = 10 } } },
+	Lucky25 = { Name = "+25 Lucky Yoinks", Robux = 169, Id = 3741901757, Contents = { { Kind = "Lucky", N = 25 } } },
 	-- Mystery Jars / Decor Crates
-	BugJar_x1 = { Name = "Bug Jar", Robux = 79, Id = 3741901762, Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
+	BugJar_x1 = { Name = "Bug Jar", Robux = 49, Id = 3741901762, Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
 	BugJar_x3 = { Name = "3 Bug Jars", Robux = 199, Id = 3741901781, Contents = { { Kind = "Jar", Jar = "BugJar", N = 3 } } },
 	BugJar_x10 = { Name = "10 Bug Jars", Robux = 599, Id = 3741901796, Contents = { { Kind = "Jar", Jar = "BugJar", N = 10 } } },
 	RainbowJar = { Name = "Rainbow Jar", Robux = 149, Id = 3741901806, Contents = { { Kind = "Jar", Jar = "RainbowJar", N = 1 } } },
-	DecorCrate_x1 = { Name = "Decor Crate", Robux = 59, Id = 3741901814, Contents = { { Kind = "Crate", N = 1 } } },
+	DecorCrate_x1 = { Name = "Decor Crate", Robux = 39, Id = 3741901814, Contents = { { Kind = "Crate", N = 1 } } },
 	DecorCrate_x3 = { Name = "3 Decor Crates", Robux = 149, Id = 3741901824, Contents = { { Kind = "Crate", N = 3 } } },
 	DecorCrate_x10 = { Name = "10 Decor Crates", Robux = 449, Id = 3741901838, Contents = { { Kind = "Crate", N = 10 } } },
 	-- boosts
-	Luck15 = { Name = "x2 Luck (15 min)", Robux = 49, Id = 3741901856, Contents = { { Kind = "Luck", Seconds = 900 } } },
+	Luck15 = { Name = "x2 Luck (15 min)", Robux = 9, Id = 3741901856, Contents = { { Kind = "Luck", Seconds = 900 } } },
 	FlySwarm = { Name = "Fly Swarm", Robux = 99, Id = 3741901865, Contents = { { Kind = "Swarm", Seconds = 900 } } },
 	-- coins (minutes of your income: they stay useful as you grow)
-	Coins1 = { Name = "Coin Pouch", Robux = 25, Id = 3741901875, Contents = { { Kind = "CoinPack", Pack = 1 } } },
+	Coins1 = { Name = "Coin Pouch", Robux = 9, Id = 3741901875, Contents = { { Kind = "CoinPack", Pack = 1 } } },
 	Coins2 = { Name = "Coin Sack", Robux = 99, Id = 3741901882, Contents = { { Kind = "CoinPack", Pack = 2 } } },
 	Coins3 = { Name = "Coin Chest", Robux = 399, Id = 3741901891, Contents = { { Kind = "CoinPack", Pack = 3 } } },
+	-- v161c (owner: "add the ability to buy strength and tongue for robux"): they grow with you too
+	--   StrengthPack Minutes  that many minutes of licking your best lollipop (EconomyConfig.LICKS_PER_SECOND)
+	--   TonguePack Pct Min    +Pct of your tongue length, at least Min studs
+	Strength1 = { Name = "Strength Snack", Robux = 5, Id = 3742579451, Contents = { { Kind = "StrengthPack", Minutes = 10 } } },
+	Strength2 = { Name = "Strength Feast", Robux = 49, Id = 3742579482, Contents = { { Kind = "StrengthPack", Minutes = 120 } } },
+	Strength3 = { Name = "Strength Mountain", Robux = 199, Id = 3742579502, Contents = { { Kind = "StrengthPack", Minutes = 720 } } },
+	Tongue1 = { Name = "Tongue Stretch", Robux = 5, Id = 3742579516, Contents = { { Kind = "TonguePack", Pct = 0.1, Min = 250 } } },
+	Tongue2 = { Name = "Mega Stretch", Robux = 49, Id = 3742579535, Contents = { { Kind = "TonguePack", Pct = 0.5, Min = 2500 } } },
+	Tongue3 = { Name = "Giga Stretch", Robux = 199, Id = 3742579552, Contents = { { Kind = "TonguePack", Pct = 2, Min = 15000 } } },
 }
+ShopConfig.StrengthOrder = { "Strength1", "Strength2", "Strength3" }
+ShopConfig.TongueOrder = { "Tongue1", "Tongue2", "Tongue3" }
+-- how much a pack gives this save (the shop shows it, ShopService grants it)
+function ShopConfig.PackAmount(line, d): number
+	local Econ = require(script.Parent:WaitForChild("EconomyConfig"))
+	if line.Kind == "StrengthPack" then
+		local lolly = Econ.Lollipops[math.max((d and d.Lollipops) or 0, 1)]
+		return math.max(100, math.floor(lolly.Power * Econ.LICKS_PER_SECOND * 60 * line.Minutes))
+	elseif line.Kind == "TonguePack" then
+		return math.max(line.Min, math.floor(((d and d.Tongue) or 0) * line.Pct))
+	end
+	return 0
+end
 -- Free Chest in the hub: favorite the game once to open it (FreeChestClient + ShopService ClaimFree).
 -- Strong for a new player: 3 guaranteed-Rare-or-better catches, a decor with a pond buff, 15 min x2 luck, coins.
 -- Daily Lily Pads: one pad every 20 h, day 1 -> 7 then it loops. Miss more than 48 h and you're back to day 1.

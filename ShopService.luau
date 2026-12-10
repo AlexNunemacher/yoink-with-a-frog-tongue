@@ -184,6 +184,14 @@ local function giveLine(player, line, lines)
 		local coins = Econ.CoinPackAmount(Econ.Shop.CoinPacks[line.Pack], Econ.Income(DataService.Get(player)))
 		DataService.Update(player, function(d) d.Coins += coins end)
 		table.insert(lines, "💰 +" .. Econ.Short(coins) .. " coins")
+	elseif line.Kind == "StrengthPack" then -- v161c
+		local n = Shop.PackAmount(line, DataService.Get(player))
+		DataService.Update(player, function(d) d.Strength = (d.Strength or 0) + n end)
+		table.insert(lines, "💪 +" .. Econ.Short(n) .. " Strength")
+	elseif line.Kind == "TonguePack" then -- v161c
+		local n = Shop.PackAmount(line, DataService.Get(player))
+		DataService.Update(player, function(d) d.Tongue = (d.Tongue or 0) + n end)
+		table.insert(lines, "👅 +" .. Econ.Short(n) .. " tongue")
 	elseif line.Kind == "Lollipop" then
 		local lolly = Econ.Lollipops[line.Index]
 		DataService.Update(player, function(d)

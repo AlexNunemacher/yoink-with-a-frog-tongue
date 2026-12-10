@@ -332,6 +332,65 @@ for i, key in Shop.CoinOrder do
 		bind(card:FindFirstChild("AchatRobux"), function() return key end)
 	end
 end
+-- v161c (owner: "add the ability to buy strength and tongue for robux"): a Strength row and a Tongue row, cloned
+-- from the Coins row (same 3 cards), right after it. The + buttons by the HUD's strength / studs open them.
+local packRows = {}
+do
+	local coinTitle = shopList:FindFirstChild("Titre_Coins")
+	local order = coinRow.LayoutOrder
+	for _, c in shopList:GetChildren() do -- make room: everything after Coins moves down 4
+		if c:IsA("GuiObject") and c.LayoutOrder > order and not c.Name:match("^Titre_Strength") and not c.Name:match("^Titre_Tongue") and c.Name ~= "Strength" and c.Name ~= "Tongue" then
+			c.LayoutOrder += 4
+		end
+	end
+	for k, info in { { "Strength", "Strength", Shop.StrengthOrder, "rbxassetid://101715782250286" }, { "Tongue", "Tongue", Shop.TongueOrder, ICON.Tongue } } do
+		local name, label, orderList, img = info[1], info[2], info[3], info[4]
+		if coinTitle and not shopList:FindFirstChild("Titre_" .. name) then
+			local t = coinTitle:Clone()
+			t.Name = "Titre_" .. name
+			t.LayoutOrder = order + k * 2 - 1
+			for _, d in t:GetDescendants() do
+				if d:IsA("TextLabel") then d.Text = label end
+				if d.Name == "Icone" and d:IsA("ImageLabel") then d.Image = img end -- not the coin
+			end
+			t.Parent = shopList
+		end
+		local row = shopList:FindFirstChild(name) or coinRow:Clone()
+		row.Name = name
+		row.LayoutOrder = order + k * 2
+		for i, key in orderList do
+			local card = row:FindFirstChild("Pack_" .. i)
+			if card then
+				local ic = card:FindFirstChild("Icone")
+				if ic and ic:IsA("ImageLabel") then ic.Image = img end
+				local btn = card:FindFirstChild("AchatRobux")
+				for _, d in (btn and btn:GetDescendants() or {}) do
+					if d.Name == "CoinIcon" then d:Destroy() end
+				end
+				setButton(btn, tostring(Shop.Products[key].Robux))
+				bind(btn, function() return key end)
+			end
+		end
+		row.Parent = shopList
+		packRows[name] = { row = row, keys = orderList, word = if name == "Strength" then " Strength" else " Tongue" }
+	end
+end
+-- scroll the open shop to a row (the HUD + buttons)
+local function scrollTo(name: string)
+	local target = shopList:FindFirstChild("Titre_" .. name)
+	if not target then return end
+	-- CanvasPosition is in screen pixels (UIScale included), like AbsolutePosition: move by the measured gap,
+	-- again once the window's open bounce is done
+	local function nudge()
+		shopList.CanvasPosition += Vector2.new(0, target.AbsolutePosition.Y - shopList.AbsolutePosition.Y - 6)
+	end
+	nudge()
+	task.delay(0.4, nudge)
+end
+local scrollEvent = shopList:FindFirstChild("ScrollTo") or Instance.new("BindableEvent")
+scrollEvent.Name = "ScrollTo"
+scrollEvent.Parent = shopList
+scrollEvent.Event:Connect(scrollTo)
 
 ---------------------------------------------------------------- odds (same tables the server rolls)
 local function jarRows(jarKey: string)
@@ -456,6 +515,13 @@ local function refresh(snap)
 		local card = coinRow:FindFirstChild("Pack_" .. i)
 		local pack = Econ.Shop.CoinPacks[Shop.Products[ckey].Contents[1].Pack]
 		if card then setText(card:FindFirstChild("Montant"), Econ.Short(Econ.CoinPackAmount(pack, snap.CoinsPerSecond or 0)) .. " Coins") end
+	end
+	-- v161c: strength / tongue packs: how much YOU get
+	for _, pr in packRows do
+		for i, key in pr.keys do
+			local card = pr.row:FindFirstChild("Pack_" .. i)
+			if card then setText(card:FindFirstChild("Montant"), "+" .. Econ.Short(Shop.PackAmount(Shop.Products[key].Contents[1], snap)) .. pr.word) end
+		end
 	end
 	-- Lucky Yoinks you have
 	local title = shopList:FindFirstChild("Titre_Lucky Yoinks")

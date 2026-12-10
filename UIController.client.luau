@@ -244,6 +244,41 @@ do
 		if tip.Visible then task.delay(5, function() tip.Visible = false end) end
 	end)
 end
+-- v161c (owner: "add the ability to buy strength and tongue for robux and add a plus icon like the coins"): a green +
+-- after the strength and studs numbers too; it opens the shop at the Strength / Tongue row (ShopUI ScrollTo)
+do
+	local coinPlus = stats.Coins.Ligne:FindFirstChild("BoutonPlus")
+	for _, info in { { strengthRow, "Strength" }, { stats.Tongue, "Tongue" } } do
+		local row, rowName = info[1], info[2]
+		local ligne = row:FindFirstChild("Ligne")
+		if coinPlus and ligne and not ligne:FindFirstChild("BoutonPlus") then
+			local plus = coinPlus:Clone()
+			for _, d in plus:GetChildren() do if d.Name == "HitPlus" then d:Destroy() end end
+			plus.Parent = ligne
+			-- above the strength row's tip zone (ZIndex 19)
+			for _, d in plus:GetDescendants() do if d:IsA("GuiObject") then d.ZIndex += 20 end end
+			plus.ZIndex += 20
+			local hit = Instance.new("TextButton")
+			hit.Name = "HitPlus"
+			hit.Text = ""
+			hit.BackgroundTransparency = 1
+			hit.AnchorPoint = Vector2.new(0.5, 0.5)
+			hit.Position = UDim2.fromScale(0.5, 0.5)
+			hit.Size = UDim2.fromScale(1.9, 1.9)
+			hit.ZIndex = plus.ZIndex + 1
+			hit.Parent = plus
+			local function go()
+				open("MenuShop")
+				task.delay(0.05, function()
+					local ev = pg.MenuShop.Fenetre.Corps.Liste:FindFirstChild("ScrollTo")
+					if ev then ev:Fire(rowName) end
+				end)
+			end
+			hit.Activated:Connect(go)
+			if plus:IsA("GuiButton") then plus.Activated:Connect(go) end
+		end
+	end
+end
 
 ---------------------------------------------------------------- settings toggles
 local toggles = {}
