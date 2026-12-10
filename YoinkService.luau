@@ -338,6 +338,26 @@ local function luckyRain(player, text)
 end
 local tugs = {} -- [player] = session
 
+-- v159 (owner: "make it so you cant catch critters while in the lolli gym"): the gym is the shop pad (ring) and the
+-- 💪 Strength Pad beside it. Standing within GYM_R studs of either (and not far above) = in the gym.
+local GYM_R = 18
+local gymSpots
+local function inGym(pos: Vector3): boolean
+	if not gymSpots then
+		gymSpots = {}
+		local shops = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Shops")
+		local gym = shops and shops:FindFirstChild("LollipopGym")
+		for _, n in { "Pad", "LickPad" } do
+			local x = gym and gym:FindFirstChild(n)
+			if x then table.insert(gymSpots, if x:IsA("Model") then x:GetBoundingBox().Position else x.Position) end
+		end
+	end
+	for _, c in gymSpots do
+		if Vector3.new(pos.X - c.X, 0, pos.Z - c.Z).Magnitude <= GYM_R and math.abs(pos.Y - c.Y) < 16 then return true end
+	end
+	return false
+end
+
 local function characterRoot(player)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -733,6 +753,7 @@ local function onYoink(player, target, stamp)
 	local reach = Econ.ReachOf(data) + Config.REACH_LAG_MARGIN
 	if (pos - root.Position).Magnitude > reach then return { ok = false, reason = "far" } end
 	if target:GetAttribute("Busy") then return { ok = false, reason = "taken" } end
+	if target:GetAttribute("Type") == "Critter" and inGym(root.Position) then return { ok = false, reason = "gym" } end
 	lastYoink[player] = now
 	remotes.YoinkFx:FireAllClients(player, pos)
 

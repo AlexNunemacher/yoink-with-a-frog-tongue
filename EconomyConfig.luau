@@ -44,7 +44,7 @@ EconomyConfig.Zones = {
 }
 -- session 30b: Strength TIERS. Every tier you reach makes bigger critters (Big, Huge, Giant...) more
 -- likely: +15% weight on every size above normal per tier. Shown in the gym as "NEXT TIER".
-EconomyConfig.StrengthTiers = { 30, 300, 3_000, 30_000, 300_000, 3_000_000, 30_000_000, 300_000_000, 3_000_000_000, 30_000_000_000, 300_000_000_000 }
+EconomyConfig.StrengthTiers = { 30, 300, 3_000, 30_000, 300_000, 3_000_000, 30_000_000, 300_000_000, 3_000_000_000, 30_000_000_000, 300_000_000_000, 3_000_000_000_000, 30_000_000_000_000, 300_000_000_000_000, 3_000_000_000_000_000, 30_000_000_000_000_000 } -- v159: + 5 tiers for the new lollipops
 EconomyConfig.TIER_SIZE_BONUS = 0.15
 function EconomyConfig.StrengthTier(strength: number): number
 	local t = 0
@@ -56,7 +56,9 @@ end
 -- 300K = x2.64, 30M = x3.24, 3B = x3.84. Multiplies with tongue, evolution, decor and clover luck.
 -- Luck makes mutations likelier AND nudges sizes above Normal (LuckSizeBonus).
 function EconomyConfig.StrengthLuck(strength: number?): number
-	return 1 + 0.3 * math.log10(math.max(strength or 1, 1))
+	-- v159 (owner: "make the luck scale a little more in the gym"): 0.3 -> 0.4 per x10 strength.
+	-- Strength 30 = x1.59, 3K = x2.39, 300K = x3.19, 30M = x3.99, 3B = x4.79
+	return 1 + 0.4 * math.log10(math.max(strength or 1, 1))
 end
 function EconomyConfig.LuckSizeBonus(luck: number?): number
 	return math.max((luck or 1) - 1, 0) * 0.25
@@ -82,6 +84,9 @@ EconomyConfig.Evolutions = {
 	{ Name = "Bullfrog", Tongue = 18_000, Coins = 1_000_000, TongueMult = 1.5, CoinMult = 1.5, LuckMult = 1.3, Unlocks = { "Double Jump", "Belly Flop" } },
 	{ Name = "King Frog", Tongue = 1_200_000, Coins = 300_000_000, TongueMult = 2.5, CoinMult = 2.25, LuckMult = 1.75, Unlocks = { "Lily Dash" } },
 	{ Name = "Cosmic Frog", Tongue = 25_000_000, Coins = 25_000_000_000, TongueMult = 4, CoinMult = 3.5, LuckMult = 2.5, Unlocks = { "Super Yoink" } },
+	-- v159: two more for the new islands (no new ability: bigger multipliers)
+	{ Name = "Magma Frog", Tongue = 5_000_000_000, Coins = 20_000_000_000_000, TongueMult = 6, CoinMult = 5, LuckMult = 3.5, Unlocks = { "x6 👅, x5 Coins, x3.5 Luck" } },
+	{ Name = "Celestial Frog", Tongue = 1_000_000_000_000, Coins = 15_000_000_000_000_000, TongueMult = 9, CoinMult = 7.5, LuckMult = 5, Unlocks = { "x9 👅, x7.5 Coins, x5 Luck" } },
 }
 
 ---------------------------------------------------------------- pond (Phase 5)
@@ -89,7 +94,7 @@ EconomyConfig.INVENTORY_SLOTS = 100 -- critters you can keep out of the pond
 EconomyConfig.Pond = {
 	START_SLOTS = 6,
 	SLOTS_PER_UPGRADE = 2,
-	MAX_SLOTS = 30,
+	MAX_SLOTS = 42, -- v159: 30 -> 42 (3 more pond sizes)
 	FIRST_SLOT_COST = 150, -- then x3 each time: 150, 450, 1.35K, 4K, 12K ...
 	SLOT_COST_GROWTH = 3,
 	MUTATION_AVG_BONUS = 1.13, -- only for the simulator: average income boost from sizes/mutations
@@ -103,6 +108,10 @@ EconomyConfig.Pond = {
 		{ Name = "Lake", Cost = 40_000, MaxSlots = 22, DecorSlots = 5 },
 		{ Name = "Lagoon", Cost = 800_000, MaxSlots = 26, DecorSlots = 6 },
 		{ Name = "Sky Pond", Cost = 15_000_000, MaxSlots = 30, DecorSlots = 8 },
+		-- v159: 3 more for the new islands
+		{ Name = "Crystal Lagoon", Cost = 2_000_000_000, MaxSlots = 34, DecorSlots = 9 },
+		{ Name = "Rainbow Sea", Cost = 300_000_000_000, MaxSlots = 38, DecorSlots = 10 },
+		{ Name = "Star Ocean", Cost = 40_000_000_000_000, MaxSlots = 42, DecorSlots = 12 },
 	},
 	-- a duplicate decor sells for this x the zone's CritterRate coins
 	DECOR_SELL = { Common = 40, Uncommon = 100, Rare = 300, Epic = 1_000, Legendary = 4_000 },
@@ -197,12 +206,13 @@ end
 ---------------------------------------------------------------- Coach Cricket stats (Phase 7)
 -- cost(level) = Base * Growth^level. Effects approach Max fast at first, then slowly (0.88^level).
 local function curve(level, start, max) return start + (max - start) * (1 - 0.88 ^ level) end
+-- v159: stat levels 25 -> 35 (Belly 8 -> 12) so Coach Cricket still has things to sell on the new islands
 EconomyConfig.Stats = {
-	HopSpeed = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 16, 30) end, Unit = "walk speed" },
-	JumpPower = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 7.2, 15) end, Unit = "jump height" },
-	TongueSpeed = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 0.35, 0.19) end, Unit = "s cooldown" },
-	Stickiness = { Base = 40, Growth = 1.6, MaxLevel = 25, Effect = function(l) return curve(l, 0, 8) end, Unit = "+ studs reach" }, -- was swing range (swing removed in Phase 6)
-	BellySize = { Base = 80, Growth = 2.6, MaxLevel = 8, Effect = function(l) return 4 + l end, Unit = "critters carried" }, -- +1 every level (4 -> 12)
+	HopSpeed = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 16, 30) end, Unit = "walk speed" },
+	JumpPower = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 7.2, 15) end, Unit = "jump height" },
+	TongueSpeed = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 0.35, 0.19) end, Unit = "s cooldown" },
+	Stickiness = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 0, 8) end, Unit = "+ studs reach" }, -- was swing range (swing removed in Phase 6)
+	BellySize = { Base = 80, Growth = 2.6, MaxLevel = 12, Effect = function(l) return 4 + l end, Unit = "critters carried" }, -- +1 every level (4 -> 16)
 }
 -- the order Coach Cricket's cards show them in (MenuCoachCricket Stat_1..5)
 EconomyConfig.STAT_ORDER = { "TongueSpeed", "Stickiness", "JumpPower", "HopSpeed", "BellySize" }
@@ -256,6 +266,13 @@ EconomyConfig.Lollipops = {
 	{ Name = "Sunburst Swirl", Cost = 900_000_000, Power = 2_500_000, Rarity = "Mythic", Blurb = "Licks like sunshine." },
 	{ Name = "Dragon Drop", Cost = 14_000_000_000, Power = 20_000_000, Rarity = "Mythic", Blurb = "Spicy. Very spicy." },
 	{ Name = "Infinity Lolly", Cost = 200_000_000_000, Power = 160_000_000, Rarity = "Mythic", Blurb = "It never runs out." },
+	-- v159 (owner: "add more items to shops to correspond with the new amount of total things"): 5 more for the
+	-- 9 new islands, x12 price and x8 power each, so the top one lands around the Celestial Kingdom
+	{ Name = "Spooky Swirl", Cost = 2_400_000_000_000, Power = 1_300_000_000, Rarity = "Mythic", Blurb = "Glows in the dark. Boo!" },
+	{ Name = "Coral Crunch", Cost = 29_000_000_000_000, Power = 10_000_000_000, Rarity = "Mythic", Blurb = "Salty-sweet, from the deep." },
+	{ Name = "Dino Jawbuster", Cost = 350_000_000_000_000, Power = 82_000_000_000, Rarity = "Mythic", Blurb = "Fossil-hard. Roar-strong." },
+	{ Name = "Nebula Whirlpop", Cost = 4_200_000_000_000_000, Power = 650_000_000_000, Rarity = "Mythic", Blurb = "Swirls like a star cloud." },
+	{ Name = "Halo Lolly", Cost = 50_000_000_000_000_000, Power = 5_200_000_000_000, Rarity = "Mythic", Blurb = "The sweetest thing in the sky." },
 }
 -- coins per lick: about 1/1800 of what the lollipop cost, so licking pays it back in ~15 minutes on the pad
 function EconomyConfig.LollipopCoins(index: number?): number
@@ -296,13 +313,17 @@ end
 --   luck     x(1 + 0.02 * L)              -> L50 x2 mutation luck
 -- Cost = 60 x 1.42^(L-1) coins: L5 ~240, L10 ~1.4K (Garden), L20 ~47K (Jungle), L30 ~1.6M (Safari),
 -- L40 ~52M (Arctic), L50 ~1.7B (endgame). Gains grow slower than prices, like every other upgrade.
-EconomyConfig.TONGUE_LEVELS = 50
+-- v159: 75 levels (5 more tiers for the new islands): L60 ~60B, L70 ~2T, L75 ~11T
+EconomyConfig.TONGUE_LEVELS = 75
 EconomyConfig.TongueTiers = {
 	{ Name = "Wobbly", Color = Color3.fromRGB(255, 150, 170) }, { Name = "Sticky", Color = Color3.fromRGB(255, 110, 140) },
 	{ Name = "Springy", Color = Color3.fromRGB(130, 220, 90) }, { Name = "Zippy", Color = Color3.fromRGB(90, 200, 255) },
 	{ Name = "Super", Color = Color3.fromRGB(80, 130, 255) }, { Name = "Mega", Color = Color3.fromRGB(170, 90, 255) },
 	{ Name = "Turbo", Color = Color3.fromRGB(255, 140, 40) }, { Name = "Hyper", Color = Color3.fromRGB(255, 70, 70) },
 	{ Name = "Ultra", Color = Color3.fromRGB(255, 220, 60) }, { Name = "Legendary", Color = Color3.fromRGB(255, 240, 150) },
+	{ Name = "Mythic", Color = Color3.fromRGB(255, 90, 200) }, { Name = "Molten", Color = Color3.fromRGB(255, 100, 20) },
+	{ Name = "Blossom", Color = Color3.fromRGB(255, 170, 210) }, { Name = "Cosmic", Color = Color3.fromRGB(120, 80, 255) },
+	{ Name = "Celestial", Color = Color3.fromRGB(255, 250, 210) },
 }
 local ROMAN = { "I", "II", "III", "IV", "V" }
 function EconomyConfig.TongueLevelName(level: number): string

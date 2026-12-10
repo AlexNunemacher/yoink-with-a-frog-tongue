@@ -338,6 +338,7 @@ local function fire()
 			handle.Release()
 			local reason = type(res) == "table" and res.reason
 			if reason == "far" then popText(lastPos, "Too far!", WHITE); Sfx.Play("Fail") end
+			if reason == "gym" then popText(lastPos, "No catching critters in the gym!", WHITE); Sfx.Play("Fail") end -- v159
 			return
 		end
 		-- tug-of-war starts (bugs, items, decor and critters alike)

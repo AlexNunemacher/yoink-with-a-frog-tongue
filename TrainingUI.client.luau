@@ -256,7 +256,7 @@ end
 ---------------------------------------------------------------- Evolve
 local evolve = pg:WaitForChild("MenuEvolve"):WaitForChild("Fenetre")
 local ev = evolve.Corps
-local EMOJI = { Tadpole = "🐟", Frog = "🐸", Bullfrog = "🐸", ["King Frog"] = "👑", ["Cosmic Frog"] = "🌌" }
+local EMOJI = { Tadpole = "🐟", Frog = "🐸", Bullfrog = "🐸", ["King Frog"] = "👑", ["Cosmic Frog"] = "🌌", ["Magma Frog"] = "🌋", ["Celestial Frog"] = "🌈" }
 -- no Robux skip until Phase 9: hide it and center the Evolve button
 for _, n in { "Passer", "Ou" } do
 	local o = ev:FindFirstChild(n)
