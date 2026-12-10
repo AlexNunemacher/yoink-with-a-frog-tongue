@@ -9,6 +9,11 @@
 	headline at the top ("YOINK A FLY!  1 / 5"), Grandpa Toad's line sits under it, key hints on the left
 	([E] YOINK, [HOLD] PULL), a bouncing pointing hand on the mobile YOINK button, and a trail of yellow
 	chevrons on the ground to the goal (it replaced the glowing beam). HudObjective is hidden by UIController.
+	Session 35 (References/2026-12-09 Polish Video: "nobody reads a slideshow tutorial"): every goal is at most four
+	words ("Yoink a Fly!"), Grandpa Toad's long lines are gone, the chevrons are WHITE and float above the ground
+	from your frog to the goal, which has a glowing ring on the floor (real Neon + particles + light). No emojis:
+	the pointing hand is a real icon, confetti is a real ParticleEmitter burst, and every finished step reacts
+	(sound + headline pop + a little camera shake + burst).
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,22 +33,13 @@ local FINAL = 8
 local PINK = Color3.fromRGB(255, 92, 150)
 
 -- Grandpa Toad's line for each step (index = finished steps + 1). Short, no text walls.
-local LINES = {
-	"Ribbit! Point at a fly, YOINK it (E or click), then HOLD to pull it in!",
-	"Every bug makes your tongue longer. Catch 5 more!",
-	"See that duckling? Yoink it, then HOLD to win the tug-of-war!",
-	"Bring it home! Walk into YOUR pond (follow the glow).",
-	"Critters earn coins! Grab a lollipop at the gym, it's only 1 coin.",
-	"Stand on the pink pad to lick it and get STRONG!",
-	"Come see me in the middle of town, I have a gift for you!",
-	"Grow your tongue to 250 to open the Garden up the stairs!",
-	"You did it! The Garden is open. Hold Jump to Super Hop!",
-}
+-- session 35: four words at most; the headline already says the goal, so only the last one is said
+local LINES = { [9] = "Garden Unlocked!" }
 
 ---------------------------------------------------------------- headline (Phase 10 style)
 local HEADLINES = {
-	{ "YOINK A FLY!", 1 }, { "CATCH 5 MORE BUGS!", 5 }, { "CATCH A CRITTER!", 1 }, { "PUT IT IN YOUR POND!", 1 },
-	{ "BUY A LOLLIPOP!", 1 }, { "LICK TO TRAIN!", 1 }, { "VISIT GRANDPA TOAD!", 1 }, { "REACH 250 👅 TO OPEN THE GARDEN!", 250 },
+	{ "Yoink a Fly!", 1 }, { "Catch 5 Bugs!", 5 }, { "Catch a Critter!", 1 }, { "Go to your Pond!", 1 },
+	{ "Buy a Lollipop!", 1 }, { "Lick to Train!", 1 }, { "Visit Grandpa Toad!", 1 }, { "Get 250 Tongue!", 250 },
 }
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local OUTLINE = Color3.fromRGB(18, 18, 26)
@@ -81,8 +77,9 @@ local function bigText(size: number, y: number, color: Color3?)
 	t.Parent = root
 	return t
 end
-local headline = bigText(68, 0)
-local subline = bigText(28, 92, Color3.fromRGB(255, 240, 200))
+local headline = bigText(72, 0)
+headline:FindFirstChildOfClass("UIStroke").Thickness = 8 -- the thick black outline of the reference ("Buy a Trail!")
+local subline = bigText(44, 96, Color3.fromRGB(255, 230, 90))
 subline.Size = UDim2.fromOffset(820, 80)
 -- start empty and hidden (a new TextLabel says "Label", which showed mid-screen after the tutorial)
 headline.Text, subline.Text = "", ""
@@ -98,15 +95,17 @@ end
 -- key hints on the left (desktop / gamepad), like "W ZOOM IN" in the references
 local hints = Instance.new("Frame")
 hints.BackgroundTransparency = 1
-hints.Position = UDim2.new(0, 18, 0.26, 0)
-hints.Size = UDim2.fromOffset(300, 150)
+-- session 35: under the headline, side by side (on the left they covered the Frogedex / Quests buttons)
+hints.AnchorPoint = Vector2.new(0.5, 0)
+hints.Position = UDim2.new(0.5, 0, 0, 178)
+hints.Size = UDim2.fromOffset(470, 62)
 hints.Parent = head
 local hintScale = Instance.new("UIScale")
 hintScale.Parent = hints
-local function keyHint(key: string, words: string, y: number)
+local function keyHint(key: string, words: string, x: number)
 	local box = Instance.new("TextLabel")
 	box.BackgroundColor3 = Color3.new(1, 1, 1)
-	box.Position = UDim2.fromOffset(0, y)
+	box.Position = UDim2.fromOffset(x, 0)
 	box.Size = UDim2.fromOffset(if #key > 1 then 104 else 62, 62)
 	box.FontFace = FONT
 	box.TextSize = if #key > 1 then 24 else 36
@@ -127,8 +126,8 @@ local function keyHint(key: string, words: string, y: number)
 	t.TextSize = 32
 	t.TextColor3 = Color3.new(1, 1, 1)
 	t.TextXAlignment = Enum.TextXAlignment.Left
-	t.Position = UDim2.fromOffset(box.Size.X.Offset + 12, y)
-	t.Size = UDim2.fromOffset(200, 62)
+	t.Position = UDim2.fromOffset(x + box.Size.X.Offset + 12, 0)
+	t.Size = UDim2.fromOffset(130, 62)
 	t.Text = words
 	local ts = Instance.new("UIStroke")
 	ts.Color = OUTLINE
@@ -139,25 +138,17 @@ end
 local UserInputService = game:GetService("UserInputService")
 local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 keyHint("E", "YOINK", 0)
-keyHint("HOLD", "PULL", 74)
+keyHint("HOLD", "PULL", 230)
 
 -- a bouncing pointing hand on the mobile YOINK button
-local hand = Instance.new("TextLabel")
-hand.BackgroundColor3 = Color3.fromRGB(150, 80, 255)
-hand.Size = UDim2.fromOffset(96, 96)
+-- a real icon (CheckUIIcons "Golden Cursor 1st Outline"), turned to point down at the button
+local hand = Instance.new("ImageLabel")
+hand.BackgroundTransparency = 1
+hand.Image = "rbxassetid://104779476695014"
+hand.Size = UDim2.fromOffset(84, 84)
 hand.AnchorPoint = Vector2.new(0.5, 1)
-hand.FontFace = FONT
-hand.TextSize = 54
-hand.Text = "👇"
+hand.Rotation = 225
 hand.Visible = false
-local hc = Instance.new("UICorner")
-hc.CornerRadius = UDim.new(1, 0)
-hc.Parent = hand
-local hs = Instance.new("UIStroke")
-hs.Color = Color3.new(1, 1, 1)
-hs.Thickness = 4
-hs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-hs.Parent = hand
 hand.Parent = head
 
 ---------------------------------------------------------------- dialogue
@@ -174,7 +165,8 @@ local function say(text: string, seconds: number?)
 	local my = sayToken
 	-- Phase 10: Grandpa Toad talks under the headline (the old panel stays hidden)
 	dialogue.Visible = false
-	subline.Text = "🐸 " .. text
+	subline.Text = text
+	popHeadline()
 	subline.TextTransparency = 0
 	subline:FindFirstChildOfClass("UIStroke").Transparency = 0
 	head.Enabled = true
@@ -192,28 +184,68 @@ closeBtn.Activated:Connect(function()
 end)
 
 ---------------------------------------------------------------- confetti
+-- session 35: real VFX (ParticleEmitters) instead of UI rectangles: a confetti burst + sparkles around the frog
+local function burst(big: boolean)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return end
+	local a = Instance.new("Attachment")
+	a.Position = Vector3.new(0, 2, 0)
+	a.Parent = hrp
+	local confettiFx = Instance.new("ParticleEmitter")
+	confettiFx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	confettiFx.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, PINK), ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 210, 63)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(124, 255, 107)), ColorSequenceKeypoint.new(0.75, Color3.fromRGB(90, 200, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 120, 255)),
+	})
+	confettiFx.LightEmission = 0.6
+	confettiFx.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0.2) })
+	confettiFx.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.8, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	confettiFx.Lifetime = NumberRange.new(1, 1.8)
+	confettiFx.Speed = NumberRange.new(18, 30)
+	confettiFx.SpreadAngle = Vector2.new(60, 60)
+	confettiFx.EmissionDirection = Enum.NormalId.Top
+	confettiFx.Acceleration = Vector3.new(0, -30, 0)
+	confettiFx.Drag = 1.5
+	confettiFx.Rotation = NumberRange.new(0, 360)
+	confettiFx.RotSpeed = NumberRange.new(-200, 200)
+	confettiFx.Rate = 0
+	confettiFx.Parent = a
+	local ring = Instance.new("ParticleEmitter")
+	ring.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	ring.Color = ColorSequence.new(Color3.fromRGB(255, 240, 150))
+	ring.LightEmission = 1
+	ring.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0) })
+	ring.Lifetime = NumberRange.new(0.4, 0.7)
+	ring.Speed = NumberRange.new(14, 18)
+	ring.SpreadAngle = Vector2.new(180, 0)
+	ring.EmissionDirection = Enum.NormalId.Front
+	ring.Shape = Enum.ParticleEmitterShape.Sphere
+	ring.Rate = 0
+	ring.Parent = a
+	confettiFx:Emit(if big then 90 else 40)
+	ring:Emit(if big then 40 else 20)
+	game:GetService("Debris"):AddItem(a, 2.5)
+end
+-- a little camera shake (the reaction rule: sound + pop + shake)
+local function shake(power: number)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < 0.28 do
+			local k = power * (1 - (os.clock() - t0) / 0.28)
+			hum.CameraOffset = Vector3.new((math.random() - 0.5) * k, (math.random() - 0.5) * k, 0)
+			RunService.RenderStepped:Wait()
+		end
+		hum.CameraOffset = Vector3.zero
+	end)
+end
 local function confetti()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "Confetti"
-	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 60
-	gui.Parent = pg
-	local colors = { PINK, Color3.fromRGB(255, 210, 63), Color3.fromRGB(124, 255, 107), Color3.fromRGB(90, 200, 255), Color3.fromRGB(200, 120, 255) }
-	for _ = 1, 70 do
-		local f = Instance.new("Frame")
-		f.BorderSizePixel = 0
-		f.BackgroundColor3 = colors[math.random(#colors)]
-		f.Size = UDim2.fromOffset(math.random(8, 14), math.random(12, 20))
-		f.Position = UDim2.new(math.random(), 0, -0.05, 0)
-		f.Rotation = math.random(0, 360)
-		f.Parent = gui
-		local t = math.random(18, 32) / 10
-		TweenService:Create(f, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-			Position = UDim2.new(f.Position.X.Scale + (math.random() - 0.5) * 0.3, 0, 1.05, 0),
-			Rotation = f.Rotation + math.random(-540, 540),
-		}):Play()
-	end
-	task.delay(3.4, gui.Destroy, gui)
+	burst(true)
+	shake(0.6)
 end
 
 ---------------------------------------------------------------- guide: trail + arrow
@@ -227,19 +259,27 @@ local targetAtt = Instance.new("Attachment")
 targetAtt.Parent = guide
 -- Phase 10: yellow chevrons on the ground lead the way (they slide toward the goal)
 local beam = { Enabled = false } -- (the old Beam; kept as a flag)
-local chevFolder = Instance.new("Folder")
+local chevFolder = Instance.new("Model") -- a Model, so the Highlight outline works
 chevFolder.Name = "TutorialChevrons"
 chevFolder.Parent = workspace
-local CHEVRONS, GAP = 12, 4
+-- a dark outline so the white chevrons also read on the white plaza
+local chevOutline = Instance.new("Highlight")
+chevOutline.FillTransparency = 1
+chevOutline.OutlineColor = Color3.fromRGB(20, 45, 80)
+chevOutline.OutlineTransparency = 0.15
+chevOutline.DepthMode = Enum.HighlightDepthMode.Occluded
+chevOutline.Adornee = chevFolder
+chevOutline.Parent = chevFolder
+local CHEVRONS, GAP = 14, 4
 local chevrons = {}
 for i = 1, CHEVRONS do
 	local m = Instance.new("Model")
 	for _, side in { -1, 1 } do
 		local p = Instance.new("Part")
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-		p.Material = Enum.Material.Neon
-		p.Color = Color3.fromRGB(255, 214, 40)
-		p.Size = Vector3.new(0.45, 0.12, 1.5)
+		p.Material = Enum.Material.Neon -- white chevrons that glow a little (reference: "Buy a Trail!")
+		p.Color = Color3.fromRGB(235, 245, 255)
+		p.Size = Vector3.new(0.65, 0.22, 2.4)
 		p:SetAttribute("Side", side)
 		p.Parent = m
 	end
@@ -251,7 +291,7 @@ rayParams.FilterType = Enum.RaycastFilterType.Exclude
 local function groundAt(pos: Vector3): Vector3
 	rayParams.FilterDescendantsInstances = { chevFolder, player.Character, workspace:FindFirstChild("Yoinkables") }
 	local hit = workspace:Raycast(pos + Vector3.new(0, 6, 0), Vector3.new(0, -30, 0), rayParams)
-	return if hit then hit.Position + Vector3.new(0, 0.12, 0) else pos
+	return if hit then hit.Position + Vector3.new(0, 0.15, 0) else pos
 end
 local function drawChevrons(from: Vector3, to: Vector3, now: number)
 	local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
@@ -267,31 +307,81 @@ local function drawChevrons(from: Vector3, to: Vector3, now: number)
 		if d > len - 2 then
 			m.Parent = nil
 		else
-			local base = groundAt(from + dir * d)
+			-- they float a bit over the ground and bob in a wave toward the goal
+			local base = groundAt(from + dir * d) + Vector3.new(0, 1.1 + math.sin(now * 4 - d * 0.5) * 0.18, 0)
 			local cf = CFrame.lookAt(base, base + dir)
 			for _, p in m:GetChildren() do
 				local side = p:GetAttribute("Side")
-				-- two bars meeting at the front: a ">" pointing forward
-				p.CFrame = cf * CFrame.new(side * 0.45, 0, 0.1) * CFrame.Angles(0, side * math.rad(-40), 0)
-				p.Transparency = math.clamp((d - (len - 8)) / 6, 0, 0.8)
+				-- the two arms meet at the tip, in front: a wide ">" pointing at the goal
+				local a = math.rad(52)
+				p.CFrame = cf * CFrame.new(side * 1.2 * math.sin(a), 0, 1.2 * math.cos(a)) * CFrame.Angles(0, side * a, 0)
+				-- fade in near the frog, fade out at the ring
+				p.Transparency = math.max(math.clamp((d - (len - 8)) / 6, 0, 0.8), math.clamp(1 - (d - 3) / 4, 0, 1) * 0.8)
 			end
 			m.Parent = chevFolder
 		end
 	end
 end
-local arrowGui = Instance.new("BillboardGui")
-arrowGui.Size = UDim2.fromOffset(64, 64)
-arrowGui.AlwaysOnTop = true
-arrowGui.Adornee = guide
-arrowGui.Enabled = false
-arrowGui.Parent = pg
-local arrow = Instance.new("ImageLabel")
-local source = tutoGui:FindFirstChild("Fleche")
-arrow.Image = source and source.Image or ""
-arrow.Rotation = source and source.Rotation or 180
-arrow.BackgroundTransparency = 1
-arrow.Size = UDim2.fromScale(1, 1)
-arrow.Parent = arrowGui
+-- session 35: a glowing ring on the floor at the goal (replaced the bouncing arrow), real VFX:
+-- Neon segments, rising sparkles (ParticleEmitter) and a light
+local CYAN = Color3.fromRGB(70, 230, 255)
+local ringModel = Instance.new("Model")
+ringModel.Name = "TutorialRing"
+local ringCenter = Instance.new("Part")
+ringCenter.Name = "Center"
+ringCenter.Size = Vector3.new(0.2, 0.2, 0.2)
+ringCenter.Transparency = 1
+ringCenter.Anchored, ringCenter.CanCollide, ringCenter.CanQuery, ringCenter.CanTouch = true, false, false, false
+ringCenter.Parent = ringModel
+local SEGS, RADIUS = 22, 3.4
+local ringSegs = {}
+for i = 1, SEGS do
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Material = Enum.Material.Neon
+	p.Color = CYAN
+	p.Size = Vector3.new(0.45, 0.14, 2 * math.pi * RADIUS / SEGS + 0.05)
+	p.Parent = ringModel
+	ringSegs[i] = p
+end
+local ringAtt = Instance.new("Attachment")
+ringAtt.Parent = ringCenter
+local ringFx = Instance.new("ParticleEmitter")
+ringFx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+ringFx.Color = ColorSequence.new(CYAN, Color3.new(1, 1, 1))
+ringFx.LightEmission = 1
+ringFx.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+ringFx.Transparency = NumberSequence.new(0.1, 1)
+ringFx.Lifetime = NumberRange.new(0.8, 1.3)
+ringFx.Speed = NumberRange.new(2, 4)
+ringFx.EmissionDirection = Enum.NormalId.Top
+ringFx.Shape = Enum.ParticleEmitterShape.Disc
+ringFx.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+ringFx.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+ringFx.Rate = 18
+ringFx.Parent = ringAtt
+local ringLight = Instance.new("PointLight")
+ringLight.Color = CYAN
+ringLight.Range = 10
+ringLight.Brightness = 1.6
+ringLight.Parent = ringCenter
+local arrowGui = { Enabled = false } -- (the old billboard arrow; kept as a flag)
+local function drawRing(at: Vector3?, now: number)
+	if not at then
+		ringModel.Parent = nil
+		return
+	end
+	local base = groundAt(at)
+	ringCenter.CFrame = CFrame.new(base + Vector3.new(0, 0.05, 0))
+	ringAtt.WorldCFrame = CFrame.new(base + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, 0)
+	local pulse = 1 + math.sin(now * 4) * 0.06
+	for i, p in ringSegs do
+		local a = (i - 0.5) / SEGS * math.pi * 2 + now * 0.6
+		p.CFrame = CFrame.new(base) * CFrame.Angles(0, a, 0) * CFrame.new(RADIUS * pulse, 0.05, 0)
+		p.Transparency = 0.05 + (math.sin(now * 5 + i * 0.6) + 1) * 0.12
+	end
+	ringModel.Parent = chevFolder
+end
 
 local function rootPart(): BasePart?
 	local char = player.Character
@@ -344,6 +434,7 @@ RunService.Heartbeat:Connect(function()
 	if not root or done >= FINAL then
 		beam.Enabled, arrowGui.Enabled = false, false
 		for _, m in chevrons do m.Parent = nil end
+		drawRing(nil, 0)
 		-- finished: only Grandpa's last line (while it's showing)
 		headline.Text = ""
 		hints.Visible, hand.Visible = false, false
@@ -397,8 +488,7 @@ RunService.Heartbeat:Connect(function()
 	local far = has and (guide.Position - root.Position).Magnitude > 10
 	beam.Enabled = far
 	if far then drawChevrons(root.Position, guide.Position, now) else for _, m in chevrons do m.Parent = nil end end
-	arrowGui.Enabled = has
-	arrowGui.StudsOffset = Vector3.new(0, 3.5 + math.sin(now * 5) * 0.6, 0)
+	drawRing(if has then guide.Position else nil, now)
 end)
 
 ---------------------------------------------------------------- step changes
@@ -410,13 +500,18 @@ local function onData(snap)
 	if done == shownFor then return end
 	local first = shownFor == -1
 	shownFor = done
+	-- every finished step reacts: a sound, the headline pops, a burst and a little shake
+	if not first and done > 0 then
+		Sfx.Play("Unlock", 1.1, 0.5)
+		burst(done >= FINAL)
+		shake(0.35)
+	end
 	if done == FINAL - 1 and os.clock() - lastGift < 3 then return end
 	if first and done >= FINAL then return end -- returning players: nothing to say
 	if snap.Settings and snap.Settings.PasserTuto and done >= FINAL then return end
 	local line = LINES[done + 1]
 	if line then
-		if not first and done > 0 then Sfx.Play("Unlock", 1.1, 0.5) end
-		say(line, if done >= FINAL then 6 else 9)
+		say(line, 6)
 	end
 end
 ClientData.Changed:Connect(onData)
@@ -428,7 +523,7 @@ remotes:WaitForChild("TutorialFx").OnClientEvent:Connect(function(kind, a, b)
 		lastGift = os.clock()
 		confetti()
 		Sfx.Play("Perfect", 1, 0.6)
-		say("A gift for you: Golden Flies, +" .. tostring(a) .. " 👅! Grow your tongue to 250 to open the Garden!", 8)
+		say("Gift: +" .. tostring(a) .. " Tongue!", 5)
 		task.delay(4, function()
 			local pack = pg:FindFirstChild("MenuStarterPack")
 			local toggle = pack and pack:FindFirstChild("Basculer")
@@ -437,7 +532,6 @@ remotes:WaitForChild("TutorialFx").OnClientEvent:Connect(function(kind, a, b)
 	elseif kind == "Frog" then
 		confetti()
 		Sfx.Play("Perfect", 1, 0.6)
-		local unlocks = if type(b) == "table" then table.concat(b, ", ") else ""
-		say("You evolved into a " .. tostring(a) .. "! Unlocked: " .. unlocks .. ". Hold Jump to hop higher!", 7)
+		say("You're a " .. tostring(a) .. "!", 5)
 	end
 end)

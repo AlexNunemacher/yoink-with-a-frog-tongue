@@ -338,15 +338,17 @@ local function sparkles(color: Color3)
 	gg.Parent = glow
 	local stars = {}
 	for i = 1, 8 do
-		-- a little diamond sparkle (a rotated square; text glyphs like ✦ don't render in every font)
-		local sz = if i % 2 == 0 then 14 else 22
-		local s = frame(holder, { BackgroundColor3 = if i % 3 == 0 then Color3.fromRGB(255, 230, 120) else Color3.new(1, 1, 1),
-			AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(sz, sz), ZIndex = 3 })
-		local st = Instance.new("UIStroke")
-		st.Color = Color3.fromRGB(255, 255, 255)
-		st.Transparency = 0.4
-		st.Thickness = 3
-		st.Parent = s
+		-- session 35 (Polish Video rule 3, real VFX): a real sparkle sprite (Roblox's particle texture),
+		-- not a rotated square
+		local sz = if i % 2 == 0 then 40 else 60
+		local s = Instance.new("ImageLabel")
+		s.BackgroundTransparency = 1
+		s.Image = "rbxasset://textures/particles/sparkles_main.dds"
+		s.ImageColor3 = if i % 3 == 0 then Color3.fromRGB(255, 230, 120) else Color3.new(1, 1, 1)
+		s.AnchorPoint = Vector2.new(0.5, 0.5)
+		s.Size = UDim2.fromOffset(sz, sz)
+		s.ZIndex = 3
+		s.Parent = holder
 		table.insert(stars, s)
 	end
 	local t0 = os.clock()
@@ -360,7 +362,7 @@ local function sparkles(color: Color3)
 				local r = 150 + math.sin(t * 3 + i) * 14
 				s.Position = UDim2.fromOffset(5 + math.cos(a) * r, 5 + math.sin(a) * r * 0.85)
 				s.Rotation = 45 + t * 90
-				s.BackgroundTransparency = 0.05 + (math.sin(t * 8 + i * 1.7) + 1) * 0.2
+				s.ImageTransparency = (math.sin(t * 8 + i * 1.7) + 1) * 0.25
 			end
 			task.wait()
 		end
