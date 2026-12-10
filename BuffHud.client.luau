@@ -51,6 +51,7 @@ local KINDS = {
 	honey = { 5, "🍯", Color3.fromRGB(255, 170, 30) },
 	lucky = { 6, "🌟", Color3.fromRGB(255, 210, 60) },
 	friend = { 7, "🤝", Color3.fromRGB(120, 200, 255) }, -- session 36: a Roblox friend in the server
+	strength = { 8, "💪", Color3.fromRGB(255, 200, 90) }, -- v157: Strength = luck
 	Coins = { 10, "COIN", Color3.fromRGB(255, 210, 60) }, -- session 32: the coin picture, not 💰
 	Luck = { 11, "🍀", Color3.fromRGB(110, 235, 80) },
 	Size = { 12, "🍄", Color3.fromRGB(255, 140, 110) },
@@ -177,6 +178,8 @@ while true do
 	set("friend", if player:GetAttribute("FriendBoost") then "FRIEND x1.5" else nil, nil)
 	if snap then
 		local items = snap.Items or {}
+		local sl = Econ.StrengthLuck(snap.Strength)
+		set("strength", if sl > 1.005 then ("x%.2f LUCK"):format(sl) else nil, math.floor(sl * 100))
 		set("honey", if (items.StickyHoney or 0) > 0 then "STICKY x" .. items.StickyHoney else nil, items.StickyHoney)
 		set("lucky", if (items.LuckyYoinks or 0) > 0 then "LUCKY YOINK x" .. items.LuckyYoinks else nil, items.LuckyYoinks)
 		if snap.Pond and snap.Pond.Decor then

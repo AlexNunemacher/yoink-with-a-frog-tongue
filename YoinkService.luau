@@ -368,6 +368,7 @@ end
 -- mutation luck: decor (Garden Gnome) x Lucky Clover
 local function luckMult(player, d): number
 	return (1 + Econ.DecorBonus(d, "Luck")) * Econ.TongueLuck(d.TongueLevel) * Econ.EvolutionLuck(d.Evolution) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
+		* Econ.StrengthLuck(d.Strength) -- v157: Strength = luck
 end
 
 -- Pity (EconomyConfig.Pity): after N catches without a Rare (or better), the next catch is upgraded to a
@@ -504,7 +505,7 @@ local function endTug(player, won)
 					if #options > 0 then kind = options[rng:NextInteger(1, #options)] end
 				end
 			end
-			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size") + Econ.StrengthSizeBonus(d.Strength or 1), firstLuck)
+			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size") + Econ.LuckSizeBonus(luck), firstLuck)
 			catch.Kind = kind
 			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
@@ -694,7 +695,8 @@ end
 -- a rolled critter (not given yet). forceMutation = "Rainbow" for the Rainbow Jar
 function YoinkService.MakeCritter(player, kind: string, zone: number, forceMutation: string?)
 	local d = DataService.Get(player)
-	local c = rollCatch(kind, false, zone, if d then luckMult(player, d) else 1, if d then Econ.DecorBonus(d, "Size") + Econ.StrengthSizeBonus(d.Strength or 1) else 0)
+	local lm = if d then luckMult(player, d) else 1
+	local c = rollCatch(kind, false, zone, lm, if d then Econ.DecorBonus(d, "Size") + Econ.LuckSizeBonus(lm) else 0)
 	if forceMutation then
 		for _, mu in Config.Mutations do
 			if mu.Name == forceMutation then

@@ -320,7 +320,8 @@ local function rebuildCritters(pond, data)
 		local r = rng:NextNumber(4, 13)
 		local a = rng:NextNumber(0, math.pi * 2)
 		local cf = CFrame.new(c0.X + math.cos(a) * r, y, c0.Z + math.sin(a) * r)
-		local m = CritterModels.Build(c.Name, cf, { scale = YoinkCfg.CritterScale(c.Size) * rng:NextNumber(0.94, 1.06), mutation = c.Mutation })
+		local sc = YoinkCfg.CritterScale(c.Size) * rng:NextNumber(0.94, 1.06)
+		local m = CritterModels.Build(c.Name, cf, { scale = sc, mutation = c.Mutation })
 		m:SetAttribute("Id", id)
 		-- name tag (CritterTags, client): name, size, rarity, mutation, coins/s
 		m:SetAttribute("Kind", c.Name)
@@ -331,7 +332,7 @@ local function rebuildCritters(pond, data)
 		m:SetAttribute("Radius", r)
 		m:SetAttribute("Angle", a)
 		m:SetAttribute("Dir", if rng:NextNumber() < 0.5 then -1 else 1)
-		m:SetAttribute("BaseY", y)
+		m:SetAttribute("BaseY", y + 0.95 * (sc - 1) * 0.8) -- v157: big ones (up to 4x) float, not sink
 		m.Parent = folder
 	end
 end

@@ -210,7 +210,9 @@ function EggModels.Build(typ: string, kind: string, cf: CFrame, overrideMain: Co
 	elseif topper == "crest" then
 		for i = -2, 1 do voxel(i, top - 1 + (if i == -1 or i == 0 then 1 else 0), 0, accent) end
 	end
-	m.WorldPivot = cf
+	-- v157: the pivot is the BOTTOM of the egg (the ground point), so PivotTo(ground) stands it on the ground and
+	-- ScaleTo grows it upward (WorldPivot alone didn't stick with a PrimaryPart: the egg sat half underground)
+	core.PivotOffset = CFrame.new(0, -H * V / 2, 0)
 	return m
 end
 

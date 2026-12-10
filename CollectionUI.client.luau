@@ -46,19 +46,31 @@ end
 -- A ViewportFrame "Vue3D" sits where the emoji was; decor you haven't found is a black silhouette.
 local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
 local modelCache = {}
-local function decorModel(name: string): Model?
-	local m = modelCache[name]
+-- v157: critters too (Critters menu: belly / pond / inventory), built WITH their mutation so you can see it
+local function decorModel(name: string, critterMutation: string?): Model?
+	local key = if critterMutation ~= nil then "C:" .. name .. ":" .. tostring(critterMutation) else name
+	local m = modelCache[key]
 	if m == nil then
-		local ok, built = pcall(CritterModels.BuildDecor, name, CFrame.new())
+		local ok, built = pcall(function()
+			if critterMutation ~= nil then
+				return CritterModels.Build(name, CFrame.new(), { mutation = if critterMutation == "" then nil else critterMutation })
+			end
+			return CritterModels.BuildDecor(name, CFrame.new())
+		end)
 		m = if ok and built then built else false
-		modelCache[name] = m
+		if m then
+			for _, d in m:GetDescendants() do
+				if d:IsA("ParticleEmitter") or d:IsA("Light") or d:IsA("Sparkles") or d:IsA("Fire") then d:Destroy() end
+			end
+		end
+		modelCache[key] = m
 	end
 	return if m then m:Clone() else nil
 end
-local function setModel3D(holder: GuiObject, emojiLabel: Instance?, name: string?, known: boolean, z: number?)
+local function setModel3D(holder: GuiObject, emojiLabel: Instance?, name: string?, known: boolean, z: number?, critterMutation: string?)
 	local vp = holder:FindFirstChild("Vue3D")
 	if vp then vp:Destroy() end
-	local m = name and decorModel(name)
+	local m = name and decorModel(name, critterMutation)
 	if emojiLabel and emojiLabel:IsA("GuiObject") then emojiLabel.Visible = m == nil end
 	if not m then return end
 	vp = Instance.new("ViewportFrame")
@@ -376,7 +388,9 @@ do
 			setText(card:FindFirstChild("Nom"), c.Name)
 			local tag = card:FindFirstChild("Etiquette")
 			if tag then
-				local word = c.Mutation or (if c.Size and c.Size ~= "Normal" then c.Size else nil)
+				local sizeWord = if c.Size and c.Size ~= "Normal" then c.Size else nil
+				local word = if c.Mutation and sizeWord then c.Mutation .. " · " .. sizeWord else c.Mutation or sizeWord
+				tag.AutomaticSize = Enum.AutomaticSize.X
 				tag.Visible = word ~= nil
 				tag.Text = word and string.upper(word) or ""
 				if c.MutationColor then tag.TextColor3 = Color3.fromHex(c.MutationColor) end
@@ -387,6 +401,13 @@ do
 			for _, k in { "Emoji", "Icone" } do
 				local g = card:FindFirstChild(k)
 				if g then g.AnchorPoint = Vector2.new(0.5, 0.5); g.Position = UDim2.new(0.5, 0, 0, 40); g.Size = UDim2.fromOffset(58, 58) end
+			end
+			-- v157: the real 3D critter, mutation look and all; bigger sizes sit bigger in the card
+			setModel3D(card, card:FindFirstChild("Emoji"), c.Name, true, nil, c.Mutation or "")
+			local vp = card:FindFirstChild("Vue3D")
+			if vp then
+				local k = math.clamp(0.8 + 0.12 * math.log(Config.CritterScale(c.Size)) / math.log(1.2), 0.75, 1.35)
+				vp.Size = UDim2.fromOffset(72 * k, 72 * k)
 			end
 			local nom = card:FindFirstChild("Nom")
 			if nom then nom.AnchorPoint = Vector2.new(0.5, 0); nom.Position = UDim2.new(0.5, 0, 0, 71); nom.Size = UDim2.new(1, -10, 0, 17) end

@@ -226,7 +226,7 @@ do
 	tip.TextScaled = true
 	tip.TextWrapped = true
 	tip.ZIndex = 20
-	tip.Text = "💪 Strength = tug power: win tugs faster. Train it by licking lollipops on the Strength Pad by the Lollipop Gym."
+	tip.Text = "💪 Strength = LUCK: rarer mutations and bigger critters. Train it by licking lollipops on the Strength Pad by the Lollipop Gym (every lick pays coins too)."
 	local cr = Instance.new("UICorner"); cr.CornerRadius = UDim.new(0, 10); cr.Parent = tip
 	local pad = Instance.new("UIPadding"); pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 8); pad.Parent = tip
 	tip.Parent = strengthRow

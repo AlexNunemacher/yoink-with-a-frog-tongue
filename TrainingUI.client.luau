@@ -87,6 +87,34 @@ end
 ---------------------------------------------------------------- Lollipop Gym
 local gym = pg:WaitForChild("MenuLollipopGym"):WaitForChild("Fenetre")
 local gymList = gym.Corps.Liste
+-- v157: 10 lollipops now; the menu was built with 6 cards, so clone the last one for the rest
+do
+	local last = gymList:FindFirstChild("Carte_6")
+	for i = 7, #Econ.Lollipops do
+		if last and not gymList:FindFirstChild("Carte_" .. i) then
+			local c = last:Clone()
+			-- the live card already carries CoinIcons' coin + the room it made on the left: drop the coin and give
+			-- that room back, CoinIcons adds a fresh coin (otherwise 2 coins, or a coin over the price)
+			local liveIcon = last:FindFirstChild("CoinIcon", true)
+			local extra = if liveIcon and liveIcon.Visible then liveIcon.Size.X.Offset + 4 else 0
+			for _, d in c:GetDescendants() do
+				if d.Name == "CoinIcon" then d:Destroy()
+				elseif d:IsA("UIPadding") and d.Parent and (d.Parent.Name == "Texte" or d.Parent.Name == "Ombre") then
+					d.PaddingLeft = UDim.new(0, math.max(0, d.PaddingLeft.Offset - extra))
+				end
+			end
+			c.Name = "Carte_" .. i
+			c.LayoutOrder = last.LayoutOrder + (i - 6)
+			c.Parent = gymList
+		end
+	end
+	if gymList:IsA("ScrollingFrame") then
+		local layout = gymList:FindFirstChildWhichIsA("UIListLayout")
+		local sideways = layout and layout.FillDirection == Enum.FillDirection.Horizontal
+		gymList.AutomaticCanvasSize = if sideways then Enum.AutomaticSize.X else Enum.AutomaticSize.Y
+		gymList.CanvasSize = UDim2.new()
+	end
+end
 for i in Econ.Lollipops do
 	local card = gymList:FindFirstChild("Carte_" .. i)
 	local btn = card and card:FindFirstChild("AchatArgent")
@@ -102,7 +130,7 @@ local function refreshGym(snap)
 		setText(rar, lolly.Rarity)
 		if rar then rar.TextColor3 = rarityColor(lolly.Rarity) end
 		local tip = if i == owned then "\nGo stand on the 💪 Strength Pad and lick!" else "\n" .. lolly.Blurb
-		setText(card:FindFirstChild("Description"), "Every lick = +" .. short(lolly.Power) .. " 💪" .. tip)
+		setText(card:FindFirstChild("Description"), "Every lick = +" .. short(lolly.Power) .. " 💪 and +" .. short(Econ.LollipopCoins(i)) .. " coins" .. tip)
 		local state = if i == owned then "Licking ✓" elseif i < owned then "Owned" elseif i == owned + 1 then "Available" else "Locked"
 		setText(card:FindFirstChild("Stock"), state)
 		local btn = card:FindFirstChild("AchatArgent")
@@ -135,7 +163,8 @@ local function refreshGym(snap)
 		label.TextScaled = true
 		label.TextWrapped = false
 		label.RichText = true
-		label.Text = '💪 <font color="#FFD23F">' .. short(snap.Strength or 1) .. "</font>  ·  Strength = how hard you pull!"
+		label.Text = '💪 <font color="#FFD23F">' .. short(snap.Strength or 1) .. '</font>  ·  Strength = LUCK <font color="#7CFF6B">x'
+			.. string.format("%.2f", Econ.StrengthLuck(snap.Strength)) .. "</font>"
 	end
 end
 
@@ -395,6 +424,30 @@ local camera = workspace.CurrentCamera
 local padModel = workspace:WaitForChild("Map"):WaitForChild("Shops"):WaitForChild("LollipopGym"):WaitForChild("LickPad", 30)
 local padTopPart = padModel and padModel:WaitForChild("Top", 10)
 local candy = padModel and padModel:WaitForChild("Candy", 10)
+-- v157: the big lollipop on the pad looks like the one you own (its rarity colour), and the sign says what
+-- strength does now (luck)
+do
+	local function paintCandy(snap)
+		local lolly = snap and Econ.Lollipops[snap.Lollipops or 0]
+		if not (padModel and lolly) then return end
+		local YC = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+		local col = YC.RARITY_COLORS[lolly.Rarity] or rarityColor(lolly.Rarity)
+		if (snap.Lollipops or 0) > 6 then col = Color3.fromHSV(((snap.Lollipops - 6) * 0.21) % 1, 0.75, 1) end
+		for _, n in { "Candy", "Ring3" } do
+			local p = padModel:FindFirstChild(n)
+			if p then p.Color = col end
+		end
+		local center = padModel:FindFirstChild("Center")
+		if center then center.Color = col:Lerp(Color3.new(1, 1, 1), 0.35) end
+	end
+	ClientData.Changed:Connect(paintCandy)
+	task.spawn(function() paintCandy(ClientData.Get()) end)
+	local sign = padModel and padModel:FindFirstChild("PadSign", true)
+	local lbl = sign and sign:FindFirstChildWhichIsA("TextLabel")
+	if lbl then
+		lbl.Text = '💪 STRENGTH PAD\n<font color="#FFE14A">Stand here + lick = get STRONGER!</font>\n<font size="18">Strong frogs are LUCKIER + every lick pays coins</font>'
+	end
+end
 
 local training = false
 local mustStepOff = false -- after LEAVE you have to walk off the pad before it grabs you again
@@ -498,15 +551,15 @@ local function paintTop(snap)
 	local s = snap.Strength or 1
 	topLbl.Text = '💪 STRENGTH: <font color="#FFD23F">' .. short(s) .. "</font>"
 		.. (if boosted then ' <font color="#7CFF6B">x2</font>' else "")
-	-- next goal: the next Strength tier (each tier = bigger critters more often)
+	-- next goal: the next Strength tier. v157: Strength = luck, so the goal shows the luck you'll have there
 	local tier = Econ.StrengthTier(s)
 	local goal = Econ.StrengthTiers[tier + 1]
 	if goal then
-		nextLbl.Text = ('TIER %d · NEXT: <font color="#FF7BE0">+%d%% BIG CRITTERS</font>'):format(tier, math.floor((tier + 1) * Econ.TIER_SIZE_BONUS * 100 + 0.5))
+		nextLbl.Text = ('LUCK x%.2f · NEXT: <font color="#7CFF6B">x%.2f LUCK</font>'):format(Econ.StrengthLuck(s), Econ.StrengthLuck(goal))
 		barFill.Size = UDim2.fromScale(math.clamp(s / goal, 0.02, 1), 1)
 		barText.Text = short(s) .. " / " .. short(goal)
 	else
-		nextLbl.Text = ("MAX TIER! +%d%% BIG CRITTERS"):format(math.floor(tier * Econ.TIER_SIZE_BONUS * 100 + 0.5))
+		nextLbl.Text = ("MAX TIER! LUCK x%.2f"):format(Econ.StrengthLuck(s))
 		barFill.Size = UDim2.fromScale(1, 1)
 		barText.Text = short(s)
 	end

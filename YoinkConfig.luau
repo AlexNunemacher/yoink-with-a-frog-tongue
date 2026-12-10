@@ -221,11 +221,12 @@ function YoinkConfig.Size(name: string?)
 	end
 	return nil
 end
--- how big the model looks (a Titanic x15 critter is ~3x the size, not 15x)
+-- how big the model looks in your pond / hand. v157 (owner: "have the size display when an animal is in the
+-- pond"): you can SEE the size now, Tiny 0.7x ... Titanic 4x (was 0.9x ... 1.35x).
+YoinkConfig.SizeScale = { Tiny = 0.7, Small = 0.85, Normal = 1, Big = 1.2, Large = 1.45, Huge = 1.75, Giant = 2.1,
+	Massive = 2.6, Colossal = 3.2, Titanic = 4 }
 function YoinkConfig.CritterScale(sizeName: string?): number
-	local s = YoinkConfig.Size(sizeName)
-	-- sizes only change the model a little (Tiny 0.9x ... Titanic ~1.35x): the word and the coins say how big
-	return if s then math.clamp(s.Mult ^ 0.12, 0.9, 1.35) else 1
+	return YoinkConfig.SizeScale[sizeName or "Normal"] or 1
 end
 
 -- decorations (Phase 6): yoinked from the world, placed around your pond automatically (best first,

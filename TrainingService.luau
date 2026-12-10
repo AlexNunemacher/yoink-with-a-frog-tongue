@@ -3,7 +3,8 @@
 	Phase 7: the Lollipop Gym (Strength), Coach Cricket (stats) and Frog evolution.
 	  - Buy lollipops in order. Standing on the 💪 Strength Pad (Map.Shops.LollipopGym.LickPad, beside the
 	    gym; the gym's own ring only opens the shop) licks your best one LICKS_PER_SECOND times a
-	    second: +Power Strength per lick. Strength makes your tug stronger (EconomyConfig.TapPower).
+	    second: +Power Strength per lick, plus a few coins (v157: EconomyConfig.LollipopCoins). Strength = LUCK
+	    (v157, EconomyConfig.StrengthLuck): rarer mutations and bigger critters.
 	  - Coach Cricket sells levels of the 5 stats (EconomyConfig.Stats). YoinkService applies them.
 	  - Evolve never resets anything: it needs tongue length and costs coins (EconomyConfig.Evolutions).
 	Remotes (made in Main):
@@ -61,7 +62,7 @@ local function buyLollipop(player, index): (boolean, string)
 		dd.Lollipops = index
 		tutorialStep(dd, 5)
 	end)
-	return true, "🍭 " .. lolly.Name .. "! Stand on the 💪 Strength Pad next to the gym: +" .. short(lolly.Power) .. " 💪 per lick"
+	return true, "🍭 " .. lolly.Name .. "! Lick it on the 💪 Strength Pad: +" .. short(lolly.Power) .. " 💪 and +" .. short(Econ.LollipopCoins(index)) .. " coins per lick"
 end
 
 local function buyStat(player, stat): (boolean, string)
@@ -186,8 +187,10 @@ function TrainingService.Start(services, remotes)
 			if not lolly then return false, "Buy a lollipop at the Lollipop Gym first!" end
 			local power = lolly.Power * (if Econ.HasPass(d, "x2Strength") then 2 else 1)
 				* (if (boostUntil[player] or 0) > t then 2 else 1)
+			local coins = Econ.LollipopCoins(d.Lollipops)
 			DataService.Update(player, function(dd)
 				dd.Strength = (dd.Strength or 1) + power
+				dd.Coins += coins
 				tutorialStep(dd, 6)
 			end)
 			TrainFx:FireClient(player, power)
@@ -219,8 +222,10 @@ function TrainingService.Start(services, remotes)
 				if lolly and onPad(plr) then
 					local power = lolly.Power * (if Econ.HasPass(d, "x2Strength") then 2 else 1) -- x2 Strength Training pass
 						* (if (boostUntil[plr] or 0) > os.clock() then 2 else 1) -- popped a x2 bubble
+					local coins = Econ.LollipopCoins(d.Lollipops)
 					DataService.Update(plr, function(dd)
 						dd.Strength = (dd.Strength or 1) + power
+						dd.Coins += coins -- v157: licking pays coins too
 						tutorialStep(dd, 6)
 					end)
 					TrainFx:FireClient(plr, power)

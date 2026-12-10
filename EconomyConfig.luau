@@ -34,15 +34,25 @@ EconomyConfig.Zones = {
 }
 -- session 30b: Strength TIERS. Every tier you reach makes bigger critters (Big, Huge, Giant...) more
 -- likely: +15% weight on every size above normal per tier. Shown in the gym as "NEXT TIER".
-EconomyConfig.StrengthTiers = { 30, 300, 3_000, 30_000, 300_000, 3_000_000, 30_000_000, 300_000_000 }
+EconomyConfig.StrengthTiers = { 30, 300, 3_000, 30_000, 300_000, 3_000_000, 30_000_000, 300_000_000, 3_000_000_000, 30_000_000_000, 300_000_000_000 }
 EconomyConfig.TIER_SIZE_BONUS = 0.15
 function EconomyConfig.StrengthTier(strength: number): number
 	local t = 0
 	for i, need in EconomyConfig.StrengthTiers do if (strength or 0) >= need then t = i end end
 	return t
 end
-function EconomyConfig.StrengthSizeBonus(strength: number): number
-	return EconomyConfig.StrengthTier(strength) * EconomyConfig.TIER_SIZE_BONUS
+-- v157 (owner: "make it so that strength increases your luck instead"): Strength no longer makes tugs faster or
+-- critters bigger. It's LUCK: x(1 + 0.3 per x10 strength). Strength 1 = x1, 30 = x1.44, 3K = x2.04,
+-- 300K = x2.64, 30M = x3.24, 3B = x3.84. Multiplies with tongue, evolution, decor and clover luck.
+-- Luck makes mutations likelier AND nudges sizes above Normal (LuckSizeBonus).
+function EconomyConfig.StrengthLuck(strength: number?): number
+	return 1 + 0.3 * math.log10(math.max(strength or 1, 1))
+end
+function EconomyConfig.LuckSizeBonus(luck: number?): number
+	return math.max((luck or 1) - 1, 0) * 0.25
+end
+function EconomyConfig.StrengthSizeBonus(_strength: number): number
+	return 0 -- v157: strength is luck now (kept so old callers don't break)
 end
 EconomyConfig.RarityRate = { Common = 1, Uncommon = 2, Rare = 4, Epic = 10, Legendary = 30, Mythic = 100 }
 EconomyConfig.RarityPull = { Common = 1, Uncommon = 1.15, Rare = 1.3, Epic = 1.5, Legendary = 1.75, Mythic = 2 }
@@ -230,7 +240,18 @@ EconomyConfig.Lollipops = {
 	{ Name = "Mega Sucker", Cost = 25_000, Power = 450, Rarity = "Epic", Blurb = "Bigger than your head." },
 	{ Name = "Rainbow Whirl", Cost = 300_000, Power = 4_000, Rarity = "Legendary", Blurb = "So many colors." },
 	{ Name = "Cosmic Candy", Cost = 4_000_000, Power = 35_000, Rarity = "Mythic", Blurb = "Tastes like stars." },
+	-- v157 (owner: "coins can buy a better lollipop to lick in the gym and make more coins"): 4 more, for the
+	-- late game, and every lick now also pays coins (LollipopCoins)
+	{ Name = "Galaxy Gobstopper", Cost = 60_000_000, Power = 300_000, Rarity = "Mythic", Blurb = "A whole galaxy, jawbreaker-hard." },
+	{ Name = "Sunburst Swirl", Cost = 900_000_000, Power = 2_500_000, Rarity = "Mythic", Blurb = "Licks like sunshine." },
+	{ Name = "Dragon Drop", Cost = 14_000_000_000, Power = 20_000_000, Rarity = "Mythic", Blurb = "Spicy. Very spicy." },
+	{ Name = "Infinity Lolly", Cost = 200_000_000_000, Power = 160_000_000, Rarity = "Mythic", Blurb = "It never runs out." },
 }
+-- coins per lick: about 1/1800 of what the lollipop cost, so licking pays it back in ~15 minutes on the pad
+function EconomyConfig.LollipopCoins(index: number?): number
+	local l = EconomyConfig.Lollipops[index or 0]
+	return if l then math.max(1, math.floor(l.Cost / 1800)) else 0
+end
 -- buy them in order; you always lick with the best one you own. Licking = standing on the gym pad.
 EconomyConfig.LICKS_PER_SECOND = 2
 -- tug: each tap adds TapPower(strength); critters pull back Pull(zone, rarity) per second.
@@ -253,8 +274,8 @@ EconomyConfig.TUG_DRAIN = 0.12
 EconomyConfig.HOLD_TAPS_REAL = 5.5
 function EconomyConfig.TugSeconds(seconds: number, zone: number, strength: number, tongueLevel: number?): number
 	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
-	local f = math.clamp((math.max(strength, 1) / math.max(z.Strength, 1)) ^ 0.1, 0.6, 1.15)
-	return seconds / f * EconomyConfig.TongueTug(tongueLevel)
+	-- v157: Strength is luck now; tugs only get faster from tongue upgrades
+	return seconds * EconomyConfig.TongueTug(tongueLevel)
 end
 
 ---------------------------------------------------------------- Tongue upgrades (session 35, Phase 10)

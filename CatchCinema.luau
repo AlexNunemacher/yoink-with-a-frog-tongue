@@ -560,9 +560,23 @@ local function hatch(catch)
 	local spot = origin + look * 9
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { player.Character }
-	params.RespectCanCollide = true
-	local hit = workspace:Raycast(spot + Vector3.new(0, 12, 0), Vector3.new(0, -40, 0), params)
+	-- v157: stand on the ground you can SEE. Walkable floors are often an invisible collidable proxy a bit under a
+	-- non-collidable visual (owner: "it spawns half in the ground"), so the ray hits every visible part and skips
+	-- invisible ones, from just above your head (so a roof doesn't count) down.
+	local ignoreList = { player.Character }
+	params.RespectCanCollide = false
+	local from = Vector3.new(spot.X, origin.Y + 6, spot.Z)
+	local hit
+	for _ = 1, 12 do
+		params.FilterDescendantsInstances = ignoreList
+		local r = workspace:Raycast(from, Vector3.new(0, -60, 0), params)
+		if not r then break end
+		local p = r.Instance
+		local see = p == workspace.Terrain or (p.Transparency < 0.9 and p.LocalTransparencyModifier < 0.9)
+		local thin = p ~= workspace.Terrain and p.Size.Magnitude < 3 -- grass tufts, pebbles, critter parts
+		if see and not thin then hit = r break end
+		table.insert(ignoreList, p)
+	end
 	local ground = if hit then hit.Position else Vector3.new(spot.X, origin.Y - 3, spot.Z)
 	local base = CFrame.lookAt(ground, ground - look) -- the egg's front faces you
 
@@ -580,15 +594,16 @@ local function hatch(catch)
 	local rayColor = if isDecor then rarityColor(catch.Rarity) else Color3.fromRGB(255, 240, 170)
 	local rays, placeRays = worldRays(stageFolder, base, rayColor, eggH * 2.4)
 	local tilt = 0 -- egg wobble angle (radians)
-	local camDist = eggH * 0.9
-	local wantDist = eggH * 2.3
+	local camDist = eggH * 1.2
+	local wantDist = eggH * 2.7
 	if camConn then camConn:Disconnect() end
 	savedFov = savedFov or camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
 	TweenService:Create(camera, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { FieldOfView = 50 }):Play()
 	camConn = RunService.RenderStepped:Connect(function(dt)
 		local s = math.max(scale, 0.3)
-		camDist += (wantDist * s ^ 0.6 - camDist) * (1 - math.exp(-dt * 4)) -- backs off slower than the egg grows, so it LOOKS bigger
+		-- v157: the egg can grow to 30x; the camera backs off with it (a bit slower, so it still LOOKS bigger each time)
+		camDist += (wantDist * s ^ 0.85 - camDist) * (1 - math.exp(-dt * 3.5))
 		local focus = ground + Vector3.new(0, eggH * s * 0.55, 0)
 		local pos = focus - look * camDist + Vector3.new(0, camDist * 0.38, 0)
 		local cf = CFrame.lookAt(pos, focus)
@@ -702,11 +717,12 @@ local function hatch(catch)
 		end
 		if idx > normal then
 			for i = normal + 1, idx do
-				table.insert(steps, { word = Config.Sizes[i].Name, scale = 1 + 0.34 * (i - normal), odds = speciesOdds * (Config.Sizes[i].OneIn or 1) })
+				-- v157: grows up to 30x at the top size (owner: "up to like 30x as big"), same factor every tier
+				table.insert(steps, { word = Config.Sizes[i].Name, scale = 30 ^ ((i - normal) / (#Config.Sizes - normal)), odds = speciesOdds * (Config.Sizes[i].OneIn or 1) })
 			end
 		elseif idx < normal then
 			for i = normal - 1, idx, -1 do
-				table.insert(steps, { word = Config.Sizes[i].Name, scale = 1 - 0.16 * (normal - i), odds = speciesOdds })
+				table.insert(steps, { word = Config.Sizes[i].Name, scale = 1 - 0.22 * (normal - i), odds = speciesOdds })
 			end
 		end
 	elseif isDecor then
@@ -714,12 +730,12 @@ local function hatch(catch)
 		for i, r in Config.RARITY_ORDER do if r == catch.Rarity then rank = i end end
 		for i = 2, rank do
 			local r = Config.RARITY_ORDER[i]
-			table.insert(steps, { word = r, scale = 1 + 0.22 * (i - 1), odds = speciesOdds, seq = two(rarityColor(r):Lerp(Color3.new(1, 1, 1), 0.4), rarityColor(r)) })
+			table.insert(steps, { word = r, scale = 1 + 0.5 * (i - 1), odds = speciesOdds, seq = two(rarityColor(r):Lerp(Color3.new(1, 1, 1), 0.4), rarityColor(r)) })
 		end
 	end
 	if catch.Mutation and mutColor then
 		local last = steps[#steps]
-		table.insert(steps, { word = catch.Mutation, scale = (last and last.scale or 1) + 0.15, odds = finalOdds, mutation = true,
+		table.insert(steps, { word = catch.Mutation, scale = (last and last.scale or 1) * 1.12, odds = finalOdds, mutation = true,
 			seq = two(mutColor:Lerp(Color3.new(1, 1, 1), 0.45), mutColor) })
 	end
 	if #steps > 0 then steps[#steps].odds = finalOdds end
@@ -737,7 +753,7 @@ local function hatch(catch)
 				if p:IsA("BasePart") and p.Name == "V" then p.Color = p.Color:Lerp(mutColor, 0.55) end
 			end
 		end
-		tweenScale(st.scale, 0.3)
+		tweenScale(st.scale, 0.3 + math.min(i, 7) * 0.04)
 		task.wait(0.3)
 	end
 

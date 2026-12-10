@@ -594,6 +594,107 @@ for kind in BrickCritters.Kinds do
 	builders[kind] = function(add, main) return BrickCritters.Build(kind, add, main) end
 end
 
+-- v157 (owner: "have animals with mutations visibly resemble the mutation"): a mutated critter LOOKS like its
+-- mutation everywhere it's built (pond, hand, catch hatch, Critters menu): its whole body takes the colour
+-- (eyes and other near-black / near-white bits stay), a material for the family (Golden = shiny foil,
+-- Crystal = glass, Lava = glowing neon, Ghostly = see-through, Leafy = grass, Fuzzy = fabric, Rainbow = a
+-- different colour per brick...), plus a glow and a trail of sparkles / flames / bubbles / snow in its colour.
+local MUT_FAMILY = {}
+for _, n in { "Golden", "Silver", "Royal", "Ancient", "Solar", "Shiny" } do MUT_FAMILY[n] = "metal" end
+for _, n in { "Crystal", "Diamond", "Ruby", "Emerald", "Sapphire", "Bubbly" } do MUT_FAMILY[n] = "gem" end
+for _, n in { "Neon", "Electric", "Plasma", "Toxic", "Lava", "Infernal", "Quantum", "Omega", "Runic", "Starry" } do MUT_FAMILY[n] = "glow" end
+for _, n in { "Ghostly", "Phantom", "Angelic" } do MUT_FAMILY[n] = "ghost" end
+for _, n in { "Shadow", "Void" } do MUT_FAMILY[n] = "dark" end
+for _, n in { "Frosty", "Lunar", "Comet", "Minty" } do MUT_FAMILY[n] = "ice" end
+for _, n in { "Rainbow", "Prism", "Glitch", "Infinity", "Aurora", "Pixel" } do MUT_FAMILY[n] = "rainbow" end
+for _, n in { "Galaxy", "Cosmic", "Nebula", "Celestial", "Divine", "Eternal", "Supreme" } do MUT_FAMILY[n] = "space" end
+MUT_FAMILY.Leafy, MUT_FAMILY.Fuzzy, MUT_FAMILY.Candy, MUT_FAMILY.Sparkly = "leafy", "fuzzy", "candy", "metal"
+MUT_FAMILY.Toasty, MUT_FAMILY.Ocean = "glow", "gem"
+local FX = {
+	fire = { "Toasty", "Lava", "Infernal", "Solar" },
+	bubble = { "Bubbly", "Ocean" },
+	snow = { "Frosty", "Lunar", "Comet" },
+	smoke = { "Shadow", "Void", "Ghostly", "Phantom" },
+}
+local function hasFx(kind, name) return table.find(FX[kind], name) ~= nil end
+local function lumOf(c: Color3) return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B end
+
+function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
+	local tint = name and MUTATION_COLORS[name]
+	if not tint then return end
+	local fam = MUT_FAMILY[name] or "metal"
+	local i = 0
+	for _, p in m:GetDescendants() do
+		if not p:IsA("BasePart") or p.Transparency >= 1 then continue end
+		local l = lumOf(p.Color)
+		local eye = (l < 0.1 or l > 0.92) and p.Size.Magnitude < 1.2 -- eyes, pupils, tiny highlights
+		if eye then continue end
+		i += 1
+		local c = tint
+		if fam == "rainbow" then
+			c = Color3.fromHSV((i * 0.13) % 1, 0.7, 1)
+		elseif fam == "dark" then
+			c = tint:Lerp(Color3.new(0, 0, 0), 0.45)
+		else
+			-- keep a hint of the animal's own shading so it still reads as that animal
+			c = tint:Lerp(p.Color, 0.18)
+		end
+		p.Color = c
+		if fam == "metal" then p.Material = Enum.Material.Foil; p.Reflectance = 0.2
+		elseif fam == "gem" then p.Material = Enum.Material.Glass; p.Transparency = math.max(p.Transparency, 0.12)
+		elseif fam == "glow" then p.Material = Enum.Material.Neon
+		elseif fam == "ghost" then p.Material = Enum.Material.SmoothPlastic; p.Transparency = math.max(p.Transparency, 0.4)
+		elseif fam == "ice" then p.Material = Enum.Material.Ice
+		elseif fam == "leafy" then p.Material = Enum.Material.Grass
+		elseif fam == "fuzzy" then p.Material = Enum.Material.Fabric
+		elseif fam == "space" then p.Material = if i % 3 == 0 then Enum.Material.Neon else Enum.Material.Glass
+		elseif fam == "candy" then p.Material = Enum.Material.SmoothPlastic; p.Reflectance = 0.1 end
+	end
+	body = body or m.PrimaryPart
+	if not body then return end
+	local light = Instance.new("PointLight")
+	light.Color = tint
+	light.Range = 7
+	light.Brightness = if fam == "glow" or fam == "space" then 1.2 else 0.6
+	light.Parent = body
+	local pe = Instance.new("ParticleEmitter")
+	pe.Name = "MutationFx"
+	pe.LightEmission = 1
+	pe.Color = ColorSequence.new(tint)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Shape = Enum.ParticleEmitterShape.Box
+	pe.Rate = 4
+	pe.Lifetime = NumberRange.new(0.8, 1.4)
+	pe.Speed = NumberRange.new(0.5, 1.5)
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	if hasFx("fire", name) then
+		pe.Texture = "rbxasset://textures/particles/fire_main.dds"
+		pe.Acceleration = Vector3.new(0, 4, 0)
+		pe.Rate = 10
+	elseif hasFx("bubble", name) then
+		pe.Texture = "rbxasset://textures/particles/explosion01_core_main.dds"
+		pe.LightEmission = 0.3
+		pe.Acceleration = Vector3.new(0, 2, 0)
+		pe.Transparency = NumberSequence.new(0.4)
+	elseif hasFx("snow", name) then
+		pe.Color = ColorSequence.new(Color3.new(1, 1, 1))
+		pe.Acceleration = Vector3.new(0, -2, 0)
+		pe.Rate = 6
+	elseif hasFx("smoke", name) then
+		pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		pe.LightEmission = 0
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1.4) })
+	elseif fam == "rainbow" then
+		pe.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 90, 90)), ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 230, 80)),
+			ColorSequenceKeypoint.new(0.66, Color3.fromRGB(90, 220, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 110, 255)) })
+		pe.Rate = 8
+	end
+	pe.Parent = body
+end
+
 function CritterModels.Build(kind: string, cf: CFrame, opts: { glow: boolean?, scale: number?, mutation: string? }?)
 	opts = opts or {}
 	local m = Instance.new("Model")
@@ -628,11 +729,7 @@ function CritterModels.Build(kind: string, cf: CFrame, opts: { glow: boolean?, s
 		glow.Brightness = 0.6
 		glow.Parent = body
 	end
-	if tint then
-		local s = Instance.new("Sparkles")
-		s.SparkleColor = tint
-		s.Parent = body
-	end
+	if tint then CritterModels.ApplyMutation(m, opts.mutation, body) end
 	if opts.scale and opts.scale ~= 1 then
 		m:ScaleTo(opts.scale)
 		-- keep the feet on the ground: scaling happens around the pivot (0.95 above the ground)
