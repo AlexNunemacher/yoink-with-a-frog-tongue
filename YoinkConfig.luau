@@ -320,17 +320,19 @@ end
 YoinkConfig.PERFECT_MUTATION_BOOST = 3 -- perfect yoink makes mutations 3x as likely
 
 -- 10 sizes (Weight out of 100; OneIn for the reveal). Coins x Mult. Model scale is softened (CritterScale).
+-- v160 (owner: "make tiny small and normal a lot less common"): Tiny 18 -> 4, Small 26 -> 8, Normal 30 -> 16; Big and
+-- Large take most of it (37, 22), Huge 3 -> 8, Giant 1.2 -> 3, Massive 0.5 -> 1.2, Colossal 0.2 -> 0.5, Titanic 0.1 -> 0.3
 YoinkConfig.Sizes = {
-	{ Name = "Tiny", Weight = 18, Mult = 0.6 },
-	{ Name = "Small", Weight = 26, Mult = 0.8 },
-	{ Name = "Normal", Weight = 30, Mult = 1 },
-	{ Name = "Big", Weight = 14, Mult = 1.25 },
-	{ Name = "Large", Weight = 7, Mult = 1.5 },
-	{ Name = "Huge", Weight = 3, Mult = 2 },
-	{ Name = "Giant", Weight = 1.2, Mult = 3 },
-	{ Name = "Massive", Weight = 0.5, Mult = 5 },
-	{ Name = "Colossal", Weight = 0.2, Mult = 8 },
-	{ Name = "Titanic", Weight = 0.1, Mult = 15 },
+	{ Name = "Tiny", Weight = 4, Mult = 0.6 },
+	{ Name = "Small", Weight = 8, Mult = 0.8 },
+	{ Name = "Normal", Weight = 16, Mult = 1 },
+	{ Name = "Big", Weight = 37, Mult = 1.25 },
+	{ Name = "Large", Weight = 22, Mult = 1.5 },
+	{ Name = "Huge", Weight = 8, Mult = 2 },
+	{ Name = "Giant", Weight = 3, Mult = 3 },
+	{ Name = "Massive", Weight = 1.2, Mult = 5 },
+	{ Name = "Colossal", Weight = 0.5, Mult = 8 },
+	{ Name = "Titanic", Weight = 0.3, Mult = 15 },
 }
 for _, s in YoinkConfig.Sizes do s.OneIn = math.max(1, math.floor(100 / s.Weight + 0.5)) end
 function YoinkConfig.Size(name: string?)

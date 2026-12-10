@@ -452,7 +452,6 @@ end
 local training = false
 local mustStepOff = false -- after LEAVE you have to walk off the pad before it grabs you again
 local savedCamType = nil
-local tongue: BasePart? = nil
 local boostEnd = 0
 local lastLick = 0
 
@@ -585,40 +584,222 @@ local function tongueColor(): (Color3, boolean)
 	return (look and look.Color) or Color3.fromRGB(255, 110, 150), (look and look.Neon) or false
 end
 
--- one lick: the tongue shoots from the mouth to the lollipop and back
-local function lickOnce()
-	local char = player.Character
-	local head = char and char:FindFirstChild("Head")
-	if not (head and candy) then return end
-	if not tongue or not tongue.Parent then
-		tongue = Instance.new("Part")
-		tongue.Name = "GymTongue"
-		tongue.Anchored, tongue.CanCollide, tongue.CanQuery, tongue.CanTouch = true, false, false, false
-		tongue.Size = Vector3.new(0.45, 0.25, 0.1)
-		tongue.Parent = workspace
+-- v160 (owner: "make the animation more animated for ... licking the lollipop where you can see the tongue waver and
+-- the lollipop reacts to being licked"): every lick a wavy tongue (WavyTongue) shoots out, slaps the bottom of the
+-- candy, slides up its face and snaps back. The lollipop reacts, only on your screen: it wobbles back and forth on its
+-- stick, the candy jiggles like jelly, the swirl dots on its face spin faster, its face flashes, and sparkles + candy
+-- crumbs fly off where the tongue hit. Everything goes back exactly as it was when you LEAVE.
+local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
+local LOLLY_PARTS = { "Candy", "Ring2", "Ring3", "Stick" }
+local JIGGLE = { Candy = true, Ring2 = true, Ring3 = true }
+local LICK_DUR = 0.42
+local lolly = nil -- the running reaction while you train: springs, swirl dots, crumbs, the tongue
+
+local function lollyStop()
+	if not lolly then return end
+	lolly.conn:Disconnect()
+	for p, o in lolly.orig do
+		if p.Parent then p.CFrame, p.Size = o[1], o[2] end
 	end
-	local color, neon = tongueColor()
-	tongue.Color = color
-	tongue.Material = if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	local mouth = (head.CFrame * CFrame.new(0, -0.35, -head.Size.Z / 2)).Position
-	local toward = Vector3.new(mouth.X - candy.Position.X, 0, mouth.Z - candy.Position.Z)
-	toward = if toward.Magnitude > 0 then toward.Unit else Vector3.new(-1, 0, 0)
-	local face = candy.Position + toward * (candy.Size.X / 2 + 0.05) + Vector3.new(0, -0.6, 0)
-	local t0 = os.clock()
-	local conn
-	conn = RunService.RenderStepped:Connect(function()
-		local p = (os.clock() - t0) / 0.32
-		if p >= 1 or not tongue or not tongue.Parent then
-			conn:Disconnect()
-			if tongue and tongue.Parent then tongue.Size = Vector3.new(0.45, 0.25, 0.1); tongue.CFrame = CFrame.new(mouth) end
-			return
+	lolly.fx:Destroy()
+	lolly = nil
+end
+
+local function fxBit(parent: Instance, shape: Enum.PartType?, color: Color3, mat: Enum.Material?): Part
+	local p = Instance.new("Part")
+	if shape then p.Shape = shape end
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Material = mat or Enum.Material.SmoothPlastic
+	p.Color = color
+	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function lollyStart()
+	lollyStop()
+	local stick = padModel and padModel:FindFirstChild("Stick")
+	local c = padCenter()
+	if not (candy and stick and c) then return end
+	local L = { orig = {}, theta = 0, omega = 0, q = 0, qv = 0, spin = 0, spinV = 1.2, shine = 0, crumbs = {}, lickT0 = nil, hit = false }
+	for _, n in LOLLY_PARTS do
+		local p = padModel:FindFirstChild(n)
+		if p and p:IsA("BasePart") then L.orig[p] = { p.CFrame, p.Size } end
+	end
+	if not L.orig[candy] then return end
+	local dir = Vector3.new(candy.Position.X - c.X, 0, candy.Position.Z - c.Z).Unit
+	-- the lollipop tips about the bottom of its stick, away from you when licked
+	local hinge = CFrame.new(stick.Position - Vector3.new(0, stick.Size.Y / 2, 0))
+	local axis = Vector3.yAxis:Cross(dir).Unit
+	local candy0 = L.orig[candy][1]
+	-- the candy's face toward you, in its own space (its thin axis is X): each disc's radius and how far it sticks out
+	local side = if candy0.RightVector:Dot(dir) > 0 then -1 else 1
+	local faces = {}
+	for _, n in { "Ring3", "Ring2", "Candy" } do
+		local p = padModel:FindFirstChild(n)
+		if p and L.orig[p] then
+			local off = candy0:PointToObjectSpace(L.orig[p][1].Position).X
+			table.insert(faces, { r = p.Size.Y / 2, x = off + side * p.Size.X / 2 })
 		end
-		local reach = if p < 0.45 then p / 0.45 else 1 - (p - 0.45) / 0.55
-		local to = mouth:Lerp(face, reach)
-		local len = math.max((to - mouth).Magnitude, 0.1)
-		tongue.Size = Vector3.new(0.45, 0.25, len)
-		tongue.CFrame = CFrame.lookAt(mouth, to) * CFrame.new(0, 0, -len / 2)
+	end
+	local function faceX(r: number): number
+		local best = side * candy.Size.X / 2
+		for _, f in faces do
+			if r <= f.r and f.x * side > best * side then best = f.x end
+		end
+		return best
+	end
+	local outer = candy.Size.Y / 2
+
+	L.fx = Instance.new("Folder")
+	L.fx.Name = "LollyFx"
+	L.fx.Parent = workspace
+	L.tongue = WavyTongue.new(L.fx, nil, false, 10)
+	-- swirl dots on the face (two arms), they spin
+	local dots = {}
+	for arm = 0, 1 do
+		for i = 0, 5 do
+			local d = fxBit(L.fx, Enum.PartType.Cylinder, if arm == 0 then Color3.new(1, 1, 1) else Color3.fromRGB(255, 240, 160))
+			local size = 0.3 + i * 0.07
+			d.Size = Vector3.new(0.08, size, size)
+			table.insert(dots, { p = d, arm = arm, i = i, r = math.min(0.5 + i * 0.47, outer - size / 2 - 0.1) })
+		end
+	end
+	-- a white flash over the face when it gets licked
+	local shine = fxBit(L.fx, Enum.PartType.Cylinder, Color3.new(1, 1, 1), Enum.Material.Neon)
+	shine.Size = Vector3.new(0.05, outer * 2 * 0.98, outer * 2 * 0.98)
+	shine.Transparency = 1
+	-- sparkles where the tongue hits
+	local sparkAt = fxBit(L.fx, nil, Color3.new(1, 1, 1))
+	sparkAt.Size = Vector3.new(0.4, 0.4, 0.4)
+	sparkAt.Transparency = 1
+	local spark = Instance.new("ParticleEmitter")
+	spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	spark.LightEmission = 1
+	spark.Rate = 0
+	spark.Lifetime = NumberRange.new(0.35, 0.7)
+	spark.Speed = NumberRange.new(4, 9)
+	spark.SpreadAngle = Vector2.new(70, 70)
+	spark.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	spark.Rotation = NumberRange.new(0, 360)
+	spark.Parent = sparkAt
+
+	local function contact(candyNow: CFrame, y: number): Vector3
+		return candyNow * Vector3.new(faceX(math.abs(y)) * (1 - L.q * 0.5) + side * 0.14, y, 0)
+	end
+	local function onHit(at: Vector3)
+		local boosted2 = os.clock() < boostEnd
+		local k = if boosted2 then 1.6 else 1
+		L.omega += 1.15 * k * (0.85 + math.random() * 0.3)
+		L.qv += 2.6 * k
+		L.spinV += 7 * k
+		L.shine = 1
+		sparkAt.Position = at
+		spark.Color = ColorSequence.new(candy.Color:Lerp(Color3.new(1, 1, 1), 0.5), Color3.new(1, 1, 1))
+		spark:Emit(if boosted2 then 14 else 8)
+		Sfx.Play("Pop", 1.35 + math.random() * 0.3, 0.15)
+		local cols = { candy.Color, Color3.new(1, 1, 1), candy.Color:Lerp(Color3.new(1, 1, 1), 0.4) }
+		local r2 = padModel:FindFirstChild("Ring2")
+		if r2 then table.insert(cols, r2.Color) end
+		for i = 1, (if boosted2 then 12 else 7) do
+			local b = fxBit(L.fx, nil, cols[(i - 1) % #cols + 1])
+			local s = math.random(14, 26) / 100
+			b.Size = Vector3.new(s, s, s)
+			b.CFrame = CFrame.new(at) * CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+			local sideways = axis * (math.random() - 0.5) * 7
+			table.insert(L.crumbs, { p = b, t0 = os.clock(), v = -dir * math.random(25, 55) / 10 + sideways + Vector3.new(0, math.random(25, 65) / 10, 0),
+				w = Vector3.new(math.random(-12, 12), math.random(-12, 12), math.random(-12, 12)) })
+		end
+	end
+
+	L.conn = RunService.RenderStepped:Connect(function(dt)
+		dt = math.min(dt, 1 / 30)
+		local now = os.clock()
+		-- springs: the wobble on the stick, the jelly squash, the swirl spin (settles back to a slow turn)
+		L.omega += (-85 * L.theta - 3 * L.omega) * dt
+		L.theta += L.omega * dt
+		L.qv += (-300 * L.q - 9 * L.qv) * dt
+		L.q += L.qv * dt
+		L.spinV += (1.2 - L.spinV) * (1 - math.exp(-dt * 1.6))
+		L.spin += L.spinV * dt
+		L.shine = math.max(0, L.shine - dt * 4.5)
+		local rot = hinge * CFrame.fromAxisAngle(axis, L.theta) * hinge:Inverse()
+		local candyNow = rot * candy0
+		for p, o in L.orig do
+			if p.Parent then
+				if JIGGLE[p.Name] then
+					local sz = o[2]
+					p.Size = Vector3.new(sz.X * (1 - L.q * 0.5), sz.Y * (1 + L.q * 0.35), sz.Z * (1 + L.q * 0.35))
+					p.CFrame = candyNow * (candy0:Inverse() * o[1])
+				else
+					p.CFrame = rot * o[1]
+				end
+			end
+		end
+		local grow = 1 + L.q * 0.35
+		for _, d in dots do
+			local a = L.spin + d.arm * math.pi + d.i * 0.8
+			local r = d.r * grow
+			d.p.CFrame = candyNow * CFrame.new(faceX(d.r) * (1 - L.q * 0.5) + side * 0.04, math.sin(a) * r, math.cos(a) * r)
+		end
+		local front = faceX(0)
+		shine.CFrame = candyNow * CFrame.new(front * (1 - L.q * 0.5) + side * 0.08, 0, 0)
+		shine.Transparency = 1 - L.shine * 0.55
+		-- crumbs fall and fade
+		for i = #L.crumbs, 1, -1 do
+			local b = L.crumbs[i]
+			local age = now - b.t0
+			if age > 0.85 then
+				b.p:Destroy()
+				table.remove(L.crumbs, i)
+			else
+				b.v += Vector3.new(0, -38, 0) * dt
+				b.p.CFrame = (b.p.CFrame + b.v * dt) * CFrame.Angles(b.w.X * dt, b.w.Y * dt, b.w.Z * dt)
+				b.p.Transparency = math.clamp((age - 0.55) / 0.3, 0, 1)
+			end
+		end
+		-- the tongue: out to the bottom of the candy, a long lick up its face, then back in
+		if L.lickT0 then
+			local p = (now - L.lickT0) / LICK_DUR
+			local char = player.Character
+			local head = char and char:FindFirstChild("Head")
+			if p >= 1 or not (head and head:IsA("BasePart")) then
+				L.tongue:Hide()
+				L.lickT0 = nil
+			else
+				local mouth = (head.CFrame * CFrame.new(0, -0.35, -head.Size.Z / 2)).Position
+				local low, high = -outer * 0.55, outer * 0.5
+				local tip, wig
+				if p < 0.3 then
+					tip = mouth:Lerp(contact(candyNow, low), 1 - (1 - p / 0.3) ^ 2)
+					wig = 1
+				elseif p < 0.68 then
+					if not L.hit then
+						L.hit = true
+						onHit(contact(candyNow, low))
+					end
+					local u = (p - 0.3) / 0.38
+					tip = contact(candyNow, low + (high - low) * math.sin(u * math.pi / 2))
+					wig = 0.5
+				else
+					tip = contact(candyNow, high):Lerp(mouth, ((p - 0.68) / 0.32) ^ 1.4)
+					wig = 0.85
+				end
+				local len = (tip - mouth).Magnitude
+				L.tongue:Draw(mouth, tip, 0.36, len * 0.2 * wig, now)
+			end
+		end
 	end)
+	lolly = L
+end
+
+-- one lick (the server licks for you twice a second while you stand on the pad)
+local function lickOnce()
+	if not lolly then return end
+	local color, neon = tongueColor()
+	lolly.tongue:SetColor(color, neon)
+	lolly.lickT0 = os.clock()
+	lolly.hit = false
 end
 remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function()
 	lastLick = os.clock()
@@ -659,6 +840,7 @@ local function enter()
 	for _, b in padModel.Parent:GetDescendants() do
 		if b:IsA("BillboardGui") and b.Enabled then b:SetAttribute("GymHid", true); b.Enabled = false end
 	end
+	lollyStart() -- v160: the lollipop reacts to every lick
 end
 local function leave()
 	if not training then return end
@@ -666,7 +848,7 @@ local function leave()
 	mustStepOff = true
 	gymGui.Enabled = false
 	Cinema.Focus(false)
-	if tongue then tongue:Destroy(); tongue = nil end
+	lollyStop()
 	for _, c in gymGui:GetChildren() do if c.Name == "Bubble" then c:Destroy() end end
 	for _, b in padModel.Parent:GetDescendants() do
 		if b:IsA("BillboardGui") and b:GetAttribute("GymHid") then b:SetAttribute("GymHid", nil); b.Enabled = true end
@@ -694,6 +876,7 @@ end
 leaveBtn.Activated:Connect(leave)
 player.CharacterAdded:Connect(function()
 	if training then training = false; gymGui.Enabled = false; camera.CameraType = Enum.CameraType.Custom; Cinema.Focus(false) end
+	lollyStop()
 end)
 
 local lastTapAt = 0

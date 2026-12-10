@@ -539,6 +539,132 @@ local function eggTypeOf(catch): string
 	return if catch.Type == "Critter" or catch.Type == "Decor" or catch.Type == "Item" then catch.Type else "Bug"
 end
 
+---------------------------------------------------------------- v160: the lively hatch
+-- Owner (v160, References/2026-12-10 Egg Hatch Videos): "make the egg animation ... resemble the ones in the reference
+-- videos ... extravagant and lively, make the animation more crazy for higher rarity critters and make the size scale
+-- a lot more, where the eggs are like 10x bigger when they get to huge sizes". So, like the videos: the egg falls from
+-- the sky with a trail onto a glowing ring and lands with a shockwave; it floats and breathes with sparkles round it;
+-- each tier it gets licked, rattles, CRACKS (glowing cracks in the tier's colour), glows brighter, the ring and the
+-- whole scene turn that colour, and it grows (Huge = 10x). Then it rattles harder, cracks race over it, it glows
+-- white and bursts: a flash, shell shards fly, confetti, a black silhouette that flashes into the real critter.
+-- How wild it gets is LEVEL 0..7 (rarity, +1 mutation, +1 Giant or bigger): beams from the sky, orbiting rings,
+-- crystal spikes bursting from the ground, darker dramatic grading, more cracks, more shards, more shake.
+local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
+local RARITY_LEVEL = { Common = 0, Uncommon = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5 }
+local BIG_SIZES = { Giant = true, Massive = true, Colossal = true, Titanic = true }
+local EGG_SCALE = { Tiny = 0.6, Small = 0.8, Normal = 1, Big = 2.2, Large = 4.6, Huge = 10, Giant = 15, Massive = 22, Colossal = 32, Titanic = 45 }
+
+local function fxPart(parent: Instance, color: Color3, tr: number, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Material = Enum.Material.Neon
+	p.Color = color
+	p.Transparency = tr
+	if shape then p.Shape = shape end
+	p.Size = Vector3.new(0.2, 0.2, 0.2)
+	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+-- a ring of glowing bars (the ground ring, the orbit rings, the shockwaves)
+local function makeRing(parent: Instance, n: number, color: Color3, tr: number): { Part }
+	local list = {}
+	for i = 1, n do list[i] = fxPart(parent, color, tr) end
+	return list
+end
+local function placeRing(list: { Part }, cf: CFrame, r: number, w: number, spin: number?)
+	local n = #list
+	local seg = 2 * math.pi * r / n * 1.1
+	for i, p in list do
+		p.Size = Vector3.new(w, w * 0.45, seg)
+		p.CFrame = cf * CFrame.Angles(0, i / n * math.pi * 2 + (spin or 0), 0) * CFrame.new(r, 0, 0)
+	end
+end
+-- a ring that races outward along the ground and fades
+local function shockwave(parent: Instance, at: Vector3, r1: number, color: Color3, dur: number?)
+	local ring = makeRing(parent, 36, color, 0)
+	local t0 = os.clock()
+	dur = dur or 0.5
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local p = math.min(1, (os.clock() - t0) / dur)
+		local e = 1 - (1 - p) ^ 3
+		placeRing(ring, CFrame.new(at + Vector3.new(0, 0.15, 0)), math.max(r1 * e, 0.2), r1 * 0.06 * (1 - p * 0.6) + 0.1, 0)
+		for _, q in ring do q.Transparency = p end
+		if p >= 1 then
+			conn:Disconnect()
+			for _, q in ring do q:Destroy() end
+		end
+	end)
+end
+-- bits flung out with gravity (shell shards, confetti); they tumble and fade
+local function fling(parent: Instance, center: Vector3, size: number, n: number, colors: { Color3 }, confetti: boolean)
+	local bits = {}
+	for i = 1, n do
+		local p = Instance.new(if confetti or i % 3 ~= 0 then "Part" else "WedgePart")
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Material = if confetti then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		p.Color = colors[(i - 1) % #colors + 1]
+		local k = size * (if confetti then 0.05 else math.random(9, 18) / 100)
+		p.Size = if confetti then Vector3.new(k * 1.6, k * 0.12, k) else Vector3.new(k, k * 0.35, k * 0.9)
+		local dir = Vector3.new(math.random() - 0.5, math.random() * 0.9 + 0.25, math.random() - 0.5).Unit
+		p.CFrame = CFrame.new(center + dir * size * 0.25) * CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+		p.Parent = parent
+		local speed = size * (if confetti then math.random(18, 34) / 10 else math.random(20, 42) / 10)
+		bits[i] = { p = p, v = dir * speed, w = Vector3.new(math.random(-9, 9), math.random(-9, 9), math.random(-9, 9)) }
+	end
+	local t0 = os.clock()
+	local life = if confetti then 2.6 else 1.5
+	local conn
+	conn = RunService.RenderStepped:Connect(function(dt)
+		local t = os.clock() - t0
+		for _, b in bits do
+			if confetti then
+				b.v = b.v * (1 - math.min(dt * 2.2, 0.5)) + Vector3.new(math.sin(t * 7 + b.w.X) * size * 0.4, -size * 0.9, 0) * dt
+			else
+				b.v += Vector3.new(0, -size * 5, 0) * dt
+			end
+			b.p.CFrame = (b.p.CFrame + b.v * dt) * CFrame.Angles(b.w.X * dt, b.w.Y * dt, b.w.Z * dt)
+			b.p.Transparency = math.clamp((t - life * 0.6) / (life * 0.4), 0, 1)
+		end
+		if t > life then
+			conn:Disconnect()
+			for _, b in bits do b.p:Destroy() end
+		end
+	end)
+end
+-- the black silhouette before the reveal (like the reference): everything dark, lights and particles off
+local function silhouette(model: Instance, on: boolean, keep: { [Instance]: any })
+	if on then
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				keep[d] = { d.Color, d.Material }
+				d.Color = Color3.fromRGB(12, 10, 18)
+				d.Material = Enum.Material.SmoothPlastic
+			elseif d:IsA("ParticleEmitter") or d:IsA("Light") or d:IsA("Beam") or d:IsA("Trail") then
+				keep[d] = d.Enabled
+				d.Enabled = false
+			elseif d:IsA("Decal") or d:IsA("Texture") then
+				keep[d] = d.Transparency
+				d.Transparency = 1
+			end
+		end
+	else
+		for d, v in keep do
+			if d.Parent then
+				if d:IsA("BasePart") then d.Color, d.Material = v[1], v[2]
+				elseif d:IsA("Decal") or d:IsA("Texture") then d.Transparency = v
+				else d.Enabled = v end
+			end
+		end
+		table.clear(keep)
+	end
+end
+local function seqColor(seq: ColorSequence): Color3
+	local kp = seq.Keypoints
+	return kp[#kp].Value
+end
+
 local function hatch(catch)
 	busy = true
 	hideHud(false)
@@ -550,6 +676,13 @@ local function hatch(catch)
 	local isDecor = typ == "Decor"
 	local quick = typ == "Bug" or typ == "Item"
 	local mutColor = Config.MutationColor(catch.Mutation)
+	-- how wild this one gets
+	local L = RARITY_LEVEL[catch.Rarity or ""] or 0
+	if catch.Mutation then L += 1 end
+	if BIG_SIZES[catch.Size or ""] then L += 1 end
+	if quick then L = math.min(L, 2) end
+	local theme = rarityColor(catch.Rarity)
+	local WHITE3 = Color3.new(1, 1, 1)
 
 	-- 1) where the egg stands: on the ground in front of you, facing the camera
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -560,9 +693,7 @@ local function hatch(catch)
 	local spot = origin + look * 9
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	-- v157: stand on the ground you can SEE. Walkable floors are often an invisible collidable proxy a bit under a
-	-- non-collidable visual (owner: "it spawns half in the ground"), so the ray hits every visible part and skips
-	-- invisible ones, from just above your head (so a roof doesn't count) down.
+	-- v157: stand on the ground you can SEE (walkable floors are often an invisible proxy under a visual)
 	local ignoreList = { player.Character }
 	params.RespectCanCollide = false
 	local from = Vector3.new(spot.X, origin.Y + 6, spot.Z)
@@ -573,7 +704,7 @@ local function hatch(catch)
 		if not r then break end
 		local p = r.Instance
 		local see = p == workspace.Terrain or (p.Transparency < 0.9 and p.LocalTransparencyModifier < 0.9)
-		local thin = p ~= workspace.Terrain and p.Size.Magnitude < 3 -- grass tufts, pebbles, critter parts
+		local thin = p ~= workspace.Terrain and p.Size.Magnitude < 3
 		if see and not thin then hit = r break end
 		table.insert(ignoreList, p)
 	end
@@ -583,39 +714,135 @@ local function hatch(catch)
 	stageFolder = Instance.new("Folder")
 	stageFolder.Name = "CatchStage"
 	stageFolder.Parent = workspace
-	local egg = EggModels.Build(typ, kind, base)
-	local eggH = EggModels.HEIGHT
-	local scale = 0.05
-	pcall(function() egg:ScaleTo(scale) end)
+	local egg = EggModels.Build(typ, kind, base, nil, catch.Rarity)
+	egg:PivotTo(base * CFrame.new(0, EggModels.HEIGHT * 10, 0)) -- starts up in the sky, it falls in
+	local eggH, eggW = EggModels.HEIGHT, EggModels.WIDTH
+	local eggMain, eggSecond, eggAccent = EggModels.Colors(typ, kind)
+	local scale = 1
 	egg.Parent = stageFolder
 	hideCharacter(true)
+	local core = egg.PrimaryPart
+	local aura = egg:FindFirstChild("Aura")
+	local glow = Instance.new("PointLight")
+	glow.Color, glow.Brightness, glow.Range, glow.Shadows = theme, 0.4 + L * 0.25, 14, false
+	glow.Parent = core
 
-	-- 2) camera: lock and zoom out to frame the egg; it keeps backing off as the egg grows
+	-- the stage: a glowing ring + disc on the ground, sparkles, and (rarer) orbit rings, crystals, a sky beam
+	local fx = Instance.new("Folder")
+	fx.Name = "Fx"
+	fx.Parent = stageFolder
+	local ringColor = theme
+	local groundRing = makeRing(fx, 30, theme, 0.1)
+	local disc = fxPart(fx, theme, 0.72, Enum.PartType.Cylinder)
+	local orbit = {}
+	local nOrbit = if L >= 5 then 3 elseif L >= 3 then 2 elseif L >= 2 then 1 else 0
+	for k = 1, nOrbit do orbit[k] = makeRing(fx, 28, if k == 2 then WHITE3 else theme, 0.3) end
+	local spikes, spikeGrow = {}, 0
+	if L >= 4 then
+		for i = 1, 8 + L * 2 do
+			local p = fxPart(fx, theme:Lerp(WHITE3, (i % 3) * 0.2), 1)
+			p.Material = Enum.Material.Glass
+			table.insert(spikes, { p = p, a = i / (8 + L * 2) * math.pi * 2 + math.random() * 0.2, h = math.random(35, 95) / 100,
+				w = math.random(22, 40) / 100, r = math.random(62, 92) / 100, lean = math.rad(math.random(15, 40)) })
+		end
+	end
+	local beam, beamTr = nil, 1
+	if L >= 3 then beam = fxPart(fx, theme, 1, Enum.PartType.Cylinder) end
+	local sparkBox = fxPart(fx, theme, 1)
+	local spark = Instance.new("ParticleEmitter")
+	spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	spark.LightEmission = 1
+	spark.Color = ColorSequence.new(theme:Lerp(WHITE3, 0.4), WHITE3)
+	spark.Lifetime = NumberRange.new(0.8, 1.6)
+	spark.Rate = 4 + L * 7
+	spark.SpreadAngle = Vector2.new(30, 30)
+	spark.EmissionDirection = Enum.NormalId.Top
+	spark.Rotation = NumberRange.new(0, 360)
+	spark.RotSpeed = NumberRange.new(-120, 120)
+	spark.Parent = sparkBox
+	local function sparkSize(s: number)
+		spark.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 0.5 * s), NumberSequenceKeypoint.new(1, 0) })
+		spark.Speed = NumberRange.new(1.5 * s, 4 * s)
+	end
+	sparkSize(1)
+	-- colour grading: tinted to the rarity; rarer = darker and punchier, so the glow pops like the videos
+	local cc = Instance.new("ColorCorrectionEffect")
+	cc.Name = "CatchTint"
+	cc.Parent = camera
+	local ccBase = { Brightness = if L >= 3 then -0.06 - L * 0.012 else 0, Contrast = 0.08 + L * 0.03, Saturation = 0.1 + L * 0.05 }
+	TweenService:Create(cc, TweenInfo.new(0.6), { Brightness = ccBase.Brightness, Contrast = ccBase.Contrast, Saturation = ccBase.Saturation,
+		TintColor = theme:Lerp(WHITE3, 0.85) }):Play()
+	local function setColor(col: Color3)
+		ringColor = col
+		for _, p in groundRing do p.Color = col end
+		disc.Color = col
+		for k, r in orbit do if k ~= 2 then for _, p in r do p.Color = col end end end
+		if aura then aura.Color = col end
+		glow.Color = col
+		spark.Color = ColorSequence.new(col:Lerp(WHITE3, 0.4), WHITE3)
+		TweenService:Create(cc, TweenInfo.new(0.35), { TintColor = col:Lerp(WHITE3, 0.8) }):Play()
+	end
+
+	-- 2) camera: lock and frame the egg; it backs off as the egg grows. Rarer = it slowly sways round the egg.
 	local rayColor = if isDecor then rarityColor(catch.Rarity) else Color3.fromRGB(255, 240, 170)
-	local rays, placeRays = worldRays(stageFolder, base, rayColor, eggH * 2.4)
-	local tilt = 0 -- egg wobble angle (radians)
-	local lean = 0 -- v158: the egg tips back a little when it gets licked
-	local camDist = eggH * 1.2
-	local wantDist = eggH * 2.7
+	local wRays, placeRays = worldRays(stageFolder, base, rayColor, eggH * 2.4)
+	local tilt, lean, drop, fovKick = 0, 0, eggH * 10, 0
+	local camDist = eggH * 2.4
+	local wantDist = eggH * 2.75
+	local t0 = os.clock()
+	local fovBase = camera.FieldOfView
 	if camConn then camConn:Disconnect() end
 	savedFov = savedFov or camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
-	TweenService:Create(camera, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { FieldOfView = 50 }):Play()
 	camConn = RunService.RenderStepped:Connect(function(dt)
+		local t = os.clock() - t0
 		local s = math.max(scale, 0.3)
-		-- v157: the egg can grow to 30x; the camera backs off with it (a bit slower, so it still LOOKS bigger each time)
-		camDist += (wantDist * s ^ 0.85 - camDist) * (1 - math.exp(-dt * 3.5))
+		camDist += (wantDist * s ^ 0.95 - camDist) * (1 - math.exp(-dt * 3.5))
 		local focus = ground + Vector3.new(0, eggH * s * 0.55, 0)
-		local pos = focus - look * camDist + Vector3.new(0, camDist * 0.38, 0)
+		local yaw = if L >= 3 then math.sin(t * 0.45) * (0.1 + L * 0.025) else 0
+		local dir = CFrame.Angles(0, yaw, 0):VectorToWorldSpace(look)
+		local pos = focus - dir * camDist + Vector3.new(0, camDist * 0.38, 0)
 		local cf = CFrame.lookAt(pos, focus)
 		if shake > 0 then
 			shake = math.max(0, shake - dt * 3)
-			cf *= CFrame.Angles((math.random() - 0.5) * shake * 0.04, (math.random() - 0.5) * shake * 0.04, 0)
+			cf *= CFrame.Angles((math.random() - 0.5) * shake * 0.05, (math.random() - 0.5) * shake * 0.05, 0)
 		end
 		camera.CFrame = cf
+		fovKick = math.max(0, fovKick - dt * 22)
+		fovBase += (50 - fovBase) * (1 - math.exp(-dt * 4))
+		camera.FieldOfView = fovBase - fovKick -- a punch-in on every burst
 		lean += (0 - lean) * (1 - math.exp(-dt * 7))
-		if egg.Parent then egg:PivotTo(base * CFrame.Angles(lean, 0, tilt)) end
-		if rays.Parent then placeRays(CFrame.lookAt(focus + look * eggH * s * 1.2, focus + look * eggH * s * 2), eggH * s * 1.15) end
+		-- rare eggs float a little above the ring, all eggs breathe
+		local hover = if L >= 3 and drop <= 0 then eggH * s * 0.05 * (1 + math.sin(t * 2.4)) else 0
+		local w = eggW * s
+		if egg.Parent then egg:PivotTo(base * CFrame.new(0, drop + hover, 0) * CFrame.Angles(lean, 0, tilt)) end
+		local ringCf = CFrame.new(ground + Vector3.new(0, 0.1, 0))
+		placeRing(groundRing, ringCf, w * 0.8 * (1 + math.sin(t * 4) * 0.04), 0.14 * s + 0.12, t * 0.7)
+		disc.Size = Vector3.new(0.06, w * 1.5, w * 1.5)
+		disc.CFrame = ringCf * CFrame.Angles(0, 0, math.rad(90))
+		disc.Transparency = 0.72 + math.sin(t * 5) * 0.06
+		local mid = ground + Vector3.new(0, drop + hover + eggH * s * 0.5, 0)
+		for k, r in orbit do
+			placeRing(r, CFrame.new(mid) * CFrame.Angles(0, t * (0.7 + k * 0.35) * (if k % 2 == 0 then -1 else 1), 0)
+				* CFrame.Angles(math.rad(50 + k * 22), 0, 0), w * (0.8 + k * 0.14), 0.1 * s + 0.08, t * (1.5 + k))
+		end
+		for _, sp in spikes do
+			local h = math.max(sp.h * eggH * s * spikeGrow, 0.05)
+			sp.p.Size = Vector3.new(sp.w * s, h, sp.w * s)
+			local at = ground + Vector3.new(math.sin(sp.a), 0, math.cos(sp.a)) * w * sp.r * 1.25
+			sp.p.CFrame = CFrame.new(at) * CFrame.Angles(0, sp.a, 0) * CFrame.Angles(sp.lean, 0, 0) * CFrame.new(0, h / 2, 0)
+			sp.p.Transparency = if spikeGrow <= 0.01 then 1 else 0.2
+		end
+		if beam then
+			local bl = math.max(400, eggH * s * 5)
+			beam.Size = Vector3.new(bl, w * 1.15, w * 1.15)
+			beam.CFrame = CFrame.new(ground + Vector3.new(0, bl / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			beam.Transparency = beamTr
+		end
+		sparkBox.Size = Vector3.new(w, eggH * s, w)
+		sparkBox.CFrame = CFrame.new(mid)
+		glow.Range = math.clamp(eggH * s * 2.5, 10, 60)
+		if wRays.Parent then placeRays(CFrame.lookAt(focus + look * eggH * s * 1.2, focus + look * eggH * s * 2), eggH * s * 1.15) end
 	end)
 
 	-- anything between the camera and the egg (flowers, signs, trees) fades out so the egg is never hidden
@@ -626,14 +853,14 @@ local function hatch(catch)
 		rp.RespectCanCollide = false
 		while stageFolder and stageFolder.Parent do
 			local ignore = { stageFolder, player.Character }
-			local from = camera.CFrame.Position
+			local from2 = camera.CFrame.Position
 			local s = math.max(scale, 0.3)
 			for _, h in { 0.25, 0.55, 0.9 } do
 				for _, side in { -0.4, 0, 0.4 } do
 					local to = ground + Vector3.new(0, eggH * s * h, 0) + camera.CFrame.RightVector * eggH * s * side
 					for _ = 1, 6 do
 						rp.FilterDescendantsInstances = ignore
-						local r = workspace:Raycast(from, to - from, rp)
+						local r = workspace:Raycast(from2, to - from2, rp)
 						if not r then break end
 						local p = r.Instance
 						if p:IsA("BasePart") and faded[p] == nil and p ~= workspace.Terrain then
@@ -650,14 +877,13 @@ local function hatch(catch)
 	end)
 
 	local function tweenScale(to: number, dur: number)
-		local from = scale
-		local t0 = os.clock()
+		local from3 = scale
+		local ts = os.clock()
 		while true do
-			local p = math.min(1, (os.clock() - t0) / dur)
-			local e = 1 - (1 - p) ^ 3
-			-- a little overshoot like a Back ease
-			e += math.sin(p * math.pi) * 0.12
-			scale = from + (to - from) * e
+			local p = math.min(1, (os.clock() - ts) / dur)
+			-- elastic: overshoots and settles, bouncier for rarer catches
+			local e = 1 - (1 - p) ^ 3 + math.sin(p * math.pi) * (0.12 + L * 0.02) + math.sin(p * math.pi * 2) * 0.05 * (1 - p)
+			scale = from3 + (to - from3) * e
 			pcall(function() egg:ScaleTo(math.max(scale, 0.02)) end)
 			if p >= 1 then break end
 			task.wait()
@@ -666,11 +892,12 @@ local function hatch(catch)
 		pcall(function() egg:ScaleTo(to) end)
 	end
 	local function wobble(dur: number, amp: number, speed: number)
-		local t0 = os.clock()
+		local ts = os.clock()
 		local nextPop = 0
-		while os.clock() - t0 < dur do
-			local p = (os.clock() - t0) / dur
+		while os.clock() - ts < dur do
+			local p = (os.clock() - ts) / dur
 			tilt = math.sin(os.clock() * speed) * math.rad(amp) * (0.4 + p * 0.6)
+			lean = math.sin(os.clock() * speed * 0.73) * math.rad(amp) * 0.35 * p
 			if os.clock() >= nextPop then
 				nextPop = os.clock() + 0.12
 				Sfx.Play("Pop", 0.9 + p * 0.5, 0.18)
@@ -679,70 +906,115 @@ local function hatch(catch)
 		end
 		tilt = 0
 	end
-	-- v158: the frog LICKS the egg (owner: "the character licks the egg over and over like a frog as it changes size,
-	-- so have the egg be licked, shake then it can size change or open"). A pink tongue shoots from the bottom of the
-	-- screen (your mouth), slaps the egg's front, slides up it with a slurp and snaps back; the egg tips back each time.
-	local function lick(times: number)
-		local PINK = Color3.fromRGB(255, 105, 150)
-		local function piece(name, shape)
-			local p = Instance.new("Part")
-			p.Name = name
-			p.Shape = shape
-			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-			p.Material = Enum.Material.SmoothPlastic
-			p.Color = PINK
-			p.Transparency = 1
-			p.Parent = stageFolder
-			return p
+	-- the frog LICKS the egg (v158), now with a wavy tongue (v160): it shoots from the bottom of the screen (your
+	-- mouth), wiggles, slaps the egg's front, slides up it with a slurp and snaps back; the egg tips back each time
+	local tongueColor, tongueNeon = Color3.fromRGB(255, 105, 150), false
+	do
+		local skin = player:GetAttribute("TongueSkin") or ""
+		local ok, look2 = pcall(function() return require(ReplicatedStorage:WaitForChild("ShopConfig")).TongueSkin(skin) end)
+		if ok and look2 and skin ~= "" then
+			tongueColor = if look2.Rainbow then Color3.fromHSV(math.random(), 0.75, 1) else look2.Color or tongueColor
+			tongueNeon = look2.Neon or false
 		end
-		local tongue = piece("LickTongue", Enum.PartType.Cylinder)
-		local tip = piece("LickTip", Enum.PartType.Ball)
+	end
+	local function lick(times: number)
+		local wt = WavyTongue.new(stageFolder, tongueColor, tongueNeon, 12)
 		for k = 1, times do
 			if not (stageFolder and stageFolder.Parent) then break end
 			Sfx.Play("Thwip", 1.25 + math.random() * 0.3, 0.3)
-			local t0, DUR, slurped = os.clock(), 0.32, false
+			local ts, DUR, slurped = os.clock(), 0.42, false
 			while true do
-				local p = math.min(1, (os.clock() - t0) / DUR)
+				local p = math.min(1, (os.clock() - ts) / DUR)
 				local s = math.max(scale, 0.3)
 				local cam = camera.CFrame
 				local mouth = cam.Position + cam.LookVector * (camDist * 0.25) - cam.UpVector * (camDist * 0.2)
-				local out = math.min(1, math.sin(p * math.pi) * 1.2) -- 0 -> out -> back
-				-- the tip slides up the egg's front while it's out
-				local target = ground + Vector3.new(0, eggH * s * (0.18 + 0.5 * p), 0) - look * (eggH * s * 0.34)
+				local out = math.min(1, math.sin(p * math.pi) * 1.25)
+				local target = ground + Vector3.new(0, eggH * s * (0.18 + 0.55 * p), 0) - look * (eggH * s * 0.36)
 				local tipPos = mouth:Lerp(target, out)
 				local len = (tipPos - mouth).Magnitude
-				local w = camDist * 0.05
-				tongue.Size = Vector3.new(math.max(len, 0.05), w, w)
-				-- a cylinder runs along X; turned 90 degrees so X points along the tongue
-				tongue.CFrame = CFrame.lookAt((mouth + tipPos) / 2, tipPos) * CFrame.Angles(0, math.rad(90), 0)
-				tip.Size = Vector3.one * w * 1.6
-				tip.CFrame = CFrame.new(tipPos)
-				local vis = if out > 0.04 then 0 else 1
-				tongue.Transparency, tip.Transparency = vis, vis
+				if out > 0.04 then
+					wt:Draw(mouth, tipPos, camDist * 0.045, len * 0.09 * (0.5 + out), os.clock() + k)
+				else
+					wt:Hide()
+				end
 				if p > 0.45 and not slurped then
 					slurped = true
-					lean = math.rad(9)
+					lean = math.rad(10 + L)
 					Sfx.Play("Slurp", 1.05 + k * 0.06, 0.35)
 				end
 				if p >= 1 then break end
 				task.wait()
 			end
-			task.wait(0.05)
+			task.wait(0.04)
 		end
-		tongue:Destroy()
-		tip:Destroy()
+		wt:Destroy()
 	end
 	local function burst()
-		local f = frame(gui, { BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.35, Size = UDim2.fromScale(1, 1), ZIndex = 8 })
+		local f = frame(gui, { BackgroundColor3 = ringColor:Lerp(WHITE3, 0.6), BackgroundTransparency = 0.3, Size = UDim2.fromScale(1, 1), ZIndex = 8 })
 		TweenService:Create(f, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
 		task.delay(0.32, f.Destroy, f)
-		shake = 1
+		shake = math.min(1, 0.7 + L * 0.06)
+		fovKick = 4 + L
 		smokePoof(ground + Vector3.new(0, eggH * scale * 0.5, 0), 0.6 * scale)
+		shockwave(fx, ground, eggW * scale * 1.6, ringColor, 0.45)
 	end
 
-	-- the egg pops in
-	Sfx.Play("Pop", 0.7, 0.6)
-	tweenScale(1, 0.45)
+	-- the egg falls out of the sky with a trail (a light beam shows where, for rare ones) and lands with a shockwave
+	if beam then
+		task.spawn(function()
+			for i = 0, 10 do beamTr = 1 - i / 10 * 0.3 task.wait(0.03) end
+		end)
+	end
+	local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
+	a0.Position, a1.Position = Vector3.new(-eggW * 0.3, 0, 0), Vector3.new(eggW * 0.3, 0, 0)
+	a0.Parent, a1.Parent = core, core
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a0, a1
+	trail.Color = ColorSequence.new(theme:Lerp(WHITE3, 0.5), theme)
+	trail.Transparency = NumberSequence.new(0.1, 1)
+	trail.LightEmission = 1
+	trail.Lifetime = 0.35
+	trail.FaceCamera = true
+	trail.Parent = core
+	Sfx.Play("Swoosh", 0.75, 0.5)
+	do
+		local fall, h0, ts = 0.5, drop, os.clock()
+		while true do
+			local p = math.min(1, (os.clock() - ts) / fall)
+			drop = h0 * (1 - p * p)
+			if p >= 1 then break end
+			task.wait()
+		end
+		drop = 0
+	end
+	trail.Enabled = false
+	Sfx.Play("Boing", 1.1, 0.5)
+	shake = 0.6 + L * 0.06
+	fovKick = 5
+	shockwave(fx, ground, eggW * 2.4, theme, 0.55)
+	if L >= 2 then task.delay(0.12, shockwave, fx, ground, eggW * 3.4, WHITE3, 0.6) end
+	smokePoof(ground + Vector3.new(0, 0.5, 0), 0.7)
+	tweenScale(0.82, 0.07)
+	tweenScale(1, 0.3)
+	if beam then
+		task.spawn(function()
+			for i = 0, 20 do beamTr = 0.7 + i / 20 * 0.3 task.wait(0.04) end
+		end)
+	end
+	if L >= 4 then
+		-- crystals burst up out of the ground round the egg
+		Sfx.Play("Perfect", 0.7, 0.35)
+		task.spawn(function()
+			local ts = os.clock()
+			while true do
+				local p = math.min(1, (os.clock() - ts) / 0.4)
+				spikeGrow = 1 - (1 - p) ^ 3 + math.sin(p * math.pi) * 0.25
+				if p >= 1 then break end
+				task.wait()
+			end
+			spikeGrow = 1
+		end)
+	end
 
 	-- odds above the egg
 	local speciesOdds = math.max(1, math.floor(tonumber(catch.SpeciesOneIn or catch.OneIn) or 1))
@@ -760,9 +1032,9 @@ local function hatch(catch)
 		s.Scale = 1.35
 		TweenService:Create(s, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
 	end
-	task.wait(0.35)
+	task.wait(0.3)
 
-	-- 3) the tiers: shake, flash, grow, new word, odds go up
+	-- 3) the tiers: licked, rattles, cracks + glows in the tier's colour, BURST, grows, new word, odds go up
 	local steps = {}
 	if typ == "Critter" then
 		local idx, normal = 3, 3
@@ -772,12 +1044,13 @@ local function hatch(catch)
 		end
 		if idx > normal then
 			for i = normal + 1, idx do
-				-- v157: grows up to 30x at the top size (owner: "up to like 30x as big"), same factor every tier
-				table.insert(steps, { word = Config.Sizes[i].Name, scale = 30 ^ ((i - normal) / (#Config.Sizes - normal)), odds = speciesOdds * (Config.Sizes[i].OneIn or 1) })
+				local nm = Config.Sizes[i].Name
+				table.insert(steps, { word = nm, scale = EGG_SCALE[nm] or (1 + i), odds = speciesOdds * (Config.Sizes[i].OneIn or 1) })
 			end
 		elseif idx < normal then
 			for i = normal - 1, idx, -1 do
-				table.insert(steps, { word = Config.Sizes[i].Name, scale = 1 - 0.22 * (normal - i), odds = speciesOdds })
+				local nm = Config.Sizes[i].Name
+				table.insert(steps, { word = nm, scale = EGG_SCALE[nm] or 0.7, odds = speciesOdds })
 			end
 		end
 	elseif isDecor then
@@ -785,70 +1058,127 @@ local function hatch(catch)
 		for i, r in Config.RARITY_ORDER do if r == catch.Rarity then rank = i end end
 		for i = 2, rank do
 			local r = Config.RARITY_ORDER[i]
-			table.insert(steps, { word = r, scale = 1 + 0.5 * (i - 1), odds = speciesOdds, seq = two(rarityColor(r):Lerp(Color3.new(1, 1, 1), 0.4), rarityColor(r)) })
+			table.insert(steps, { word = r, scale = 1 + 0.6 * (i - 1), odds = speciesOdds, seq = two(rarityColor(r):Lerp(Color3.new(1, 1, 1), 0.4), rarityColor(r)) })
 		end
 	end
 	if catch.Mutation and mutColor then
 		local last = steps[#steps]
-		table.insert(steps, { word = catch.Mutation, scale = (last and last.scale or 1) * 1.12, odds = finalOdds, mutation = true,
+		table.insert(steps, { word = catch.Mutation, scale = (last and last.scale or 1) * 1.15, odds = finalOdds, mutation = true,
 			seq = two(mutColor:Lerp(Color3.new(1, 1, 1), 0.45), mutColor) })
 	end
 	if #steps > 0 then steps[#steps].odds = finalOdds end
 
+	local crackSeed = math.random(1, 1_000_000)
 	local word
 	for i, st in steps do
-		lick(if quick then 1 else 2) -- v158: licked, then shakes, then grows
-		wobble(if quick then 0.4 else 0.55 + i * 0.05, 9 + i * 3, 22 + i * 3)
+		lick(if i == 1 then 2 else 1)
+		wobble(if quick then 0.4 else 0.5 + i * 0.05, 9 + i * 3 + L * 2, 22 + i * 3 + L * 2)
+		local seq = st.seq or TIER_LOOK[st.word] or two(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200))
+		local col = if st.mutation then mutColor else seqColor(seq)
+		for c = 1, 1 + L // 3 do EggModels.AddCrack(egg, col:Lerp(WHITE3, 0.25), crackSeed + i * 31 + c) end
+		setColor(col)
+		if aura then aura.Transparency = math.max(0.74, 0.9 - i * 0.03) end -- a soft glow; it only goes bright for the burst
+		glow.Brightness = 0.6 + i * 0.35 + L * 0.2
 		burst()
 		Sfx.Play("Perfect", 0.9 + i * 0.08, 0.45)
 		if word then word:Destroy() end
-		word = gradientWord(string.upper(st.word), 64, st.seq or TIER_LOOK[st.word] or two(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)), 0.84)
+		word = gradientWord(string.upper(st.word), 64, seq, 0.84)
 		setOdds(st.odds)
 		if st.mutation then
 			for _, p in egg:GetDescendants() do
 				if p:IsA("BasePart") and p.Name == "V" then p.Color = p.Color:Lerp(mutColor, 0.55) end
 			end
 		end
-		tweenScale(st.scale, 0.3 + math.min(i, 7) * 0.04)
-		task.wait(0.3)
+		tweenScale(st.scale, 0.35 + math.min(i, 7) * 0.04)
+		sparkSize(scale)
+		task.wait(0.22)
 	end
 
-	-- 4) hatch: a last round of licks, one big shake, poof, the real model
+	-- 4) hatch: last licks, it rattles harder and harder, cracks race over it, it glows white... and BURSTS
 	lick(if quick then 2 else 3)
-	wobble(if quick then 0.45 else 0.8, 16, 34)
+	local climax = if quick then 0.6 else 0.85 + L * 0.12
+	task.spawn(function()
+		local n = 2 + L
+		for c = 1, n do
+			EggModels.AddCrack(egg, WHITE3:Lerp(ringColor, 0.35), crackSeed + 997 + c)
+			task.wait(climax / n)
+		end
+	end)
+	if aura then
+		aura.Color = WHITE3:Lerp(ringColor, 0.3)
+		TweenService:Create(aura, TweenInfo.new(climax), { Transparency = 0.3 }):Play()
+	end
+	TweenService:Create(glow, TweenInfo.new(climax), { Brightness = 3 + L * 0.5 }):Play()
+	fovKick = 0
+	wobble(climax, 16 + L * 3, 34 + L * 5)
 	local finalScale = scale
-	local center = ground + Vector3.new(0, eggH * finalScale * 0.5, 0)
+	local eggSize = eggH * finalScale
+	local center = ground + Vector3.new(0, eggSize * 0.5, 0)
 	burst()
 	flash()
+	fovKick = 10 + L * 2
+	shake = 1
+	cc.Brightness = 0.45
+	TweenService:Create(cc, TweenInfo.new(0.7, Enum.EasingStyle.Quad), { Brightness = ccBase.Brightness }):Play()
 	smokePoof(center, 1.4 * finalScale)
+	fling(fx, center, eggSize, 14 + L * 5, { eggMain, eggSecond, eggMain, eggAccent }, false)
+	if L >= 3 then
+		fling(fx, center + Vector3.new(0, eggSize * 0.4, 0), eggSize, 24 + L * 8,
+			{ ringColor, WHITE3, Color3.fromRGB(255, 220, 80), theme, Color3.fromRGB(120, 220, 255) }, true)
+	end
+	shockwave(fx, ground, eggW * finalScale * 2.6, WHITE3, 0.6)
+	if L >= 2 then task.delay(0.15, shockwave, fx, ground, eggW * finalScale * 3.6, ringColor, 0.7) end
 	Sfx.Play("Catch")
+	if L >= 3 then Sfx.Play("Perfect", 0.75, 0.5) end
 	if word then word:Destroy() end
 	odds:Destroy()
 	egg:Destroy()
+	if L >= 1 then rays(ringColor) end
+	if L >= 2 then sparkles(ringColor) end
 
+	-- 5) the prize pops up spinning; rare ones show a black silhouette first, then flash into colour
 	local prize = buildPrize(catch, base)
 	local spinConn
+	local keep = {}
+	local dark = prize ~= nil and L >= 2 and not quick
 	if prize then
-		-- as tall as the egg was (a bit less), standing on the ground where it stood
 		local _, size = prize:GetBoundingBox()
-		local goal = eggH * finalScale * (if quick then 0.75 else 0.95)
+		local goal = eggSize * (if quick then 0.75 else 0.95)
 		local k = goal / math.max(size.X, size.Y, size.Z, 0.1)
 		pcall(function() prize:ScaleTo(prize:GetScale() * k) end)
+		local full = prize:GetScale()
 		prize.Parent = stageFolder
 		local cf, sz = prize:GetBoundingBox()
 		local lift = ground.Y - (cf.Position.Y - sz.Y / 2)
 		local pivot0 = prize:GetPivot() + Vector3.new(0, lift, 0)
 		prize:PivotTo(pivot0)
-		local t0 = os.clock()
+		if dark then silhouette(prize, true, keep) end
+		local ts = os.clock()
 		spinConn = RunService.RenderStepped:Connect(function()
 			if not prize.Parent then return end
-			local t = os.clock() - t0
+			local t = os.clock() - ts
+			local p = math.min(1, t / 0.5)
+			if t < 0.6 then
+				local grow = if p >= 1 then 1 else 1 - (1 - p) ^ 3 + math.sin(p * math.pi) * 0.18
+				pcall(function() prize:ScaleTo(full * math.max(grow, 0.03)) end)
+			end
+			local spin = (1 - (1 - math.min(1, t / 0.9)) ^ 3) * math.pi * 2
 			prize:PivotTo(CFrame.new(pivot0.Position + Vector3.new(0, math.abs(math.sin(t * 2.2)) * 0.15 * finalScale, 0))
-				* pivot0.Rotation * CFrame.Angles(0, math.sin(t * 0.9) * 0.5, 0))
+				* pivot0.Rotation * CFrame.Angles(0, spin + math.sin(t * 0.9) * 0.5, 0))
 		end)
 	end
+	if dark then
+		task.wait(0.55 + L * 0.06)
+		silhouette(prize, false, keep)
+		flash()
+		Sfx.Play("Perfect", 1.15, 0.5)
+		shake = 0.8
+		fovKick = 6
+		shockwave(fx, ground, eggW * finalScale * 3, ringColor, 0.5)
+		fling(fx, center, eggSize, 18 + L * 4, { ringColor, WHITE3, Color3.fromRGB(255, 220, 80) }, true)
+	end
 
-	-- 5) the labels (name, rarity, odds, what it gives)
+	-- 6) the labels (name, rarity, odds, what it gives)
 	if catch.Mutation then pop("✨ " .. string.upper(catch.Mutation) .. " ✨", 44, mutColor, 0.14) end
 	pop(string.upper(catch.Name or "?"), 84, nil, if catch.Mutation then 0.23 else 0.2)
 	local tierLine = '<font color="' .. hex(rarityColor(catch.Rarity)) .. '">' .. (catch.Rarity or "Common") .. "</font>"
@@ -877,6 +1207,8 @@ local function hatch(catch)
 	end
 	waitForClick(if quick then 2.2 else 8)
 	if spinConn then spinConn:Disconnect() end
+	TweenService:Create(cc, TweenInfo.new(0.3), { Brightness = 0, Contrast = 0, Saturation = 0, TintColor = WHITE3 }):Play()
+	task.delay(0.35, cc.Destroy, cc)
 	if stageFolder then stageFolder:Destroy(); stageFolder = nil end
 	hideCharacter(false)
 	finish()
