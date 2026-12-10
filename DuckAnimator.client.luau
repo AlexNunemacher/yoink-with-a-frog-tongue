@@ -35,7 +35,7 @@ local NEAR = 140 -- studs: ducks farther away stay still
 ---------------------------------------------------------------- ducks in the world
 local ducks = {}
 local function watch(m)
-	if m:IsA("Model") and (m.Name == "Duckling" or BrickCritters.Kinds[m.Name] or BrickBugs.Kinds[m.Name]) then ducks[m] = true end
+	if m:IsA("Model") and (m.Name == "Duckling" or BrickCritters.Kinds[m.Name] or BrickBugs.Kinds[m.Name] or BrickBugs.ItemKinds[m.Name]) then ducks[m] = true end -- session 35: + the brick power-ups
 end
 for _, d in workspace:GetDescendants() do watch(d) end
 workspace.DescendantAdded:Connect(watch)
@@ -142,7 +142,7 @@ RunService.Heartbeat:Connect(function()
 		if not m.Parent then ducks[m] = nil; continue end
 		local body = m:FindFirstChild("Body")
 		if body and body:IsA("BasePart") and math.min((body.Position - camPos).Magnitude, (body.Position - rootPos).Magnitude) < NEAR then
-			if m.Name == "Duckling" then DuckModel.Animate(m, t) elseif BrickBugs.Kinds[m.Name] then BrickBugs.Animate(m, t) else BrickCritters.Animate(m, t) end
+			if m.Name == "Duckling" then DuckModel.Animate(m, t) elseif BrickBugs.Kinds[m.Name] or BrickBugs.ItemKinds[m.Name] then BrickBugs.Animate(m, t) else BrickCritters.Animate(m, t) end
 		end
 	end
 	for label, it in icons do

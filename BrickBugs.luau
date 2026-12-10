@@ -8,6 +8,8 @@
 	BrickBugs.Kinds[kind]          -> true for every bug kind built here
 	BrickBugs.BuildModel(kind, cf) -> Model (PrimaryPart Body at cf). Used by YoinkService.makeBug (server).
 	BrickBugs.Animate(model, t)    -> wings flap / shells open / legs kick (client, DuckAnimator, every frame).
+	BrickBugs.ItemKinds[kind]      -> the 5 power-ups (Magnet Moth, Speedy Fly, Lucky Clover, Sticky Honey, Coin Bag),
+	                                  same style; CritterModels.BuildItem builds them (session 35).
 ]]
 local BrickBugs = {}
 
@@ -200,6 +202,115 @@ end
 
 BrickBugs.Kinds = {}
 for k in defs do BrickBugs.Kinds[k] = true end
+
+---------------------------------------------------------------- power-ups (session 35, owner: "make a better magnet moth and all the other powerups")
+-- Same brick style; built by CritterModels.BuildItem, animated by DuckAnimator. Not bugs, so not in Kinds.
+BrickBugs.ItemKinds = {}
+
+do -- Magnet Moth: purple fuzzy moth with magenta wings, carrying a red horseshoe magnet with silver tips
+	local B, FUZZ, W1, W2, SPOT = C(130, 70, 190), C(205, 165, 255), C(220, 80, 255), C(165, 60, 225), C(255, 230, 120)
+	local RED, STEEL = C(230, 40, 50), C(220, 225, 235)
+	local L = {
+		p("Body", "Body", 0, 0, 0.1, 0.5, 0.5, 0.9, B),
+		p("Fuzz", "Body", 0, 0.28, -0.15, 0.56, 0.1, 0.36, FUZZ),
+		p("Head", "Body", 0, 0.02, -0.5, 0.5, 0.45, 0.3, B),
+		p("MagnetTop", "Body", 0, -0.34, -0.05, 0.64, 0.16, 0.18, RED),
+		p("MagnetLegL", "Body", -0.24, -0.6, -0.05, 0.16, 0.36, 0.18, RED),
+		p("MagnetLegR", "Body", 0.24, -0.6, -0.05, 0.16, 0.36, 0.18, RED),
+		p("MagnetTipL", "Body", -0.24, -0.86, -0.05, 0.17, 0.16, 0.19, STEEL),
+		p("MagnetTipR", "Body", 0.24, -0.86, -0.05, 0.17, 0.16, 0.19, STEEL),
+	}
+	for _, s in { -1, 1 } do
+		table.insert(L, p("Antenna", "Body", s * 0.15, 0.4, -0.6, 0.07, 0.35, 0.07, FUZZ))
+		table.insert(L, p("AntennaTip", "Body", s * 0.19, 0.6, -0.62, 0.2, 0.08, 0.14, W1))
+		local rig = s < 0 and "WingL" or "WingR"
+		table.insert(L, p("WingFront", rig, s * 0.72, 0.15, -0.1, 1.0, 0.06, 0.8, W1))
+		table.insert(L, p("WingBack", rig, s * 0.6, 0.15, 0.52, 0.75, 0.06, 0.55, W2))
+		table.insert(L, p("WingSpot", rig, s * 0.82, 0.19, -0.1, 0.32, 0.04, 0.32, SPOT))
+		table.insert(L, p("WingEdge", rig, s * 1.16, 0.19, -0.1, 0.1, 0.04, 0.72, FUZZ))
+	end
+	eyes(L, 0.13, 0.06, -0.66, 0.16, 0.19, nil, true)
+	defs.MagnetMoth = { Parts = L, Pivots = { WingL = V(-0.22, 0.15, 0.1), WingR = V(0.22, 0.15, 0.1) }, Flap = FLAP.slow, Amp = 0.6 }
+end
+
+do -- Speedy Fly: yellow fly with black bands, a glowing lightning bolt on its back and speed streaks behind
+	local Y, BAND, BOLT = C(255, 225, 50), C(35, 32, 38), C(255, 170, 30)
+	local L = {
+		p("Body", "Body", 0, 0, 0.1, 0.8, 0.7, 1.0, Y),
+		p("Band", "Body", 0, 0, 0.05, 0.84, 0.74, 0.14, BAND),
+		p("Band", "Body", 0, 0, 0.38, 0.84, 0.74, 0.14, BAND),
+		p("Head", "Body", 0, 0.03, -0.55, 0.7, 0.6, 0.4, Y),
+		p("Bolt", "Body", 0.08, 0.39, -0.22, 0.14, 0.06, 0.24, BOLT, 0, true),
+		p("Bolt", "Body", 0, 0.39, -0.04, 0.3, 0.06, 0.12, BOLT, 0, true),
+		p("Bolt", "Body", -0.08, 0.39, 0.14, 0.14, 0.06, 0.24, BOLT, 0, true),
+	}
+	for _, s in { -1, 1 } do
+		table.insert(L, p("Streak", "Body", s * 0.22, 0.05, 0.95, 0.06, 0.06, 0.6, WHITE, 0.35))
+	end
+	table.insert(L, p("Streak", "Body", 0, 0.22, 1.05, 0.06, 0.06, 0.7, WHITE, 0.35))
+	eyes(L, 0.2, 0.1, -0.78, 0.28, 0.32, C(40, 120, 230))
+	wings(L, 0.45, 0.42, 0.2, 0.6, 0.7, nil, 0.3)
+	legs(L, 0.38, -0.45, { -0.2, 0.1, 0.4 }, BAND)
+	defs.SpeedyFly = { Parts = L, Pivots = { WingL = V(-0.15, 0.42, 0.2), WingR = V(0.15, 0.42, 0.2) }, Flap = FLAP.fast, Amp = 0.7 }
+end
+
+do -- Lucky Clover: four brick leaves around a smiling middle, standing up to face you, on a stem
+	local G, G2, LIGHT, STEM = C(70, 200, 85), C(50, 165, 70), C(150, 240, 140), C(60, 140, 60)
+	local L = { p("Body", "Body", 0, 0, 0, 0.5, 0.5, 0.26, G2) }
+	for _, q in { { -1, 1 }, { 1, 1 }, { -1, -1 }, { 1, -1 } } do
+		local x, y = q[1] * 0.38, q[2] * 0.38
+		table.insert(L, p("Leaf", "Body", x, y, 0, 0.62, 0.62, 0.2, G))
+		table.insert(L, p("LeafLobe", "Body", x + q[1] * 0.2, y - q[2] * 0.05, 0, 0.3, 0.4, 0.2, G))
+		table.insert(L, p("LeafShine", "Body", x - q[1] * 0.08, y + 0.1, -0.12, 0.2, 0.2, 0.04, LIGHT))
+	end
+	table.insert(L, p("Stem", "Body", 0.06, -0.75, 0, 0.12, 0.6, 0.12, STEM))
+	eyes(L, 0.1, 0.05, -0.15, 0.1, 0.13, nil, true)
+	defs.LuckyClover = { Parts = L, Pivots = {} }
+end
+
+do -- Sticky Honey: an amber honey jar with a cloth lid, a label with a face, honey drips, and a bee on the lid
+	local HONEY, DRIP, LID, CLOTH, LABEL = C(255, 165, 30), C(255, 200, 50), C(150, 95, 45), C(235, 70, 70), C(255, 240, 205)
+	local BEE, STRIPE = C(255, 215, 40), C(35, 32, 38)
+	local L = {
+		p("Body", "Body", 0, 0, 0, 0.9, 0.85, 0.9, HONEY),
+		p("Neck", "Body", 0, 0.48, 0, 0.7, 0.12, 0.7, HONEY),
+		p("Lid", "Body", 0, 0.6, 0, 0.82, 0.14, 0.82, LID),
+		p("Cloth", "Body", 0, 0.7, 0, 0.98, 0.08, 0.98, CLOTH),
+		p("Label", "Body", 0, -0.05, -0.46, 0.62, 0.42, 0.04, LABEL),
+		p("Drip", "Body", 0.3, 0.32, -0.47, 0.14, 0.3, 0.06, DRIP),
+		p("Drip", "Body", -0.32, 0.36, -0.47, 0.12, 0.2, 0.06, DRIP),
+		p("Drip", "Body", 0.47, 0.25, 0.1, 0.06, 0.35, 0.14, DRIP),
+		p("BeeBody", "Body", 0.18, 0.88, 0.05, 0.3, 0.26, 0.38, BEE),
+		p("BeeStripe", "Body", 0.18, 0.88, 0.1, 0.32, 0.28, 0.08, STRIPE),
+		p("BeeEye", "Body", 0.12, 0.92, -0.15, 0.06, 0.08, 0.03, STRIPE),
+		p("BeeEye", "Body", 0.24, 0.92, -0.15, 0.06, 0.08, 0.03, STRIPE),
+	}
+	eyes(L, 0.13, 0.0, -0.49, 0.1, 0.13, nil, true)
+	table.insert(L, p("Wing", "WingL", 0.02, 1.05, 0.08, 0.22, 0.04, 0.18, WING, 0.3))
+	table.insert(L, p("Wing", "WingR", 0.34, 1.05, 0.08, 0.22, 0.04, 0.18, WING, 0.3))
+	defs.StickyHoney = { Parts = L, Pivots = { WingL = V(0.12, 1.02, 0.08), WingR = V(0.24, 1.02, 0.08) }, Flap = FLAP.fast, Amp = 0.5 }
+end
+
+do -- Coin Bag: a tied brown sack with a gold coin emblem and a face, coins spilling out of the top and around it
+	local SACK, SACK2, TIE, GOLD, GOLD2 = C(195, 145, 85), C(165, 115, 65), C(220, 50, 50), C(255, 205, 50), C(235, 165, 30)
+	local L = {
+		p("Body", "Body", 0, 0, 0, 1.0, 0.85, 1.0, SACK),
+		p("Bottom", "Body", 0, -0.38, 0, 1.08, 0.18, 1.08, SACK2),
+		p("Neck", "Body", 0, 0.52, 0, 0.5, 0.22, 0.5, SACK),
+		p("Tie", "Body", 0, 0.5, 0, 0.58, 0.1, 0.58, TIE),
+		p("Top", "Body", 0, 0.7, 0, 0.72, 0.16, 0.72, SACK2),
+		p("Coin", "Body", 0.1, 0.84, 0.05, 0.36, 0.1, 0.36, GOLD),
+		p("Coin", "Body", -0.12, 0.9, -0.08, 0.36, 0.1, 0.36, GOLD2),
+		p("Emblem", "Body", 0, -0.08, -0.51, 0.42, 0.42, 0.04, GOLD),
+		p("EmblemCore", "Body", 0, -0.08, -0.535, 0.2, 0.2, 0.02, GOLD2),
+		p("Coin", "Body", 0.62, -0.42, -0.25, 0.3, 0.1, 0.3, GOLD),
+		p("Coin", "Body", -0.6, -0.42, 0.3, 0.3, 0.1, 0.3, GOLD2),
+	}
+	eyes(L, 0.2, 0.26, -0.51, 0.12, 0.15, nil, true)
+	defs.CoinBag = { Parts = L, Pivots = {} }
+end
+
+for _, k in { "MagnetMoth", "SpeedyFly", "LuckyClover", "StickyHoney", "CoinBag" } do BrickBugs.ItemKinds[k] = true end
 
 local function bodyOf(def)
 	for _, d in def.Parts do if d.name == "Body" then return d end end

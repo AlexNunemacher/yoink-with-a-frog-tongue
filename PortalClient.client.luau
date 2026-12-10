@@ -69,7 +69,23 @@ head.Size = UDim2.new(1, 0, 0, 62)
 head.BackgroundColor3 = Color3.fromRGB(150, 90, 255)
 corner(head, 18)
 head.Parent = win
-text(head, "🌀 Where to?", 34, { Size = UDim2.new(1, -80, 1, 0), Position = UDim2.fromOffset(20, 0), TextXAlignment = Enum.TextXAlignment.Left })
+-- session 35: real icons, no emojis (header: the Magical Teleport icon, tilted and overflowing the corner)
+local function icon(parent: Instance, id: number?, size: number, pos: UDim2, rot: number?)
+	local im = Instance.new("ImageLabel")
+	im.Name = "Icone"
+	im.BackgroundTransparency = 1
+	im.Image = if id then "rbxassetid://" .. id else ""
+	im.ScaleType = Enum.ScaleType.Fit
+	im.AnchorPoint = Vector2.new(0, 0.5)
+	im.Size = UDim2.fromOffset(size, size)
+	im.Position = pos
+	im.Rotation = rot or 0
+	im.ZIndex = 3
+	im.Parent = parent
+	return im
+end
+icon(head, MovementConfig.TRAVEL_ICON, 74, UDim2.new(0, -14, 0.5, -8), -10)
+text(head, "Where to?", 34, { Size = UDim2.new(1, -150, 1, 0), Position = UDim2.fromOffset(70, 0), TextXAlignment = Enum.TextXAlignment.Left })
 local x = Instance.new("TextButton")
 x.AnchorPoint = Vector2.new(1, 0.5)
 x.Position = UDim2.new(1, -10, 0.5, 0)
@@ -96,7 +112,8 @@ for i, dest in MovementConfig.Travel do
 	stroke(b, INK, 3, true)
 	local g = Instance.new("UIGradient"); g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)); g.Rotation = 90; g.Parent = b
 	b.Parent = win
-	local name = text(b, dest.Emoji .. " " .. dest.Name, 30, { Size = UDim2.new(0.6, 0, 1, 0), Position = UDim2.fromOffset(16, 0), TextXAlignment = Enum.TextXAlignment.Left })
+	icon(b, dest.Icon, 48, UDim2.new(0, 8, 0.5, 0), -8)
+	local name = text(b, dest.Name, 30, { Size = UDim2.new(0.6, -50, 1, 0), Position = UDim2.fromOffset(64, 0), TextXAlignment = Enum.TextXAlignment.Left })
 	local state = text(b, "", 24, { Size = UDim2.new(0.4, -16, 1, 0), Position = UDim2.new(0.6, 0, 0, 0), TextXAlignment = Enum.TextXAlignment.Right })
 	rows[dest.Key] = { button = b, state = state, dest = dest }
 end

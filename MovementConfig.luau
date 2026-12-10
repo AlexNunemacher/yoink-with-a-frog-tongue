@@ -64,12 +64,15 @@ end
 -- session 30: portals. Touching the 🌀 Travel portal by spawn (or an island's portal) opens a "Where to?"
 -- picker; an open area teleports you next to its portal (not into it).
 local EMOJI = { Farm = "🌾", Jungle = "🌴", Safari = "🦁", Arctic = "❄️" }
-MovementConfig.Travel = { { Key = "Home", Name = "Spawn", Emoji = "🏠", Need = 0, Spot = Vector3.new(-12, 8, -58) } }
+-- session 35: a real icon per place for the "Where to?" menu (CheckUIIcons 1st Outline): wheat, banana, paw, ice crystal
+local ICON = { Home = 113557408634141, Farm = 126430448804915, Jungle = 112556823045798, Safari = 85994359350332, Arctic = 75464478896141 }
+MovementConfig.TRAVEL_ICON = 134244641375149 -- Purple Magical Teleport (the menu's header)
+MovementConfig.Travel = { { Key = "Home", Name = "Spawn", Emoji = "🏠", Icon = ICON.Home, Need = 0, Spot = Vector3.new(-12, 8, -58) } }
 for _, isl in ISLANDS do
 	local c = isl.Center
 	local away = Vector3.new(isl.ReturnTo.X - c.X, 0, isl.ReturnTo.Z - c.Z).Unit
 	table.insert(MovementConfig.Travel, {
-		Key = isl.Name, Name = isl.Name, Emoji = EMOJI[isl.Name] or "🌀",
+		Key = isl.Name, Name = isl.Name, Emoji = EMOJI[isl.Name] or "🌀", Icon = ICON[isl.Name],
 		Need = (Econ.Zones[isl.Zone] and Econ.Zones[isl.Zone].Gate) or 0,
 		Spot = c + away * 14 + Vector3.new(0, 4, 0),
 	})

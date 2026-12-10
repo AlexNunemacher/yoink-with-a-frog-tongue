@@ -536,7 +536,34 @@ function CritterModels.BuildDecor(name: string, cf: CFrame, opts: { glow: boolea
 end
 
 -- a power-up floating at cf
+-- session 35: the 5 power-ups are brick-built like the bugs (BrickBugs.ItemKinds), x1.8 like bugs, with a light
+-- and a real particle aura in the item's colour (the old block shapes below stay as a fallback)
+local BrickBugsForItems = require(game:GetService("ReplicatedStorage"):WaitForChild("BrickBugs"))
 function CritterModels.BuildItem(name: string, cf: CFrame, color: Color3?)
+	if BrickBugsForItems.ItemKinds and BrickBugsForItems.ItemKinds[name] then
+		local bm = BrickBugsForItems.BuildModel(name, cf)
+		pcall(function() bm:ScaleTo(1.8) end)
+		local body = bm.PrimaryPart
+		local c = color or Color3.new(1, 1, 1)
+		local l = Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness = c, 10, 0.9
+		l.Parent = body
+		local aura = Instance.new("ParticleEmitter")
+		aura.Name = "Aura"
+		aura.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		aura.Color = ColorSequence.new(c, Color3.new(1, 1, 1))
+		aura.LightEmission = 1
+		aura.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+		aura.Transparency = NumberSequence.new(0.1, 1)
+		aura.Lifetime = NumberRange.new(0.7, 1.2)
+		aura.Speed = NumberRange.new(0.6, 1.4)
+		aura.SpreadAngle = Vector2.new(180, 180)
+		aura.Shape = Enum.ParticleEmitterShape.Sphere
+		aura.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		aura.Rate = 7
+		aura.Parent = body
+		return bm
+	end
 	local m = Instance.new("Model")
 	m.Name = name
 	local body = (itemBuilders[name] or itemBuilders.CoinBag)(newAdder(m, cf))
