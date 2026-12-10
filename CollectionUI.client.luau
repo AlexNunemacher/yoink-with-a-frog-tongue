@@ -42,6 +42,55 @@ local function paintCard(card, rarity)
 	local icon = card:FindFirstChild("Icone")
 	if icon then icon.Image = "" end
 end
+-- session 36 (v156): decor shows its real 3D model (owner: "replace it with the 3d image in this menu").
+-- A ViewportFrame "Vue3D" sits where the emoji was; decor you haven't found is a black silhouette.
+local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
+local modelCache = {}
+local function decorModel(name: string): Model?
+	local m = modelCache[name]
+	if m == nil then
+		local ok, built = pcall(CritterModels.BuildDecor, name, CFrame.new())
+		m = if ok and built then built else false
+		modelCache[name] = m
+	end
+	return if m then m:Clone() else nil
+end
+local function setModel3D(holder: GuiObject, emojiLabel: Instance?, name: string?, known: boolean, z: number?)
+	local vp = holder:FindFirstChild("Vue3D")
+	if vp then vp:Destroy() end
+	local m = name and decorModel(name)
+	if emojiLabel and emojiLabel:IsA("GuiObject") then emojiLabel.Visible = m == nil end
+	if not m then return end
+	vp = Instance.new("ViewportFrame")
+	vp.Name = "Vue3D"
+	vp.BackgroundTransparency = 1
+	vp.Ambient = Color3.fromRGB(190, 190, 190)
+	vp.LightColor = Color3.new(1, 1, 1)
+	vp.LightDirection = Vector3.new(-1, -2, -1.5)
+	if emojiLabel and emojiLabel:IsA("GuiObject") then
+		vp.AnchorPoint, vp.Position = emojiLabel.AnchorPoint, emojiLabel.Position
+		vp.Size = UDim2.new(emojiLabel.Size.X.Scale, emojiLabel.Size.X.Offset * 1.25, emojiLabel.Size.Y.Scale, emojiLabel.Size.Y.Offset * 1.25)
+		vp.ZIndex = z or emojiLabel.ZIndex
+	end
+	if not known then
+		vp.ImageColor3 = Color3.new(0, 0, 0)
+		vp.ImageTransparency = 0.15
+	end
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
+	m.Parent = world
+	local cf, size = m:GetBoundingBox()
+	local r = math.max(size.X, size.Y, size.Z) * 0.62 + 0.1
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 40
+	local dist = r / math.tan(math.rad(20)) * 1.05
+	local dir = (CFrame.Angles(0, math.rad(35), 0) * CFrame.Angles(math.rad(-22), 0, 0)).LookVector
+	cam.CFrame = CFrame.lookAt(cf.Position - dir * dist, cf.Position)
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	vp.Parent = holder
+end
+
 local function ensureEmoji(card, template)
 	local e = card:FindFirstChild("Emoji")
 	if not e and template then
@@ -568,6 +617,7 @@ do
 		markSelected()
 		local c = Config.Critters[name]
 		setText(detail:FindFirstChild("Emoji"), if known then c.Emoji else "❓")
+		setModel3D(detail, detail:FindFirstChild("Emoji"), nil, false)
 		setText(detail:FindFirstChild("Nom"), if known then string.upper(name) else "???")
 		local r = detail:FindFirstChild("Rarete")
 		if r then
@@ -586,6 +636,7 @@ do
 		markSelected()
 		local d = Config.Decor[name]
 		setText(detail:FindFirstChild("Emoji"), if known then d.Emoji else "❓")
+		setModel3D(detail, detail:FindFirstChild("Emoji"), name, known)
 		setText(detail:FindFirstChild("Nom"), if known then string.upper(d.Display) else "???")
 		local r = detail:FindFirstChild("Rarete")
 		if r then
@@ -620,6 +671,7 @@ do
 			card:SetAttribute("Rarete", d.Rarity)
 			paintCard(card, d.Rarity)
 			setText(ensureEmoji(card, emojiTemplate), if known then d.Emoji else "❓")
+			setModel3D(card, card:FindFirstChild("Emoji"), name, known)
 			setText(card:FindFirstChild("Nom"), if known then d.Display else "???")
 			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = not known end
 			card.Activated:Connect(function() showDecorDetail(name, known) end)

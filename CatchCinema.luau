@@ -5,12 +5,10 @@
 	                           the HUD hides; the top bar shows your luck ("🍀 Luck x2 🍀") and what it is
 	                           ("UNCOMMON · 1 in 7"). info = the Yoink remote's result.
 	  Shake()                : a little camera kick on every pull
-	  EndTug(won, catch)     : lost -> back to normal. Won:
-	      Bug    -> big "+3 👅" pop, back to normal
-	      Item   -> big buff banner ("🍀 x2 LUCK · 2:00"), back to normal
-	      Critter-> luck dice spin, then an EGG wobbles while its size and "[1 in N]" roll, cracks, and the
-	                critter hatches: name, rarity tier, mutation, size, +coins/s. "CLICK TO CONTINUE".
-	      Decor  -> same, but a sprout grows into the decor and its buff shows big ("+15% LUCK!")
+	  EndTug(won, catch)     : lost -> back to normal. Won: EVERY catch (bug, power-up, critter, decor) hatches
+	                           from a 3D voxel egg in its colours (EggModels): the camera locks and zooms out, the egg
+	                           shakes, flashes and grows once per size tier (rarity for decor, +1 for a mutation), then
+	                           poofs into the real 3D model with its name, odds and what it gives. "CLICK TO CONTINUE".
 	  Busy() : true while the cinematic owns the screen (YoinkClient doesn't fire then)
 	Style from the references (References/Snipe For Animals 22-29): letterbox, chunky white outlined text,
 	green luck header with clovers, spinning dice with a swoosh, egg with "[1 in 100]" and the size under it.
@@ -392,99 +390,405 @@ local function waitForClick(seconds: number)
 	conn:Disconnect()
 end
 
----------------------------------------------------------------- the hatch (critters and decor)
+---------------------------------------------------------------- the egg hatch (everything you catch)
+-- session 36 (v156), owner's reference videos (References/2026-12-09 Stud Eggs): every catch hatches from a 3D voxel
+-- egg in the colours of what's inside (EggModels). The camera locks and zooms out, "[1 in N]" sits above the egg
+-- with light rays behind it; for every size tier the egg shakes, flashes and GROWS while the size word underneath
+-- changes (BIG green, LARGE blue, HUGE purple, GIANT red, MASSIVE gold, COLOSSAL/TITANIC rainbow) and the odds climb.
+-- A mutation adds one more step in its colour. Then a big shake, a poof of white smoke, and the real 3D model stands
+-- where the egg was. Bugs and power-ups have no size, so their egg shakes once and hatches.
+local EggModels = require(ReplicatedStorage:WaitForChild("EggModels"))
+local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
+
+local RAINBOW = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 90, 90)), ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 200, 60)),
+	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(120, 240, 90)), ColorSequenceKeypoint.new(0.6, Color3.fromRGB(80, 200, 255)),
+	ColorSequenceKeypoint.new(0.8, Color3.fromRGB(170, 110, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 110, 200)),
+})
+local function two(a, b) return ColorSequence.new(a, b) end
+local TIER_LOOK = {
+	Tiny = two(Color3.fromRGB(200, 220, 240), Color3.fromRGB(140, 160, 190)),
+	Small = two(Color3.fromRGB(220, 235, 255), Color3.fromRGB(150, 180, 220)),
+	Big = two(Color3.fromRGB(170, 255, 120), Color3.fromRGB(60, 200, 60)),
+	Large = two(Color3.fromRGB(140, 220, 255), Color3.fromRGB(50, 130, 255)),
+	Huge = two(Color3.fromRGB(220, 160, 255), Color3.fromRGB(140, 70, 255)),
+	Giant = two(Color3.fromRGB(255, 160, 140), Color3.fromRGB(230, 40, 60)),
+	Massive = two(Color3.fromRGB(255, 240, 120), Color3.fromRGB(255, 150, 20)),
+	Colossal = RAINBOW,
+	Titanic = RAINBOW,
+}
+
+-- a big outlined word with a gradient (the size word under the egg)
+local function gradientWord(str: string, size: number, seq: ColorSequence, y: number)
+	local t = text(stage, size, Color3.new(1, 1, 1), { Position = UDim2.fromScale(0.5, y), Text = str, ZIndex = 4 })
+	local g = Instance.new("UIGradient")
+	g.Color = seq
+	g.Rotation = if seq == RAINBOW then 0 else 90
+	g.Parent = t
+	local s = Instance.new("UIScale")
+	s.Scale = 1.8
+	s.Parent = t
+	TweenService:Create(s, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	return t
+end
+
+local stageFolder: Folder? = nil
+local hiddenChar = {}
+local function hideCharacter(on: boolean)
+	if on then
+		local char = player.Character
+		if not char then return end
+		for _, d in char:GetDescendants() do
+			if d:IsA("BasePart") or d:IsA("Decal") then
+				hiddenChar[d] = d.LocalTransparencyModifier
+				d.LocalTransparencyModifier = 1
+			end
+		end
+	else
+		for d, v in hiddenChar do if d.Parent then d.LocalTransparencyModifier = v end end
+		table.clear(hiddenChar)
+	end
+end
+
+-- light rays in the world behind the egg (3D, so they sit BEHIND it like the reference)
+local function worldRays(parent: Instance, center: CFrame, color: Color3, length: number)
+	local m = Instance.new("Model")
+	m.Name = "Rays"
+	for i = 0, 13 do
+		local p = Instance.new("Part")
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Material = Enum.Material.Neon
+		p.Color = if i % 2 == 0 then color else Color3.new(1, 1, 1)
+		p.Transparency = if i % 2 == 0 then 0.55 else 0.75
+		p.Size = Vector3.new(length * 0.12, length, 0.05)
+		p:SetAttribute("A", i / 14 * math.pi * 2)
+		p.Parent = m
+	end
+	m.Parent = parent
+	local t0 = os.clock()
+	local function place(cf: CFrame, len: number)
+		local spin = (os.clock() - t0) * 0.35
+		for _, p in m:GetChildren() do
+			local a = p:GetAttribute("A") + spin
+			p.Size = Vector3.new(len * 0.12, len, 0.05)
+			p.CFrame = cf * CFrame.Angles(0, 0, a) * CFrame.new(0, len / 2, 0)
+		end
+	end
+	return m, place
+end
+
+local function smokePoof(at: Vector3, size: number)
+	local a = Instance.new("Attachment")
+	a.WorldPosition = at
+	a.Parent = workspace.Terrain
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pe.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	pe.LightEmission = 0.3
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.5), NumberSequenceKeypoint.new(1, size * 1.3) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(0.7, 1.2)
+	pe.Speed = NumberRange.new(size * 2, size * 5)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Drag = 4
+	pe.RotSpeed = NumberRange.new(-90, 90)
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.Enabled = false
+	pe.Parent = a
+	pe:Emit(45)
+	local st = Instance.new("ParticleEmitter")
+	st.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	st.LightEmission = 1
+	st.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.25), NumberSequenceKeypoint.new(1, 0) })
+	st.Lifetime = NumberRange.new(0.6, 1)
+	st.Speed = NumberRange.new(size * 4, size * 8)
+	st.SpreadAngle = Vector2.new(180, 180)
+	st.Enabled = false
+	st.Parent = a
+	st:Emit(30)
+	task.delay(2, a.Destroy, a)
+end
+
+-- the real 3D model of what you caught
+local function buildPrize(catch, cf: CFrame): Model?
+	local kind = catch.Kind or catch.Name
+	local ok, m = pcall(function()
+		if catch.Type == "Critter" then
+			return CritterModels.Build(kind, cf, { mutation = catch.Mutation })
+		elseif catch.Type == "Decor" then
+			return CritterModels.BuildDecor(kind, cf, { mutation = catch.Mutation })
+		elseif catch.Type == "Item" then
+			return CritterModels.BuildItem(kind, cf, typeof(catch.Color) == "Color3" and catch.Color or nil)
+		else
+			return require(ReplicatedStorage:WaitForChild("BrickBugs")).BuildModel(kind, cf)
+		end
+	end)
+	if not ok or not m then return nil end
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") then p.Anchored = true; p.CanCollide = false; p.CanQuery = false end
+	end
+	return m
+end
+
+local ITEM_LINES = {
+	LuckyClover = "x2 MUTATION LUCK", SpeedyFly = "SUPER SPEED", MagnetMoth = "AUTO-TUGS BUGS",
+	StickyHoney = "NEXT CATCH WINS ITSELF",
+}
+
+local function eggTypeOf(catch): string
+	return if catch.Type == "Critter" or catch.Type == "Decor" or catch.Type == "Item" then catch.Type else "Bug"
+end
+
 local function hatch(catch)
 	busy = true
 	hideHud(false)
 	luckLabel.Visible, tierLabel.Visible = false, false
-	TweenService:Create(dim, TweenInfo.new(0.3), { BackgroundTransparency = 0.45 }):Play()
 	stageScale.Scale = screenScale()
-	local isDecor = catch.Type == "Decor"
+	TweenService:Create(dim, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
+	local typ = eggTypeOf(catch)
+	local kind = catch.Kind or catch.Name or "Duckling"
+	local isDecor = typ == "Decor"
+	local quick = typ == "Bug" or typ == "Item"
 	local mutColor = Config.MutationColor(catch.Mutation)
 
-	-- 1) the luck dice
-	local luck = tonumber(catch.Luck) or 1
-	local header = pop("🍀 Luck x" .. (if luck == math.floor(luck) then tostring(luck) else string.format("%.1f", luck)) .. " 🍀", 64,
-		if luck >= 3 then Color3.fromRGB(255, 210, 60) else LUCK_GREEN, 0.2)
-	local sw = sparkles(if luck >= 3 then Color3.fromRGB(255, 210, 60) else LUCK_GREEN)
-	local dice = text(stage, 150, nil, { Position = UDim2.fromScale(0.5, 0.52), Text = "🎲", ZIndex = 4 })
-	local t0 = os.clock()
-	while os.clock() - t0 < 1.3 do
-		local p = (os.clock() - t0) / 1.3
-		-- the dice bounces and wobbles (no more spinning blur)
-		dice.Rotation = math.sin(p * math.pi * 6) * 22 * (1 - p)
-		dice.Position = UDim2.fromScale(0.5, 0.52 - math.abs(math.sin(p * math.pi * 3)) * 0.05 * (1 - p))
-		task.wait()
-	end
-	dice.Text = "🎲"
-	Sfx.Play("Pop", 0.8, 0.6)
-	header:Destroy(); sw:Destroy(); dice:Destroy()
+	-- 1) where the egg stands: on the ground in front of you, facing the camera
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local look = camera.CFrame.LookVector
+	look = Vector3.new(look.X, 0, look.Z)
+	look = if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
+	local origin = if root then root.Position else camera.CFrame.Position + look * 8
+	local spot = origin + look * 9
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character }
+	params.RespectCanCollide = true
+	local hit = workspace:Raycast(spot + Vector3.new(0, 12, 0), Vector3.new(0, -40, 0), params)
+	local ground = if hit then hit.Position else Vector3.new(spot.X, origin.Y - 3, spot.Z)
+	local base = CFrame.lookAt(ground, ground - look) -- the egg's front faces you
 
-	-- 2) the egg (or sprout) rolls size + odds
-	local eggEmoji = if isDecor then "🌱" else "🥚"
-	local egg = text(stage, 190, nil, { Position = UDim2.fromScale(0.5, 0.53), Text = eggEmoji, ZIndex = 4 })
-	local eggScale = Instance.new("UIScale")
-	eggScale.Scale = 0
-	eggScale.Parent = egg
-	TweenService:Create(eggScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	local odds = text(stage, 70, Color3.fromRGB(120, 210, 255), { Position = UDim2.fromScale(0.5, 0.24), Text = "[1 in 1]", ZIndex = 4 })
-	local sizeLabel = text(stage, 60, LUCK_GREEN, { Position = UDim2.fromScale(0.5, 0.82), Text = "", ZIndex = 4 })
-	local finalOdds = math.max(1, math.floor(tonumber(catch.TotalOneIn) or 1))
-	local cycle = {}
-	if isDecor then
-		for _, r in Config.RARITY_ORDER do table.insert(cycle, r) end
-	else
-		for _, s in Config.Sizes do table.insert(cycle, s.Name) end
-	end
-	local finalWord = if isDecor then (catch.Rarity or "Common") else (catch.Size or "Normal")
-	local dur = 2.2
-	t0 = os.clock()
-	local nextTick = 0
-	while os.clock() - t0 < dur do
-		local p = (os.clock() - t0) / dur
-		egg.Rotation = math.sin(os.clock() * (10 + p * 25)) * (6 + p * 16)
-		if isDecor then eggScale.Scale = 1 + p * 0.5 end
-		-- odds count up (ease out) to the real number
-		local shown = math.max(1, math.floor(finalOdds ^ (1 - (1 - p) ^ 2)))
-		odds.Text = "[" .. oneInText(shown):gsub("^$", "1 in 1") .. "]"
-		-- the size / rarity word flicks by, slowing down
-		if os.clock() >= nextTick then
-			nextTick = os.clock() + 0.05 + p * p * 0.3
-			sizeLabel.Text = string.upper(cycle[math.random(#cycle)])
-			Sfx.Play("Pop", 1.2 + p * 0.6, 0.25)
+	stageFolder = Instance.new("Folder")
+	stageFolder.Name = "CatchStage"
+	stageFolder.Parent = workspace
+	local egg = EggModels.Build(typ, kind, base)
+	local eggH = EggModels.HEIGHT
+	local scale = 0.05
+	pcall(function() egg:ScaleTo(scale) end)
+	egg.Parent = stageFolder
+	hideCharacter(true)
+
+	-- 2) camera: lock and zoom out to frame the egg; it keeps backing off as the egg grows
+	local rayColor = if isDecor then rarityColor(catch.Rarity) else Color3.fromRGB(255, 240, 170)
+	local rays, placeRays = worldRays(stageFolder, base, rayColor, eggH * 2.4)
+	local tilt = 0 -- egg wobble angle (radians)
+	local camDist = eggH * 0.9
+	local wantDist = eggH * 2.3
+	if camConn then camConn:Disconnect() end
+	savedFov = savedFov or camera.FieldOfView
+	camera.CameraType = Enum.CameraType.Scriptable
+	TweenService:Create(camera, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { FieldOfView = 50 }):Play()
+	camConn = RunService.RenderStepped:Connect(function(dt)
+		local s = math.max(scale, 0.3)
+		camDist += (wantDist * s ^ 0.6 - camDist) * (1 - math.exp(-dt * 4)) -- backs off slower than the egg grows, so it LOOKS bigger
+		local focus = ground + Vector3.new(0, eggH * s * 0.55, 0)
+		local pos = focus - look * camDist + Vector3.new(0, camDist * 0.38, 0)
+		local cf = CFrame.lookAt(pos, focus)
+		if shake > 0 then
+			shake = math.max(0, shake - dt * 3)
+			cf *= CFrame.Angles((math.random() - 0.5) * shake * 0.04, (math.random() - 0.5) * shake * 0.04, 0)
 		end
-		task.wait()
+		camera.CFrame = cf
+		if egg.Parent then egg:PivotTo(base * CFrame.Angles(0, 0, tilt)) end
+		if rays.Parent then placeRays(CFrame.lookAt(focus + look * eggH * s * 1.2, focus + look * eggH * s * 2), eggH * s * 1.15) end
+	end)
+
+	-- anything between the camera and the egg (flowers, signs, trees) fades out so the egg is never hidden
+	local faded = {}
+	task.spawn(function()
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Exclude
+		rp.RespectCanCollide = false
+		while stageFolder and stageFolder.Parent do
+			local ignore = { stageFolder, player.Character }
+			local from = camera.CFrame.Position
+			local s = math.max(scale, 0.3)
+			for _, h in { 0.25, 0.55, 0.9 } do
+				for _, side in { -0.4, 0, 0.4 } do
+					local to = ground + Vector3.new(0, eggH * s * h, 0) + camera.CFrame.RightVector * eggH * s * side
+					for _ = 1, 6 do
+						rp.FilterDescendantsInstances = ignore
+						local r = workspace:Raycast(from, to - from, rp)
+						if not r then break end
+						local p = r.Instance
+						if p:IsA("BasePart") and faded[p] == nil and p ~= workspace.Terrain then
+							faded[p] = p.LocalTransparencyModifier
+							p.LocalTransparencyModifier = 0.85
+						end
+						table.insert(ignore, p)
+					end
+				end
+			end
+			task.wait(0.15)
+		end
+		for p, v in faded do if p.Parent then p.LocalTransparencyModifier = v end end
+	end)
+
+	local function tweenScale(to: number, dur: number)
+		local from = scale
+		local t0 = os.clock()
+		while true do
+			local p = math.min(1, (os.clock() - t0) / dur)
+			local e = 1 - (1 - p) ^ 3
+			-- a little overshoot like a Back ease
+			e += math.sin(p * math.pi) * 0.12
+			scale = from + (to - from) * e
+			pcall(function() egg:ScaleTo(math.max(scale, 0.02)) end)
+			if p >= 1 then break end
+			task.wait()
+		end
+		scale = to
+		pcall(function() egg:ScaleTo(to) end)
 	end
-	odds.Text = "[" .. (if finalOdds > 1 then oneInText(finalOdds) else "1 in 1") .. "]"
-	sizeLabel.Text = string.upper(finalWord)
-	sizeLabel.TextColor3 = if isDecor then rarityColor(finalWord) else LUCK_GREEN
+	local function wobble(dur: number, amp: number, speed: number)
+		local t0 = os.clock()
+		local nextPop = 0
+		while os.clock() - t0 < dur do
+			local p = (os.clock() - t0) / dur
+			tilt = math.sin(os.clock() * speed) * math.rad(amp) * (0.4 + p * 0.6)
+			if os.clock() >= nextPop then
+				nextPop = os.clock() + 0.12
+				Sfx.Play("Pop", 0.9 + p * 0.5, 0.18)
+			end
+			task.wait()
+		end
+		tilt = 0
+	end
+	local function burst()
+		local f = frame(gui, { BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.35, Size = UDim2.fromScale(1, 1), ZIndex = 8 })
+		TweenService:Create(f, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
+		task.delay(0.32, f.Destroy, f)
+		shake = 1
+		smokePoof(ground + Vector3.new(0, eggH * scale * 0.5, 0), 0.6 * scale)
+	end
+
+	-- the egg pops in
+	Sfx.Play("Pop", 0.7, 0.6)
+	tweenScale(1, 0.45)
+
+	-- odds above the egg
+	local speciesOdds = math.max(1, math.floor(tonumber(catch.SpeciesOneIn or catch.OneIn) or 1))
+	local finalOdds = math.max(speciesOdds, math.floor(tonumber(catch.TotalOneIn) or speciesOdds))
+	local odds = text(stage, 74, Color3.new(1, 1, 1), { Position = UDim2.fromScale(0.5, 0.2), Text = "[1 in " .. Econ.Short(speciesOdds) .. "]", ZIndex = 4 })
+	local og = Instance.new("UIGradient")
+	og.Color = two(Color3.fromRGB(170, 240, 255), Color3.fromRGB(90, 170, 255))
+	og.Rotation = 90
+	og.Parent = odds
+	local function setOdds(n: number)
+		odds.Text = "[1 in " .. Econ.Short(math.max(1, math.floor(n))) .. "]"
+		local s = odds:FindFirstChild("Pop") or Instance.new("UIScale")
+		s.Name = "Pop"
+		s.Parent = odds
+		s.Scale = 1.35
+		TweenService:Create(s, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	end
 	task.wait(0.35)
 
-	-- 3) crack!
-	for i = 1, 6 do
-		egg.Rotation = if i % 2 == 0 then 18 else -18
-		task.wait(0.05)
+	-- 3) the tiers: shake, flash, grow, new word, odds go up
+	local steps = {}
+	if typ == "Critter" then
+		local idx, normal = 3, 3
+		for i, s in Config.Sizes do
+			if s.Name == catch.Size then idx = i end
+			if s.Name == "Normal" then normal = i end
+		end
+		if idx > normal then
+			for i = normal + 1, idx do
+				table.insert(steps, { word = Config.Sizes[i].Name, scale = 1 + 0.34 * (i - normal), odds = speciesOdds * (Config.Sizes[i].OneIn or 1) })
+			end
+		elseif idx < normal then
+			for i = normal - 1, idx, -1 do
+				table.insert(steps, { word = Config.Sizes[i].Name, scale = 1 - 0.16 * (normal - i), odds = speciesOdds })
+			end
+		end
+	elseif isDecor then
+		local rank = 1
+		for i, r in Config.RARITY_ORDER do if r == catch.Rarity then rank = i end end
+		for i = 2, rank do
+			local r = Config.RARITY_ORDER[i]
+			table.insert(steps, { word = r, scale = 1 + 0.22 * (i - 1), odds = speciesOdds, seq = two(rarityColor(r):Lerp(Color3.new(1, 1, 1), 0.4), rarityColor(r)) })
+		end
 	end
-	flash()
-	Sfx.Play("Perfect", 1, 0.7)
-	egg:Destroy(); odds:Destroy(); sizeLabel:Destroy()
+	if catch.Mutation and mutColor then
+		local last = steps[#steps]
+		table.insert(steps, { word = catch.Mutation, scale = (last and last.scale or 1) + 0.15, odds = finalOdds, mutation = true,
+			seq = two(mutColor:Lerp(Color3.new(1, 1, 1), 0.45), mutColor) })
+	end
+	if #steps > 0 then steps[#steps].odds = finalOdds end
 
-	-- 4) the reveal
-	rays(mutColor or rarityColor(catch.Rarity))
-	local hero = text(stage, 170, nil, { Position = UDim2.fromScale(0.5, 0.52), Text = catch.Emoji or "🐥", ZIndex = 4 })
-	local heroScale = Instance.new("UIScale")
-	heroScale.Scale = 0
-	heroScale.Parent = hero
-	TweenService:Create(heroScale, TweenInfo.new(0.5, Enum.EasingStyle.Back), { Scale = if isDecor then 1 else math.clamp(Config.CritterScale(catch.Size) ^ 0.5, 0.8, 1.5) }):Play()
-	if catch.Mutation then
-		pop("✨ " .. string.upper(catch.Mutation) .. " ✨", 44, mutColor, 0.14)
+	local word
+	for i, st in steps do
+		wobble(if quick then 0.4 else 0.55 + i * 0.05, 9 + i * 3, 22 + i * 3)
+		burst()
+		Sfx.Play("Perfect", 0.9 + i * 0.08, 0.45)
+		if word then word:Destroy() end
+		word = gradientWord(string.upper(st.word), 64, st.seq or TIER_LOOK[st.word] or two(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)), 0.84)
+		setOdds(st.odds)
+		if st.mutation then
+			for _, p in egg:GetDescendants() do
+				if p:IsA("BasePart") and p.Name == "V" then p.Color = p.Color:Lerp(mutColor, 0.55) end
+			end
+		end
+		tweenScale(st.scale, 0.3)
+		task.wait(0.3)
 	end
+
+	-- 4) hatch: one big shake, poof, the real model
+	wobble(if quick then 0.45 else 0.8, 16, 34)
+	local finalScale = scale
+	local center = ground + Vector3.new(0, eggH * finalScale * 0.5, 0)
+	burst()
+	flash()
+	smokePoof(center, 1.4 * finalScale)
+	Sfx.Play("Catch")
+	if word then word:Destroy() end
+	odds:Destroy()
+	egg:Destroy()
+
+	local prize = buildPrize(catch, base)
+	local spinConn
+	if prize then
+		-- as tall as the egg was (a bit less), standing on the ground where it stood
+		local _, size = prize:GetBoundingBox()
+		local goal = eggH * finalScale * (if quick then 0.75 else 0.95)
+		local k = goal / math.max(size.X, size.Y, size.Z, 0.1)
+		pcall(function() prize:ScaleTo(prize:GetScale() * k) end)
+		prize.Parent = stageFolder
+		local cf, sz = prize:GetBoundingBox()
+		local lift = ground.Y - (cf.Position.Y - sz.Y / 2)
+		local pivot0 = prize:GetPivot() + Vector3.new(0, lift, 0)
+		prize:PivotTo(pivot0)
+		local t0 = os.clock()
+		spinConn = RunService.RenderStepped:Connect(function()
+			if not prize.Parent then return end
+			local t = os.clock() - t0
+			prize:PivotTo(CFrame.new(pivot0.Position + Vector3.new(0, math.abs(math.sin(t * 2.2)) * 0.15 * finalScale, 0))
+				* pivot0.Rotation * CFrame.Angles(0, math.sin(t * 0.9) * 0.5, 0))
+		end)
+	end
+
+	-- 5) the labels (name, rarity, odds, what it gives)
+	if catch.Mutation then pop("✨ " .. string.upper(catch.Mutation) .. " ✨", 44, mutColor, 0.14) end
 	pop(string.upper(catch.Name or "?"), 84, nil, if catch.Mutation then 0.23 else 0.2)
 	local tierLine = '<font color="' .. hex(rarityColor(catch.Rarity)) .. '">' .. (catch.Rarity or "Common") .. "</font>"
-	if catch.SpeciesOneIn and catch.SpeciesOneIn > 1 then tierLine ..= "  ·  " .. oneInText(catch.SpeciesOneIn) end
-	if catch.Mutation and catch.OneIn then tierLine ..= '  ·  <font color="' .. catch.MutationColor .. '">' .. catch.Mutation .. " " .. oneInText(catch.OneIn) .. "</font>" end
+	if finalOdds > 1 then tierLine ..= "  ·  " .. oneInText(finalOdds) end
 	pop(tierLine, 40, nil, if catch.Mutation then 0.31 else 0.29, 0.1)
-	if isDecor then
+	if typ == "Bug" then
+		pop("+" .. math.max(1, math.floor(tonumber(catch.Gain) or 1)) .. " 👅", 84, Color3.fromRGB(255, 120, 170), 0.8, 0.15)
+	elseif typ == "Item" then
+		local line = ITEM_LINES[catch.Kind] or ""
+		if catch.Seconds and line ~= "" then line ..= "  ·  " .. string.format("%d:%02d", catch.Seconds // 60, catch.Seconds % 60) end
+		if catch.Kind == "CoinBag" then line = (catch.Text or ""):gsub("^💰 ", "") end
+		pop(string.upper(line), 52, LUCK_GREEN, 0.8, 0.15)
+	elseif isDecor then
 		if catch.Outcome == "dupe" then
 			pop("Already have it: +" .. Econ.Short(catch.Value or 0) .. " coins", 52, Color3.fromRGB(255, 222, 60), 0.78, 0.2)
 		else
@@ -493,87 +797,15 @@ local function hatch(catch)
 		end
 	else
 		if catch.Size and catch.Size ~= "Normal" then
-			pop(string.upper(catch.Size) .. (if catch.SizeOneIn and catch.SizeOneIn > 3 then "  (" .. oneInText(catch.SizeOneIn) .. ")" else ""), 36, Color3.fromRGB(255, 230, 140), 0.71, 0.15)
+			gradientWord(string.upper(catch.Size), 44, TIER_LOOK[catch.Size] or two(Color3.new(1, 1, 1), Color3.new(1, 1, 1)), 0.71)
 		end
 		pop(rateText(catch.Rate), 66, LUCK_GREEN, 0.8, 0.2)
 		if catch.Perfect then pop("PERFECT YOINK!", 30, Color3.fromRGB(255, 222, 60), 0.37, 0.25) end
 	end
-	Sfx.Play("Catch")
-	waitForClick(8)
-	finish()
-end
-
----------------------------------------------------------------- quick wins (bugs, items)
-local ITEM_LINES = {
-	LuckyClover = "x2 MUTATION LUCK", SpeedyFly = "SUPER SPEED", MagnetMoth = "AUTO-TUGS BUGS",
-	StickyHoney = "NEXT CATCH WINS ITSELF",
-}
-local function quickWin(catch)
-	busy = true
-	luckLabel.Visible, tierLabel.Visible = false, false
-	stageScale.Scale = screenScale()
-	if catch.Type == "Bug" then
-		-- roll: the bug bobs in a glow while the tongue number spins, slows down and lands
-		local gain = math.max(1, math.floor(tonumber(catch.Gain) or 1))
-		local glowColor = rarityColor(catch.Rarity)
-		local sp = sparkles(glowColor)
-		sp.Position = UDim2.fromScale(0.5, 0.36)
-		local bug = text(stage, 110, nil, { Position = UDim2.fromScale(0.5, 0.36), Text = catch.Emoji or "🐞", ZIndex = 4 })
-		local name = '<font color="' .. hex(glowColor) .. '">' .. string.upper(catch.Rarity or "Common") .. "</font>  " .. string.upper(catch.Name or "Bug")
-		if catch.OneIn and catch.OneIn > 1 then name ..= "  ·  " .. oneInText(catch.OneIn) end
-		pop(name, 38, nil, 0.5, 0.05)
-		local num = text(stage, 104, Color3.fromRGB(255, 120, 170), { Position = UDim2.fromScale(0.5, 0.62), Text = "+1 👅", ZIndex = 4 })
-		local numScale = Instance.new("UIScale")
-		numScale.Parent = num
-		local hi = math.max(gain * 2, 5)
-		local t0, dur, nextTick = os.clock(), 1.0, 0
-		while os.clock() - t0 < dur do
-			local p = (os.clock() - t0) / dur
-			bug.Position = UDim2.fromScale(0.5, 0.36 - math.abs(math.sin(p * math.pi * 4)) * 0.025)
-			if os.clock() >= nextTick then
-				nextTick = os.clock() + 0.04 + p * p * 0.18
-				num.Text = "+" .. math.random(1, hi) .. " 👅"
-				Sfx.Play("Pop", 1.3 + p * 0.5, 0.2)
-			end
-			task.wait()
-		end
-		num.Text = "+" .. gain .. " 👅"
-		numScale.Scale = 1.5
-		TweenService:Create(numScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-		Sfx.Play("Perfect", 1.2, 0.5)
-		task.wait(0.9)
-	else
-		local line = ITEM_LINES[catch.Kind] or ""
-		if catch.Seconds and line ~= "" then
-			line ..= "  ·  " .. string.format("%d:%02d", catch.Seconds // 60, catch.Seconds % 60)
-		end
-		if catch.Kind == "CoinBag" then line = (catch.Text or ""):gsub("^💰 ", "") end
-		-- roll (session 29): power-ups spin through the possibilities like a slot machine, then land
-		do
-			local ROLL = { "🍀", "⚡", "🧲", "🍯", "💰", "🦟", "⭐" }
-			local sp = sparkles(Color3.fromRGB(255, 230, 120))
-			sp.Position = UDim2.fromScale(0.5, 0.4)
-			local spin = text(stage, 120, nil, { Position = UDim2.fromScale(0.5, 0.4), Text = ROLL[1], ZIndex = 4 })
-			local t0, dur, nextTick, k = os.clock(), 0.9, 0, 1
-			while os.clock() - t0 < dur do
-				local p = (os.clock() - t0) / dur
-				if os.clock() >= nextTick then
-					nextTick = os.clock() + 0.04 + p * p * 0.2
-					k = k % #ROLL + 1
-					spin.Text = ROLL[k]
-					Sfx.Play("Pop", 1.2 + p * 0.6, 0.2)
-				end
-				spin.Position = UDim2.fromScale(0.5, 0.4 - math.abs(math.sin(p * math.pi * 3)) * 0.02)
-				task.wait()
-			end
-			spin:Destroy()
-			Sfx.Play("Perfect", 1.1, 0.5)
-		end
-		pop(catch.Emoji or "⭐", 120, nil, 0.4)
-		pop(string.upper(catch.Name or "") .. "!", 72, typeof(catch.Color) == "Color3" and catch.Color or nil, 0.56, 0.05)
-		pop(string.upper(line), 46, LUCK_GREEN, 0.66, 0.1)
-		task.wait(1.6)
-	end
+	waitForClick(if quick then 2.2 else 8)
+	if spinConn then spinConn:Disconnect() end
+	if stageFolder then stageFolder:Destroy(); stageFolder = nil end
+	hideCharacter(false)
 	finish()
 end
 
@@ -582,11 +814,7 @@ function CatchCinema.EndTug(won: boolean, catch)
 		finish()
 		return
 	end
-	if catch.Type == "Critter" or catch.Type == "Decor" then
-		task.spawn(hatch, catch)
-	else
-		task.spawn(quickWin, catch)
-	end
+	task.spawn(hatch, catch)
 end
 
 -- Studio preview (UIController's Z key used the old reveal)
