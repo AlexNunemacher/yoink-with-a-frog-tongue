@@ -185,6 +185,26 @@ for _, n in { "BugJar", "DecorCrate" } do
 end
 local later = pg.MenuStarterPack.Fenetre.Corps:FindFirstChild("PlusTardBouton")
 if later then later.Activated:Connect(function() menus.MenuStarterPack.Close() end) end
+-- v162c (owner: "extend the menu so the black bar is in whitespace"): the dark pill under the header moves into the
+-- body; a UIPadding pushes the body's content down by the same amount and the window grows to fit
+for menuName, pillName in { MenuCritters = "Capacite", MenuStarterPack = "Minuteur", MenuCoachCricket = "Citation" } do
+	local fen = pg[menuName]:FindFirstChild("Fenetre")
+	local pill = fen and fen:FindFirstChild(pillName)
+	if not pill or fen:GetAttribute("Grown") then continue end
+	fen:SetAttribute("Grown", true)
+	local grow = if menuName == "MenuCritters" then 34 else 30
+	local corps = fen.Corps
+	fen.Size += UDim2.fromOffset(0, grow)
+	corps.Size += UDim2.fromOffset(0, grow)
+	local lis = fen:FindFirstChild("LisereCorps")
+	if lis then lis.Size += UDim2.fromOffset(0, grow) end
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, grow)
+	pad.Parent = corps
+	local damier = corps:FindFirstChild("Damier")
+	if damier then damier.Position = UDim2.fromOffset(0, -grow); damier.Size = UDim2.new(1, 0, 1, grow) end
+	pill.Position = UDim2.new(0.5, 0, 0, corps.Position.Y.Offset + 10 + grow / 2)
+end
 local codesRow = pg.MenuSettings.Fenetre.Corps.Liste:FindFirstChild("Ligne_Codes")
 if codesRow and codesRow:FindFirstChild("OuvrirCodes") then
 	codesRow.OuvrirCodes.Activated:Connect(function() open("MenuCodes") end)

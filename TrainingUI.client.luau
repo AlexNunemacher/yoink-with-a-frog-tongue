@@ -544,7 +544,8 @@ do
 	local sign = padModel and padModel:FindFirstChild("PadSign", true)
 	local lbl = sign and sign:FindFirstChildWhichIsA("TextLabel")
 	if lbl then
-		lbl.Text = '💪 STRENGTH PAD\n<font color="#FFE14A">Stand here + lick = get STRONGER!</font>\n<font size="18">Strong frogs are LUCKIER + every lick pays coins</font>'
+		-- v162c (owner: "condense the text ... to like 4 words")
+		lbl.Text = 'LICK TO GET <font color="#FFE14A">STRONGER!</font>'
 	end
 end
 
