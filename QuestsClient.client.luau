@@ -29,6 +29,19 @@ local ClaimQuest = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Claim
 
 local W, PAD = 771, 12
 local ROW_H = 72
+-- v162b (owner: "extend the menu so the black bar is in whitespace"): the timer pill sat on the header seam; it now
+-- sits inside the body, everything below moves down TOP and the window grows by the same amount
+local GROW = 30
+local TOP = 24 + GROW
+if not fen:GetAttribute("Grown") then
+	fen:SetAttribute("Grown", true)
+	fen.Size += UDim2.fromOffset(0, GROW)
+	corps.Size += UDim2.fromOffset(0, GROW)
+	local lis = fen:FindFirstChild("LisereCorps")
+	if lis then lis.Size += UDim2.fromOffset(0, GROW) end
+	local pill = fen:FindFirstChild("Minuteur")
+	if pill then pill.Position = UDim2.new(0.5, 0, 0, 78 + 10 + pill.Size.Y.Offset / 2) end
+end
 local busy = false
 
 local function hex(c: Color3) return string.format("#%02X%02X%02X", c.R * 255, c.G * 255, c.B * 255) end
@@ -39,7 +52,8 @@ local rows = {}
 for i = 1, 3 do
 	local r = corps:FindFirstChild("Quete_" .. i) or UI.StudPanel(corps, {
 		Name = "Quete_" .. i, Gradient = "blue", Size = UDim2.fromOffset(W, ROW_H),
-		Position = UDim2.fromOffset(PAD, 24 + (i - 1) * (ROW_H + 8)), ZIndex = 3 })
+		Position = UDim2.fromOffset(PAD, TOP + (i - 1) * (ROW_H + 8)), ZIndex = 3 })
+	r.Position = UDim2.fromOffset(PAD, TOP + (i - 1) * (ROW_H + 8))
 	local icon = r:FindFirstChild("Emoji") or UI.Text(r, "", { Name = "Emoji", Size = UDim2.fromOffset(54, 54),
 		Position = UDim2.new(0, 38, 0.5, 0), Max = 48, ZIndex = 6, Thickness = 0 })
 	local title = r:FindFirstChild("Titre") or UI.Text(r, "", { Name = "Titre", AnchorPoint = Vector2.new(0, 0),
@@ -59,7 +73,7 @@ for i = 1, 3 do
 end
 
 -- rewards header: "REWARDS" + overall bar "2/3 done"
-local rTop = 24 + 3 * (ROW_H + 8) + 2
+local rTop = TOP + 3 * (ROW_H + 8) + 2
 local rHead = corps:FindFirstChild("RewardsHeader") or Instance.new("Frame")
 rHead.Name = "RewardsHeader"
 rHead.BackgroundTransparency = 1
