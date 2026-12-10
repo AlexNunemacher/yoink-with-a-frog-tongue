@@ -88,6 +88,8 @@ local function openChestInWorld()
 		lock.Transparency = 1
 		for _, k in lock:GetDescendants() do if k:IsA("BasePart") then k.Transparency = 1 end end -- the keyhole
 	end
+	local padlock = chest:FindFirstChild("Padlock") -- v162 Blender padlock (body + keyhole meshes)
+	for _, k in (padlock and padlock:GetDescendants() or {}) do if k:IsA("BasePart") then k.Transparency = 1 end end
 	local lid = chest:FindFirstChild("Lid")
 	if lid and lid:IsA("BasePart") and not lid:GetAttribute("Opened") then
 		lid:SetAttribute("Opened", true)
@@ -97,6 +99,14 @@ local function openChestInWorld()
 		local pivot = CFrame.new(back.Position.X, hinge, back.Position.Z) * lid.CFrame.Rotation
 		local rel = pivot:Inverse() * lid.CFrame
 		TweenService:Create(lid, TweenInfo.new(0.6, Enum.EasingStyle.Back), { CFrame = pivot * CFrame.Angles(math.rad(-70), 0, 0) * rel }):Play()
+		-- v162: the Blender chest's lid is several meshes (wood, gold bands, hasp) in LidParts: they swing with it
+		local extra = chest:FindFirstChild("LidParts")
+		for _, p in (extra and extra:GetDescendants() or {}) do
+			if p:IsA("BasePart") then
+				local r = pivot:Inverse() * p.CFrame
+				TweenService:Create(p, TweenInfo.new(0.6, Enum.EasingStyle.Back), { CFrame = pivot * CFrame.Angles(math.rad(-70), 0, 0) * r }):Play()
+			end
+		end
 	end
 end
 
