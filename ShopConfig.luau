@@ -222,7 +222,7 @@ function ShopConfig.Featured(data, now: number): string?
 	end
 	if not bought.BigFrogBundle and (data.Tutorial or 0) >= 8 then return "BigFrogBundle" end
 	-- v163b: after the Big Frog Bundle (or from the 7th island) comes the Cosmic Frog Bundle
-	if not bought.CosmicBundle and (bought.BigFrogBundle or (data.Tongue or 0) >= 7_000_000) then return "CosmicBundle" end
+	if not bought.CosmicBundle and (bought.BigFrogBundle or (data.Tongue or 0) >= 1_900_000) then return "CosmicBundle" end
 	return nil
 end
 function ShopConfig.HasPass(data, pass: string): boolean

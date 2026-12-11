@@ -21,30 +21,37 @@ local EconomyConfig = {}
 -- Gate = tongue needed. BugGain = tongue per normal bug there (Golden x5).
 -- CritterRate = coins/s of a Common critter there (Uncommon x2, Rare x4, Epic x10, Legendary x30).
 -- Strength = the Strength a player usually has on arrival (tug difficulty is tuned to it).
--- v163b (owner: "rebalance the game so that it takes 30 hours total to beat"): every gate and evolution re-fitted
+-- v163b (owner: "rebalance the game so that it takes 30 hours total to beat"): first 30-hour fit (replaced by v163c):
 -- with PacingSim (average player, active play) to: Garden 4 min, Farm 12, Jungle 29, Bullfrog 46, Safari 1h07,
 -- King 1h49, Arctic 2h18, Desert 3h17, Cosmic 4h19, Haunted 4h57, Reef 6h55, Dino 9h29, Magma Frog 11h05,
 -- Circus 12h35, Magma Forge 15h53, Sakura 20h02, Nebula 24h45, Celestial Frog 27h06, Celestial Kingdom 29h55 (= beaten).
+-- v163c (owner: "make it easier so each area scales ... 5 or 10 minutes to beat the first 2 and have it take longer later"):
+-- PacingSim fixed (it averaged every island's themed bugs into every zone, so it thought bugs gave ~2.6x more tongue
+-- than they do: the owner saw ~2000 a bug in the Arctic and 2+ hours to the Desert). Re-fitted to a curve where each
+-- area takes ~1.4x longer than the one before (gates grow ~5-6x per island, like top simulators' 4-5x early on):
+-- Garden 5 min, Farm 11, Jungle 21, Bullfrog 28, Safari 36, King 46, Arctic 57, Desert 1h28, Cosmic 1h48,
+-- Haunted 2h10, Reef 3h11, Dino 4h37, Magma Frog 5h34, Circus 6h38, Magma Forge 9h28, Sakura 13h23, Nebula 18h51,
+-- Celestial Frog 23h40, Celestial Kingdom 29h48 (= beaten).
 EconomyConfig.Zones = {
 	{ Name = "Lily Marsh", Gate = 0, BugGain = 1, CritterRate = 1, Strength = 1 },
 	-- gates x2.5 on 2026-12-08: bugs now give 1-20 tongue each (avg ~2.5), so the old gates came too fast
-	{ Name = "Garden", Gate = 440, BugGain = 3, CritterRate = 4, Strength = 30 },
+	{ Name = "Garden", Gate = 300, BugGain = 3, CritterRate = 4, Strength = 30 },
 	-- gates (2026-12-08 v2): Garden 250 -> Farm 750 (x3), then ~x7-8 per zone
 	-- session 35 (15-hour game): Farm 750 -> 1.5K, Jungle 6K -> 15K, Safari 50K -> 150K, Arctic 400K -> 2M
-	{ Name = "Farm", Gate = 3_100, BugGain = 10, CritterRate = 16, Strength = 300 },
-	{ Name = "Jungle", Gate = 24_000, BugGain = 30, CritterRate = 65, Strength = 3_000 },
-	{ Name = "Safari", Gate = 210_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
-	{ Name = "Arctic", Gate = 1_800_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
+	{ Name = "Farm", Gate = 1_700, BugGain = 10, CritterRate = 16, Strength = 300 },
+	{ Name = "Jungle", Gate = 8_700, BugGain = 30, CritterRate = 65, Strength = 3_000 },
+	{ Name = "Safari", Gate = 50_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
+	{ Name = "Arctic", Gate = 330_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
 	-- v158: 9 new islands up the spiral. Gates x6, bugs x3, critters x4 per island.
-	{ Name = "Sunscorch Desert", Gate = 7_000_000, BugGain = 810, CritterRate = 4_200, Strength = 3_000_000 },
-	{ Name = "Haunted Hollow", Gate = 40_000_000, BugGain = 2_400, CritterRate = 17_000, Strength = 30_000_000 },
-	{ Name = "Coral Reef", Gate = 190_000_000, BugGain = 7_300, CritterRate = 67_000, Strength = 300_000_000 },
-	{ Name = "Dino Valley", Gate = 790_000_000, BugGain = 22_000, CritterRate = 270_000, Strength = 3_000_000_000 },
-	{ Name = "Candy Circus", Gate = 3_500_000_000, BugGain = 66_000, CritterRate = 1_070_000, Strength = 30_000_000_000 },
-	{ Name = "Magma Forge", Gate = 14_000_000_000, BugGain = 200_000, CritterRate = 4_300_000, Strength = 300_000_000_000 },
-	{ Name = "Sakura Temple", Gate = 54_000_000_000, BugGain = 600_000, CritterRate = 17_000_000, Strength = 3_000_000_000_000 },
-	{ Name = "Cosmic Nebula", Gate = 190_000_000_000, BugGain = 1_800_000, CritterRate = 69_000_000, Strength = 30_000_000_000_000 },
-	{ Name = "Celestial Kingdom", Gate = 760_000_000_000, BugGain = 5_400_000, CritterRate = 275_000_000, Strength = 300_000_000_000_000 },
+	{ Name = "Sunscorch Desert", Gate = 1_900_000, BugGain = 810, CritterRate = 4_200, Strength = 3_000_000 },
+	{ Name = "Haunted Hollow", Gate = 12_000_000, BugGain = 2_400, CritterRate = 17_000, Strength = 30_000_000 },
+	{ Name = "Coral Reef", Gate = 64_000_000, BugGain = 7_300, CritterRate = 67_000, Strength = 300_000_000 },
+	{ Name = "Dino Valley", Gate = 290_000_000, BugGain = 22_000, CritterRate = 270_000, Strength = 3_000_000_000 },
+	{ Name = "Candy Circus", Gate = 1_500_000_000, BugGain = 66_000, CritterRate = 1_070_000, Strength = 30_000_000_000 },
+	{ Name = "Magma Forge", Gate = 7_600_000_000, BugGain = 200_000, CritterRate = 4_300_000, Strength = 300_000_000_000 },
+	{ Name = "Sakura Temple", Gate = 33_000_000_000, BugGain = 600_000, CritterRate = 17_000_000, Strength = 3_000_000_000_000 },
+	{ Name = "Cosmic Nebula", Gate = 140_000_000_000, BugGain = 1_800_000, CritterRate = 69_000_000, Strength = 30_000_000_000_000 },
+	{ Name = "Celestial Kingdom", Gate = 960_000_000_000, BugGain = 5_400_000, CritterRate = 275_000_000, Strength = 300_000_000_000_000 },
 }
 -- session 30b: Strength TIERS. Every tier you reach makes bigger critters (Big, Huge, Giant...) more
 -- likely: +15% weight on every size above normal per tier. Shown in the gym as "NEXT TIER".
@@ -85,14 +92,14 @@ end
 -- session 35: every evolution also multiplies your mutation luck (LuckMult: Frog x1.1, Bullfrog x1.3, King x1.75, Cosmic x2.5)
 EconomyConfig.Evolutions = {
 	{ Name = "Tadpole", Tongue = 0, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1, Unlocks = { "Yoink" } },
-	{ Name = "Frog", Tongue = 440, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1.1, Unlocks = { "Super Hop" } }, -- free, at the Garden gate
+	{ Name = "Frog", Tongue = 300, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1.1, Unlocks = { "Super Hop" } }, -- free, at the Garden gate
 	-- session 35 (15-hour game): Bullfrog 6K/250K -> 18K/1M, King 400K/100M -> 1.2M/300M, Cosmic 10M/5B -> 25M/25B
-	{ Name = "Bullfrog", Tongue = 61_000, Coins = 3_900_000, TongueMult = 1.5, CoinMult = 1.5, LuckMult = 1.3, Unlocks = { "Double Jump", "Belly Flop" } },
-	{ Name = "King Frog", Tongue = 820_000, Coins = 100_000_000, TongueMult = 2.5, CoinMult = 2.25, LuckMult = 1.75, Unlocks = { "Lily Dash" } },
-	{ Name = "Cosmic Frog", Tongue = 22_000_000, Coins = 6_100_000_000, TongueMult = 4, CoinMult = 3.5, LuckMult = 2.5, Unlocks = { "Super Yoink" } },
+	{ Name = "Bullfrog", Tongue = 15_000, Coins = 550_000, TongueMult = 1.5, CoinMult = 1.5, LuckMult = 1.3, Unlocks = { "Double Jump", "Belly Flop" } },
+	{ Name = "King Frog", Tongue = 110_000, Coins = 12_000_000, TongueMult = 2.5, CoinMult = 2.25, LuckMult = 1.75, Unlocks = { "Lily Dash" } },
+	{ Name = "Cosmic Frog", Tongue = 4_700_000, Coins = 1_300_000_000, TongueMult = 4, CoinMult = 3.5, LuckMult = 2.5, Unlocks = { "Super Yoink" } },
 	-- v159: two more for the new islands (no new ability: bigger multipliers)
-	{ Name = "Magma Frog", Tongue = 1_800_000_000, Coins = 3_600_000_000_000, TongueMult = 6, CoinMult = 5, LuckMult = 3.5, Unlocks = { "x6 👅, x5 Coins, x3.5 Luck" } },
-	{ Name = "Celestial Frog", Tongue = 380_000_000_000, Coins = 4_400_000_000_000_000, TongueMult = 9, CoinMult = 7.5, LuckMult = 5, Unlocks = { "x9 👅, x7.5 Coins, x5 Luck" } },
+	{ Name = "Magma Frog", Tongue = 690_000_000, Coins = 1_100_000_000_000, TongueMult = 6, CoinMult = 5, LuckMult = 3.5, Unlocks = { "x6 👅, x5 Coins, x3.5 Luck" } },
+	{ Name = "Celestial Frog", Tongue = 420_000_000_000, Coins = 9_400_000_000_000_000, TongueMult = 9, CoinMult = 7.5, LuckMult = 5, Unlocks = { "x9 👅, x7.5 Coins, x5 Luck" } },
 }
 
 ---------------------------------------------------------------- pond (Phase 5)

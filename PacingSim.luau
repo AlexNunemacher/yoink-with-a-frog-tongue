@@ -38,14 +38,21 @@ end
 function Sim.Run(maxHours: number?, patch: ((any, any) -> ())?)
 	Econ, Y = fresh("EconomyConfig"), fresh("YoinkConfig")
 	if patch then patch(Econ, Y) end -- try numbers without editing the game: Run(30, function(E, Y) E.Zones[3].Gate = 1500 end)
-	-- bug averages (weights, gains, tugs), Golden Fly every FIRST_GOLDEN_FLY_BY bugs
-	local tw, tg, tt = 0, 0, 0
-	for name, b in Y.Bugs do
-		if b.Weight > 0 then tw += b.Weight; tg += b.Weight * b.Gain; tt += b.Weight * b.Tug end
-	end
+	-- bug averages per zone (v163c fix: zone-only bugs count only in their own zone, like YoinkService spawns them;
+	-- before, every themed bug was averaged in everywhere, which made the average bug ~2.6x too rich)
+	-- Golden Fly every FIRST_GOLDEN_FLY_BY bugs
 	local n = Econ.FIRST_GOLDEN_FLY_BY
-	local avgGain = ((n - 1) * tg / tw + Y.Bugs.GoldenFly.Gain) / n
-	local avgTug = tt / tw
+	local zoneAvg = {}
+	local function bugAvg(z)
+		if zoneAvg[z] then return zoneAvg[z][1], zoneAvg[z][2] end
+		local tw, tg, tt = 0, 0, 0
+		for name, b in Y.Bugs do
+			if b.Weight > 0 and (not b.Zone or b.Zone == z) then tw += b.Weight; tg += b.Weight * b.Gain; tt += b.Weight * b.Tug end
+		end
+		zoneAvg[z] = { ((n - 1) * tg / tw + Y.Bugs.GoldenFly.Gain) / n, tt / tw }
+		return zoneAvg[z][1], zoneAvg[z][2]
+	end
+	local avgGain, avgTug = bugAvg(1)
 	-- critter averages per zone: list of (weight, rarity)
 	local zoneCrit = {}
 	for _, c in Y.Critters do
@@ -126,6 +133,7 @@ function Sim.Run(maxHours: number?, patch: ((any, any) -> ())?)
 		if z > 1 then mark("zone" .. z, "Zone " .. z .. " " .. Econ.Zones[z].Name) end
 		if st.evo == 1 and st.tongue >= Econ.Evolutions[2].Tongue then st.evo = 2; mark("evo2", "EVOLVE: Frog (free)") end
 		-- one bug
+		avgGain, avgTug = bugAvg(z)
 		local dt = Sim.BUG_OVERHEAD + avgTug * Econ.TongueTug(st.L)
 		local gain = avgGain * Econ.BugGain(z) * Econ.Evolutions[st.evo].TongueMult
 		st.tongue += gain
