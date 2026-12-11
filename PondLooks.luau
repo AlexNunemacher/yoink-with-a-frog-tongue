@@ -293,7 +293,9 @@ function PondLooks.Apply(pond: Model, level: number, slots: number, animate: boo
 		local r = (6 + (i % 4) * 3) * k
 		local x, z = center.X + math.cos(a) * r, center.Z + math.sin(a) * r
 		local existing = flowers[i]
-		if existing and existing:IsA("MeshPart") then
+		if existing and existing:IsA("Model") then
+			existing:PivotTo(CFrame.new(x, waterY - 0.1, z) * existing:GetPivot().Rotation)
+		elseif existing and existing:IsA("MeshPart") then
 			setTo(existing, { CFrame = CFrame.new(x, waterY + 0.25, z) * existing.CFrame.Rotation }, anim)
 			local bloom = existing:FindFirstChild("Bloom")
 			if bloom then bloom.CFrame = CFrame.new(x, waterY + 0.75, z) end
@@ -305,8 +307,17 @@ function PondLooks.Apply(pond: Model, level: number, slots: number, animate: boo
 			-- v162e: the Blender lily pad (ServerStorage.SpawnKitTemplates.Lily) when it's there
 			local tpl = game:GetService("ServerStorage"):FindFirstChild("SpawnKitTemplates")
 			local lily = tpl and tpl:FindFirstChild("Lily") and tpl.Lily:FindFirstChild("Lily_Lily")
+			-- v162f: the Blender lily pad with mini pads, mushrooms and a pink blossom
+			local lilyB = tpl and tpl:FindFirstChild("LilyB")
 			local pad
-			if lily then
+			if lilyB then
+				local m = lilyB:Clone()
+				m.Name = "Flower"
+				m:PivotTo(CFrame.new(x, waterY - 0.1, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
+				m:ScaleTo(0.55)
+				m.Parent = ex
+				continue
+			elseif lily then
 				pad = lily:Clone()
 				pad.Name = "Flower"
 				pad.Size *= 0.66

@@ -295,6 +295,9 @@ end)
 local activeTongue, tugTarget
 local function fire()
 	if tugging or Cinema.Busy() or menuOpen() then return end
+	-- v162f (owner: "make it so you cant lick a critter while in the lolligym"): no yoinks while training on the pad
+	local gymHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if gymHum and gymHum:GetAttribute("GymFrozen") then return end
 	local now = os.clock()
 	local m = target
 	if now - lastFire < (if ClientDataReady then Econ.StatValue(ClientData.Get(), "TongueSpeed") else Config.COOLDOWN) then return end -- Tongue Speed stat

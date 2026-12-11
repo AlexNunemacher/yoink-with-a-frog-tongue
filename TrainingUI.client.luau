@@ -946,7 +946,8 @@ local function enter()
 	local top = candy.Position.Y + candy.Size.Y / 2
 	local low = c.Y
 	local mid = Vector3.new((c.X + candy.Position.X) / 2, (top + low) / 2 + 2, (c.Z + candy.Position.Z) / 2)
-	local camPos = mid - right * 21 - dir * 4 + Vector3.new(0, 5, 0)
+	-- v162f (owner: "zoom out the lollipop gym a little further so the whole lollipop is in view"): 21 -> 33 out
+	local camPos = mid - right * 33 - dir * 6 + Vector3.new(0, 6, 0)
 	TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{ CFrame = CFrame.lookAt(camPos, mid) }):Play()
 	paintTop(ClientData.Get())
