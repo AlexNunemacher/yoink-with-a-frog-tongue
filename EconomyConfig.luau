@@ -87,6 +87,14 @@ function EconomyConfig.BugGain(zone: number): number
 	return z.BugGain * EconomyConfig.BUG_TONGUE_MULT
 end
 
+-- v163e (owner: "dont let people take from areas that they havent unlocked"): an island is open once your tongue
+-- reaches its gate. YoinkService refuses yoinks there, YoinkClient will not aim at them, and the Magnet Moth /
+-- Auto-Yoink skip them (bugs on a locked island could be grabbed from its bridge).
+function EconomyConfig.ZoneOpen(data, zone: number?): boolean
+	local z = EconomyConfig.Zones[zone or 1]
+	return z == nil or (data and data.Tongue or 0) >= (z.Gate or 0)
+end
+
 ---------------------------------------------------------------- evolution (no reset: it costs coins, keeps everything)
 -- session 35: evolve coin costs raised (owner: "not enough"): Bullfrog 60K -> 250K, King 30M -> 100M, Cosmic 2B -> 5B
 -- session 35: every evolution also multiplies your mutation luck (LuckMult: Frog x1.1, Bullfrog x1.3, King x1.75, Cosmic x2.5)

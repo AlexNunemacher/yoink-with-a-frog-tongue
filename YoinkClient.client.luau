@@ -255,7 +255,9 @@ end
 local function pickTarget(root: BasePart, reach: number): Instance?
 	local best, bestScore = nil, math.huge
 	local pointer = if touchOnly then camera.ViewportSize / 2 else UserInputService:GetMouseLocation()
+	local snapNow = ClientData.Get()
 	local function consider(m: Instance, reach: number, bonus: number)
+		if not Econ.ZoneOpen(snapNow, m:GetAttribute("Zone") or 1) then return end -- v163e: no aiming into locked islands
 		local pos = basePos(m)
 		local dist = (pos - root.Position).Magnitude
 		if dist > reach then return end
@@ -369,6 +371,7 @@ local function fire()
 			local reason = type(res) == "table" and res.reason
 			if reason == "far" then popText(lastPos, "Too far!", WHITE); Sfx.Play("Fail") end
 			if reason == "gym" then popText(lastPos, "No catching critters in the gym!", WHITE); Sfx.Play("Fail") end -- v159
+			if reason == "locked" then popText(lastPos, "Unlock this island first!", WHITE); Sfx.Play("Fail") end -- v163e
 			return
 		end
 		-- tug-of-war starts (bugs, items, decor and critters alike)

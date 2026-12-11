@@ -391,6 +391,7 @@ local magnetPulls = {} -- [player] = { {target, from, start, glow} } up to 3 bug
 local mp_last = {} -- [player] = os.clock() of the last magnet grab
 local MAGNET_PULL = 0.8 -- seconds a bug takes to fly to you
 local MAGNET_EVERY = 1.5 -- seconds between magnet grabs (session 32: was 0.35)
+local MAGNET_RANGE = 20 -- v163e: studs past your tongue reach the Magnet Moth pulls from (was 45)
 local function buffOf(player)
 	buffs[player] = buffs[player] or {}
 	return buffs[player]
@@ -771,6 +772,7 @@ local function onYoink(player, target, stamp)
 	local pos = target:GetPivot().Position
 	local reach = Econ.ReachOf(data) + Config.REACH_LAG_MARGIN
 	if (pos - root.Position).Magnitude > reach then return { ok = false, reason = "far" } end
+	if not Econ.ZoneOpen(data, target:GetAttribute("Zone") or 1) then return { ok = false, reason = "locked" } end -- v163e
 	if target:GetAttribute("Busy") then return { ok = false, reason = "taken" } end
 	if target:GetAttribute("Type") == "Critter" and inGym(root.Position) then return { ok = false, reason = "gym" } end
 	lastYoink[player] = now
@@ -1009,10 +1011,12 @@ function YoinkService.Start(services, remoteFolder)
 						end
 					end
 					if #pulls < 3 and os.clock() - (mp_last[plr] or 0) >= MAGNET_EVERY then
-						local reach = Econ.ReachOf(pdata) + 45
+						-- v163e (owner: "give magnet moth a range and dont let it take from area you havent unlocked"):
+						-- reach + MAGNET_RANGE (was + 45, enough to empty the next island from its bridge), open islands only
+						local reach = Econ.ReachOf(pdata) + MAGNET_RANGE
 						local best, bd
 						for _, m in folder:GetChildren() do
-							if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") then
+							if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") and Econ.ZoneOpen(pdata, m:GetAttribute("Zone") or 1) then
 								local dist = (m:GetPivot().Position - root.Position).Magnitude
 								if dist <= reach and (not bd or dist < bd) then best, bd = m, dist end
 							end
@@ -1064,7 +1068,7 @@ function YoinkService.Start(services, remoteFolder)
 					local reach = Econ.ReachOf(pdata) + (if magnet then 25 else 0)
 					local best, bd
 					for _, m in folder:GetChildren() do
-						if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") then
+						if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") and Econ.ZoneOpen(pdata, m:GetAttribute("Zone") or 1) then -- v163e
 							local dist = (m:GetPivot().Position - root.Position).Magnitude
 							if dist <= reach and (not bd or dist < bd) then best, bd = m, dist end
 						end
