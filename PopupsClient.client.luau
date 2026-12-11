@@ -424,18 +424,22 @@ for name, kinds in SHOPS do
 		label(pill, "You have", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = 0 })
 		local amounts = {}
 		for i, k in kinds do
+			-- v162k (owner: "say and if a menu has both strength and coins"): "You have 🪙 12K and 💪 164M Strength"
+			if i > 1 then
+				label(pill, "and", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = i * 3 - 2 + 10 })
+			end
 			if k == "Coins" then
 				local img = Instance.new("ImageLabel")
 				img.BackgroundTransparency = 1
 				img.Image = COIN_IMG
 				img.Size = UDim2.fromOffset(28, 28)
 				img.ZIndex = 31
-				img.LayoutOrder = i * 2 - 1 + 10
+				img.LayoutOrder = i * 3 - 1 + 10
 				img.Parent = pill
 			else
-				label(pill, ICON[k], 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = i * 2 - 1 + 10 })
+				label(pill, ICON[k], 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = i * 3 - 1 + 10 })
 			end
-			amounts[k] = label(pill, "", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = i * 2 + 10 })
+			amounts[k] = label(pill, "", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = i * 3 + 10 })
 		end
 		pill.Parent = fen
 		pills[name] = { amounts = amounts, kinds = kinds }

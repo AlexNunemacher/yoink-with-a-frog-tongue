@@ -177,12 +177,29 @@ end
 local areas = {} -- { part, settings, bugs = n, critters = n }
 local points = {} -- fixed spawn points: { index, pos, typ = "Item" | "Decor", zone, bloom }
 
+-- v162k (owner: "dont let anything spawn on this bridge area, including critters and flowers and anything"):
+-- parts tagged NoSpawnZone (Map.NoSpawnZones: the docks, the boardwalk, the Garden gate landing) block every spawn
+local function inNoSpawn(pos: Vector3)
+	for _, z in CollectionService:GetTagged("NoSpawnZone") do
+		if z:IsA("BasePart") then
+			local l = z.CFrame:PointToObjectSpace(pos)
+			if math.abs(l.X) <= z.Size.X / 2 and math.abs(l.Z) <= z.Size.Z / 2 and math.abs(l.Y) <= z.Size.Y / 2 then return true end
+		end
+	end
+	return false
+end
+
 local function randomPointIn(area: BasePart, low: number, high: number)
 	local s = area.Size
-	local x = rng:NextNumber(-s.X / 2 + 2, s.X / 2 - 2)
-	local z = rng:NextNumber(-s.Z / 2 + 2, s.Z / 2 - 2)
-	local y = -s.Y / 2 + rng:NextNumber(low, high)
-	return area.CFrame * CFrame.new(x, y, z)
+	local cf
+	for _ = 1, 25 do
+		local x = rng:NextNumber(-s.X / 2 + 2, s.X / 2 - 2)
+		local z = rng:NextNumber(-s.Z / 2 + 2, s.Z / 2 - 2)
+		local y = -s.Y / 2 + rng:NextNumber(low, high)
+		cf = area.CFrame * CFrame.new(x, y, z)
+		if not inNoSpawn(cf.Position) then break end
+	end
+	return cf
 end
 
 -- spread things out: try 30 random spots and keep the one farthest from everything already in that area
@@ -1111,6 +1128,7 @@ function YoinkService.Start(services, remoteFolder)
 		return 1
 	end
 	local function addPoint(pos, typ, zone, bloom)
+		if inNoSpawn(pos) then return end
 		local pt = { index = #points + 1, pos = pos, typ = typ, zone = zone, bloom = bloom }
 		points[pt.index] = pt
 		spawnPoint(pt)
