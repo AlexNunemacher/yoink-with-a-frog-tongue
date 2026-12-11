@@ -28,7 +28,7 @@ ShopConfig.Passes = {
 	RainbowTongue = { Name = "Rainbow Tongue", Robux = 149, Id = 2115097424, Blurb = "A shiny rainbow tongue skin." },
 	BigBelly = { Name = "Big Belly", Robux = 129, Id = 2114399347, Blurb = "Carry 3 more critters at once." },
 	x2Strength = { Name = "x2 Strength Training", Robux = 199, Id = 2114441328, Blurb = "Every lollipop lick counts twice." },
-	x2Luck = { Name = "x2 Luck", Robux = 399, Id = 0, Blurb = "Rare critters and mutations x2 as likely, forever." },
+	x2Luck = { Name = "x2 Luck", Robux = 399, Id = 2121278428, Blurb = "Rare critters and mutations x2 as likely, forever." },
 }
 ShopConfig.VIP_SLOTS = 10
 ShopConfig.BIG_BELLY = 3
@@ -69,7 +69,7 @@ ShopConfig.Products = {
 	-- v163b: a late-game one-time bundle (shown once the Big Frog Bundle is bought or you reach the Sunscorch Desert).
 	-- Separately: x2 Luck 399 + 25 Lucky 169 + 3 Rainbow Jars 447 + Coin Chest 399 = 1414 -> 499 (save 64%).
 	CosmicBundle = {
-		Name = "Cosmic Frog Bundle!", Robux = 499, Id = 0, Once = true,
+		Name = "Cosmic Frog Bundle!", Robux = 499, Id = 3743458020, Once = true,
 		Contents = {
 			{ Kind = "Pass", Pass = "x2Luck" },
 			{ Kind = "Lucky", N = 25 },
