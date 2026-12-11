@@ -39,7 +39,7 @@ MovementConfig.Zones = {
 local Econ = require(script.Parent:WaitForChild("EconomyConfig"))
 local ISLANDS = {
 	-- Hub/R: the walled area (session 30b: the Farm island is bigger: 92 studs; session 32: 184 studs across)
-	{ Zone = 3, Name = "Farm", Center = Vector3.new(345, 35.8, 61), ReturnTo = Vector3.new(309, 28, 55), Hub = Vector3.new(406.8, 35.8, 50), R = 92 }, -- session 32: 4x bigger farm
+	{ Zone = 3, Name = "Farm", Center = Vector3.new(343, 35.8, 28), ReturnTo = Vector3.new(309, 28, 55), Hub = Vector3.new(406.8, 35.8, 50), R = 92 }, -- session 32: 4x bigger farm; v162x: portal moved to the open grass on the left
 	{ Zone = 4, Name = "Jungle", Center = Vector3.new(5, 85.3, 406), ReturnTo = Vector3.new(73, 83, 392), Hub = Vector3.new(16.8, 85.3, 468.9), R = 92 }, -- session 34: Farm-sized
 	{ Zone = 5, Name = "Safari", Center = Vector3.new(-308, 114.8, 311), ReturnTo = Vector3.new(-190, 107, 380), Hub = Vector3.new(-349, 114.8, 360.6), R = 92 }, -- session 34: Farm-sized
 	{ Zone = 6, Name = "Arctic", Center = Vector3.new(-470, 144.1, 0), ReturnTo = Vector3.new(-435, 136, 142), Hub = Vector3.new(-533.8, 144.1, -5.6), R = 92 }, -- session 34: Farm-sized
