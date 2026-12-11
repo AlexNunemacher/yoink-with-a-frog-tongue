@@ -47,6 +47,19 @@ local function register(m: Instance)
 		add(parts, CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0)), 2.2, 1.1)
 		return
 	end
+	-- v162s: the Blender canopy trees in the Garden: the leaf blocks rock around the top of the trunk
+	if m:IsA("Model") and m.Name == "CanopyTree" then
+		local parts = {}
+		for _, p in m:GetChildren() do
+			if p:IsA("BasePart") and p.Name:find("Leaf") then table.insert(parts, p) end
+		end
+		if #parts == 0 then return end
+		seen[m] = true
+		local piv = m:GetPivot().Position
+		local cf, size = m:GetBoundingBox()
+		add(parts, CFrame.new(piv + Vector3.new(0, size.Y * 0.45, 0)), 1.0, 0.9)
+		return
+	end
 	if m:IsA("Model") and m:GetAttribute("OverworldKit") then
 		local amp = TREES[m.Name]
 		if amp then
