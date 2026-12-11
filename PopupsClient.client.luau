@@ -88,6 +88,7 @@ local function sound(id, vol)
 	local s = Instance.new("Sound")
 	s.SoundId = id
 	s.Volume = vol or 0.5
+	s.PlaybackSpeed = 0.92 + math.random() * 0.16 -- v162s pitch shuffle: never quite the same twice
 	s.Parent = gui
 	s:Play()
 	s.Ended:Connect(function() s:Destroy() end)

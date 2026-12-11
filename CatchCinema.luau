@@ -235,6 +235,8 @@ end
 
 function CatchCinema.BeginTug(info, target: Instance?)
 	tugOn = true
+	-- v162s: the tug is the game's tense moment: MusicClient swaps to the tension cue while it lasts
+	game:GetService("SoundService"):SetAttribute("MusicMood", "Tense")
 	hideHud(true)
 	barsIn()
 	lockCamera(function()
@@ -280,6 +282,7 @@ end
 local function finish()
 	busy = false
 	tugOn = false
+	game:GetService("SoundService"):SetAttribute("MusicMood", nil) -- v162s: back to the area's music
 	luckLabel.Visible, tierLabel.Visible, continueLabel.Visible = false, false, false
 	TweenService:Create(dim, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
 	clearStage()
