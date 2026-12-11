@@ -35,6 +35,18 @@ end
 
 local function register(m: Instance)
 	if seen[m] then return end
+	-- v162l: the Blender garden bushes (hedges on the cliffs, BushSway = true): their leaves sway from the base
+	if m:IsA("Model") and m:GetAttribute("BushSway") then
+		local parts = {}
+		for _, p in m:GetChildren() do
+			if p:IsA("BasePart") and (p.Name:find("Leaf") or p.Name:find("Berry")) then table.insert(parts, p) end
+		end
+		if #parts == 0 then return end -- not streamed in yet: try again on the next scan
+		seen[m] = true
+		local cf, size = m:GetBoundingBox()
+		add(parts, CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0)), 2.2, 1.1)
+		return
+	end
 	if m:IsA("Model") and m:GetAttribute("OverworldKit") then
 		local amp = TREES[m.Name]
 		if amp then
@@ -63,7 +75,7 @@ local function register(m: Instance)
 			seen[m] = true
 			local parts = {}
 			for _, p in m:GetDescendants() do
-				if p:IsA("BasePart") then table.insert(parts, p) end
+				if p:IsA("BasePart") and not (p.Parent and p.Parent:GetAttribute("BushSway")) then table.insert(parts, p) end -- v162l: a Blender bush inside sways on its own
 			end
 			local cf, size = m:GetBoundingBox()
 			add(parts, CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0)), amp, 1.3)
@@ -82,6 +94,16 @@ end
 task.spawn(function()
 	task.wait(3)
 	for _ = 1, 8 do scan(); task.wait(6) end
+	-- v162l: with streaming, parts can arrive later: register a model when one of its parts shows up
+	local map = workspace:FindFirstChild("Map")
+	if map then
+		map.DescendantAdded:Connect(function(d)
+			if d:IsA("BasePart") and d.Parent and d.Parent:IsA("Model") then
+				local m = d.Parent
+				task.delay(0.5, function() if m.Parent then register(m) end end)
+			end
+		end)
+	end
 end)
 
 local parts, cfs = {}, {}
