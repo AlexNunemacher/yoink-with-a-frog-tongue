@@ -415,9 +415,57 @@ local function crateRows()
 	local rows = {}
 	for _, o in Shop.CrateOdds do
 		local d = YC.Decor[o[1]]
-		table.insert(rows, { Name = d.Display, Rarity = d.Rarity, Pct = o[2], Emoji = d.Emoji })
+		table.insert(rows, { Name = d.Display, Rarity = d.Rarity, Pct = o[2], Emoji = d.Emoji, Key = o[1] })
 	end
 	return rows
+end
+-- v162z (owner: "in that menu make it render"): most decor emojis have no icon (EmojiIcons drops them), so the
+-- crate card and the ODDS menu showed empty slots. Decor rows now show the real 3D model (as in the Index menu).
+local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
+local decorCache = {}
+local function setDecor3D(holder: Instance, emojiLabel: Instance?, key: string?): boolean
+	local old = holder:FindFirstChild("Vue3D")
+	if old then old:Destroy() end
+	if not key or not (emojiLabel and emojiLabel:IsA("GuiObject")) then return false end
+	local m = decorCache[key]
+	if m == nil then
+		local ok, built = pcall(CritterModels.BuildDecor, key, CFrame.new())
+		m = if ok and built then built else false
+		if m then
+			for _, d in m:GetDescendants() do
+				if d:IsA("ParticleEmitter") or d:IsA("Light") or d:IsA("Sparkles") or d:IsA("Fire") then d:Destroy() end
+			end
+		end
+		decorCache[key] = m
+	end
+	if not m then return false end
+	-- an icon EmojiIcons left from the Bug Jar odds (the paw) would sit behind the model
+	for _, n in { "_EmojiL", "_EmojiR", "_EmojiW" } do
+		local e = emojiLabel:FindFirstChild(n)
+		if e then e:Destroy() end
+	end
+	local vp = Instance.new("ViewportFrame")
+	vp.Name = "Vue3D"
+	vp.BackgroundTransparency = 1
+	vp.Ambient = Color3.fromRGB(190, 190, 190)
+	vp.LightColor = Color3.new(1, 1, 1)
+	vp.LightDirection = Vector3.new(-1, -2, -1.5)
+	vp.AnchorPoint, vp.Position, vp.Size = emojiLabel.AnchorPoint, emojiLabel.Position, emojiLabel.Size
+	vp.ZIndex = emojiLabel.ZIndex
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
+	local clone = m:Clone()
+	clone.Parent = world
+	local cf, size = clone:GetBoundingBox()
+	local r = math.max(size.X, size.Y, size.Z) * 0.62 + 0.1
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 40
+	local dir = (CFrame.Angles(0, math.rad(35), 0) * CFrame.Angles(math.rad(-22), 0, 0)).LookVector
+	cam.CFrame = CFrame.lookAt(cf.Position - dir * (r / math.tan(math.rad(20)) * 1.05), cf.Position)
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	vp.Parent = holder
+	return true
 end
 local function pct(n: number): string
 	return (if n % 1 == 0 then tostring(n) else string.format("%.1f", n)) .. "%"
@@ -434,7 +482,8 @@ local function fillOdds(kind: string)
 			if r then
 				setText(c:FindFirstChild("Nom"), r.Name)
 				setText(c:FindFirstChild("Etiquette"), pct(r.Pct))
-				setText(c:FindFirstChild("Emoji"), r.Emoji)
+				local shown = setDecor3D(c, c:FindFirstChild("Emoji"), r.Key)
+				setText(c:FindFirstChild("Emoji"), if shown then "" else r.Emoji)
 				setText(c:FindFirstChild("Rarete"), r.Rarity)
 				if c:FindFirstChild("Rarete") then c.Rarete.TextColor3 = rarityColor(r.Rarity) end
 			end
@@ -476,7 +525,10 @@ local function fillCard(cardName: string)
 				em.Parent = c
 				ic.Visible = false
 			end
-			if em then em.Text = r.Emoji end
+			if em then
+				local shown = setDecor3D(c, em, r.Key)
+				em.Text = if shown then "" else r.Emoji
+			end
 		end
 	end
 end
@@ -484,6 +536,12 @@ for _, cardName in { "BugJar", "DecorCrate" } do
 	local card = shopList:FindFirstChild(cardName)
 	local odds = card and card:FindFirstChild("Odds")
 	if odds then odds.Activated:Connect(function() fillOdds(cardName) end) end
+	-- v162z (owner: "move the odds button"): ODDS sat on top of the x10 buy button; it moves up to the card's
+	-- empty top-right corner, level with the title (the buy buttons keep their spots, their x1/x3/x10 tags clear the %s)
+	if odds and card then
+		odds.AnchorPoint = Vector2.new(0.5, 0.5)
+		odds.Position = UDim2.new(0, card.Size.X.Offset - 60, 0, 28)
+	end
 end
 
 ---------------------------------------------------------------- refresh from data
