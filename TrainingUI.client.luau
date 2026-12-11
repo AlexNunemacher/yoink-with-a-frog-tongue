@@ -240,19 +240,20 @@ local function refreshGym(snap)
 		-- session 30: a taller window; one short line under the title, the cards start below it (no overlap)
 		if not gym:GetAttribute("Laid") then
 			gym:SetAttribute("Laid", true)
-			gym.Size = UDim2.fromOffset(662, 520)
+			-- v162j (owner: "stretch the menu so the black bar is in white space"): 28 taller, bar and cards lower
+			gym.Size = UDim2.fromOffset(662, 548)
 			local corps = gym:FindFirstChild("Corps")
 			if corps then
-				corps.Position = UDim2.fromOffset(corps.Position.X.Offset, 126)
+				corps.Position = UDim2.fromOffset(corps.Position.X.Offset, 154)
 				corps.Size = UDim2.fromOffset(corps.Size.X.Offset, 386)
 				local liste = corps:FindFirstChild("Liste")
 				if liste then liste.Size = UDim2.fromOffset(liste.Size.X.Offset, 378) end
 			end
 			local lisere = gym:FindFirstChild("LisereCorps")
-			if lisere then lisere.Size = UDim2.fromOffset(lisere.Size.X.Offset, 459) end
+			if lisere then lisere.Size = UDim2.fromOffset(lisere.Size.X.Offset, 487) end
 		end
 		force.Size = UDim2.fromOffset(600, 38)
-		force.Position = UDim2.new(force.Position.X.Scale, force.Position.X.Offset, 0, 84)
+		force.Position = UDim2.new(force.Position.X.Scale, force.Position.X.Offset, 0, 115)
 		label.Size = UDim2.new(1, -20, 1, -8)
 		label.TextScaled = true
 		label.TextWrapped = false

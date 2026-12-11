@@ -445,7 +445,8 @@ local function paintPills(snap)
 	if not snap then return end
 	for _, p in pills do
 		for _, k in p.kinds do
-			p.amounts[k].Text = Econ.Short(math.floor(snap[k] or 0)) .. "  "
+			-- v162j (owner: "indicate what the number at the top is"): Strength is named after its amount
+			p.amounts[k].Text = Econ.Short(math.floor(snap[k] or 0)) .. (if k == "Strength" then " Strength  " else "  ")
 		end
 	end
 end
