@@ -31,7 +31,7 @@ local FLY_STORM_EVERY = 4 * 3600
 -- tutorial objectives (UI Spec §8); index = last finished step + 1
 local OBJECTIVES = {
 	{ "YOINK A BUG!", 1 }, { "YOINK 5 MORE!", 5 }, { "CATCH A CRITTER!", 1 }, { "PLACE IT IN YOUR POND!", 1 },
-	{ "BUY A LOLLIPOP!", 1 }, { "LICK TO TRAIN!", 1 }, { "VISIT GRANDPA TOAD", 1 }, { "REACH 250 👅 TO OPEN THE GARDEN", 250 },
+	{ "BUY A LOLLIPOP!", 1 }, { "LICK TO TRAIN!", 1 }, { "VISIT GRANDPA TOAD", 1 }, { "REACH 440 👅 TO OPEN THE GARDEN", 440 },
 }
 
 local function fmt(n: number): string

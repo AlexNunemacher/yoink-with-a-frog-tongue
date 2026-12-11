@@ -276,6 +276,7 @@ local function fillOffer(win: Instance, key: string, isPopup: boolean)
 	if isPopup then
 		setText(win.Corps.Pack:FindFirstChild("Sous"), if key == "StarterPondPack"
 			then "New frogs only! One time offer"
+			elseif key == "CosmicBundle" then "One time offer for island explorers!"
 			else "One time offer for Garden frogs!")
 	end
 end
@@ -294,6 +295,18 @@ for i, key in Shop.LuckyOrder do
 	end
 end
 local passRow = shopList:WaitForChild("Gamepasses")
+-- v163b: an 8th pass (x2 Luck) in the empty slot beside Pass_7 (row 4, right), cloned from Pass_7
+do
+	local p7 = passRow:FindFirstChild("Pass_7")
+	if p7 and not passRow:FindFirstChild("Pass_8") then
+		local p8 = p7:Clone()
+		p8.Name = "Pass_8"
+		p8.Position = UDim2.new(p7.Position.X.Scale, p7.Position.X.Offset + 370, p7.Position.Y.Scale, p7.Position.Y.Offset)
+		local ic = p8:FindFirstChild("Icone")
+		if ic and ICON.Lucky then ic.Image = ICON.Lucky end
+		p8.Parent = passRow
+	end
+end
 for i, key in Shop.PassOrder do
 	local card = passRow:FindFirstChild("Pass_" .. i)
 	if card then

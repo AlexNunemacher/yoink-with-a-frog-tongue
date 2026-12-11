@@ -11,6 +11,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MovementConfig = require(ReplicatedStorage:WaitForChild("MovementConfig"))
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig")) -- v163b: Short() for big numbers in notices
 
 local GateService = {}
 local DataService, remotes
@@ -38,7 +39,7 @@ local function check()
 					local now = os.clock()
 					if now - (lastSent[plr] or 0) > 2 then
 						lastSent[plr] = now
-						remotes.Notice:FireClient(plr, ("The %s needs %d 👅 (you have %d)"):format(zone.Name, need, data.Tongue))
+						remotes.Notice:FireClient(plr, ("The %s needs %s 👅 (you have %s)"):format(zone.Name, Econ.Short(need), Econ.Short(math.floor(data.Tongue or 0))))
 					end
 					break
 				end
@@ -72,7 +73,7 @@ function GateService.Start(services, remoteFolder)
 		end
 		if not near then return false, "Walk into a portal first!" end
 		if (data.Tongue or 0) < dest.Need then
-			return false, ("%s needs %s 👅 (you have %s)"):format(dest.Name, tostring(dest.Need), tostring(math.floor(data.Tongue or 0)))
+			return false, ("%s needs %s 👅 (you have %s)"):format(dest.Name, Econ.Short(dest.Need), Econ.Short(math.floor(data.Tongue or 0)))
 		end
 		lastTravel[plr] = os.clock()
 		char:PivotTo(CFrame.new(dest.Spot))

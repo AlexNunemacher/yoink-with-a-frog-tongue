@@ -331,7 +331,7 @@ for _, zone in Move.Zones do
 			if os.clock() - lastTold < 2 then return end
 			lastTold = os.clock()
 			local snap = ClientData.Get()
-			notice(("Need %d 👅 to enter the %s (you have %d)"):format(g.need, zone.Name, snap.Tongue), Color3.fromRGB(255, 200, 220))
+			notice(("Need %s 👅 to enter the %s (you have %s)"):format(Econ.Short(g.need), zone.Name, Econ.Short(math.floor(snap.Tongue or 0))), Color3.fromRGB(255, 200, 220))
 			Sfx.Play("Fail")
 		end)
 		gate:GetAttributeChangedSignal("RequiredLength"):Connect(function()
@@ -349,7 +349,7 @@ function refresh(snap)
 		local open = snap.Tongue >= g.need
 		if g.label then
 			g.label.Text = if open then ("🌸 %s: OPEN"):format(g.zone.Name)
-				else ("🔒 %s: %d / %d 👅"):format(g.zone.Name, math.min(snap.Tongue, g.need), g.need)
+				else ("🔒 %s: %s / %s 👅"):format(g.zone.Name, Econ.Short(math.min(snap.Tongue, g.need)), Econ.Short(g.need))
 		end
 		if open ~= g.open then
 			local wasClosed = g.open == false

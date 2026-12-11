@@ -15,15 +15,20 @@
 local ShopConfig = {}
 
 -- gamepasses (bought once, forever). Order = the Pass_1..7 cards in the shop.
-ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "BigBelly", "x2Strength" }
+ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "BigBelly", "x2Strength", "x2Luck" }
+-- v163b (owner: "balance the robux to max monetization"): prices moved to the genre range (2x passes 249, auto / VIP 349;
+-- Pet Sim 99 VIP ~400, Steal a Brainrot 2x Money 299). Live prices changed on Roblox the same day.
+-- x2Luck is new: Id 0 until it is created on Roblox (Studio gives it free as a test, a live game shows "Coming soon!").
+ShopConfig.LUCK_PASS_MULT = 2
 ShopConfig.Passes = {
-	x2Coins = { Name = "x2 Coins", Robux = 149, Id = 2114935238, Blurb = "Your pond earns double coins, forever." },
-	x2Tongue = { Name = "x2 Tongue Length", Robux = 149, Id = 2113857348, Blurb = "Every bug gives double tongue." },
-	AutoYoink = { Name = "Auto-Yoink", Robux = 199, Id = 2114749214, Blurb = "Tugs in the bugs near you for you, forever." },
-	VIPPond = { Name = "VIP Pond", Robux = 249, Id = 2113281386, Blurb = "+10 pond slots, forever." },
-	RainbowTongue = { Name = "Rainbow Tongue", Robux = 99, Id = 2115097424, Blurb = "A shiny rainbow tongue skin." },
-	BigBelly = { Name = "Big Belly", Robux = 99, Id = 2114399347, Blurb = "Carry 3 more critters at once." },
-	x2Strength = { Name = "x2 Strength Training", Robux = 149, Id = 2114441328, Blurb = "Every lollipop lick counts twice." },
+	x2Coins = { Name = "x2 Coins", Robux = 249, Id = 2114935238, Blurb = "Your pond earns double coins, forever." },
+	x2Tongue = { Name = "x2 Tongue Length", Robux = 249, Id = 2113857348, Blurb = "Every bug gives double tongue." },
+	AutoYoink = { Name = "Auto-Yoink", Robux = 349, Id = 2114749214, Blurb = "Tugs in the bugs near you for you, forever." },
+	VIPPond = { Name = "VIP Pond", Robux = 349, Id = 2113281386, Blurb = "+10 pond slots, forever." },
+	RainbowTongue = { Name = "Rainbow Tongue", Robux = 149, Id = 2115097424, Blurb = "A shiny rainbow tongue skin." },
+	BigBelly = { Name = "Big Belly", Robux = 129, Id = 2114399347, Blurb = "Carry 3 more critters at once." },
+	x2Strength = { Name = "x2 Strength Training", Robux = 199, Id = 2114441328, Blurb = "Every lollipop lick counts twice." },
+	x2Luck = { Name = "x2 Luck", Robux = 399, Id = 0, Blurb = "Rare critters and mutations x2 as likely, forever." },
 }
 ShopConfig.VIP_SLOTS = 10
 ShopConfig.BIG_BELLY = 3
@@ -61,6 +66,17 @@ ShopConfig.Products = {
 			{ Kind = "Lollipop", Index = 4 }, -- Mega Sucker
 		},
 	},
+	-- v163b: a late-game one-time bundle (shown once the Big Frog Bundle is bought or you reach the Sunscorch Desert).
+	-- Separately: x2 Luck 399 + 25 Lucky 169 + 3 Rainbow Jars 447 + Coin Chest 399 = 1414 -> 499 (save 64%).
+	CosmicBundle = {
+		Name = "Cosmic Frog Bundle!", Robux = 499, Id = 0, Once = true,
+		Contents = {
+			{ Kind = "Pass", Pass = "x2Luck" },
+			{ Kind = "Lucky", N = 25 },
+			{ Kind = "Jar", Jar = "RainbowJar", N = 3 },
+			{ Kind = "CoinPack", Pack = 3 },
+		},
+	},
 	-- Lucky Yoinks
 	Lucky1 = { Name = "+1 Lucky Yoink", Robux = 10, Id = 3741901720, Contents = { { Kind = "Lucky", N = 1 } } },
 	Lucky3 = { Name = "+3 Lucky Yoinks", Robux = 25, Id = 3741901728, Contents = { { Kind = "Lucky", N = 3 } } },
@@ -68,12 +84,12 @@ ShopConfig.Products = {
 	Lucky25 = { Name = "+25 Lucky Yoinks", Robux = 169, Id = 3741901757, Contents = { { Kind = "Lucky", N = 25 } } },
 	-- Mystery Jars / Decor Crates
 	BugJar_x1 = { Name = "Bug Jar", Robux = 49, Id = 3741901762, Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
-	BugJar_x3 = { Name = "3 Bug Jars", Robux = 199, Id = 3741901781, Contents = { { Kind = "Jar", Jar = "BugJar", N = 3 } } },
-	BugJar_x10 = { Name = "10 Bug Jars", Robux = 599, Id = 3741901796, Contents = { { Kind = "Jar", Jar = "BugJar", N = 10 } } },
+	BugJar_x3 = { Name = "3 Bug Jars", Robux = 129, Id = 3741901781, Contents = { { Kind = "Jar", Jar = "BugJar", N = 3 } } },
+	BugJar_x10 = { Name = "10 Bug Jars", Robux = 399, Id = 3741901796, Contents = { { Kind = "Jar", Jar = "BugJar", N = 10 } } },
 	RainbowJar = { Name = "Rainbow Jar", Robux = 149, Id = 3741901806, Contents = { { Kind = "Jar", Jar = "RainbowJar", N = 1 } } },
 	DecorCrate_x1 = { Name = "Decor Crate", Robux = 39, Id = 3741901814, Contents = { { Kind = "Crate", N = 1 } } },
-	DecorCrate_x3 = { Name = "3 Decor Crates", Robux = 149, Id = 3741901824, Contents = { { Kind = "Crate", N = 3 } } },
-	DecorCrate_x10 = { Name = "10 Decor Crates", Robux = 449, Id = 3741901838, Contents = { { Kind = "Crate", N = 10 } } },
+	DecorCrate_x3 = { Name = "3 Decor Crates", Robux = 99, Id = 3741901824, Contents = { { Kind = "Crate", N = 3 } } },
+	DecorCrate_x10 = { Name = "10 Decor Crates", Robux = 299, Id = 3741901838, Contents = { { Kind = "Crate", N = 10 } } },
 	-- boosts
 	Luck15 = { Name = "x2 Luck (15 min)", Robux = 9, Id = 3741901856, Contents = { { Kind = "Luck", Seconds = 900 } } },
 	FlySwarm = { Name = "Fly Swarm", Robux = 99, Id = 3741901865, Contents = { { Kind = "Swarm", Seconds = 900 } } },
@@ -205,6 +221,8 @@ function ShopConfig.Featured(data, now: number): string?
 		return "StarterPondPack"
 	end
 	if not bought.BigFrogBundle and (data.Tutorial or 0) >= 8 then return "BigFrogBundle" end
+	-- v163b: after the Big Frog Bundle (or from the 7th island) comes the Cosmic Frog Bundle
+	if not bought.CosmicBundle and (bought.BigFrogBundle or (data.Tongue or 0) >= 7_000_000) then return "CosmicBundle" end
 	return nil
 end
 function ShopConfig.HasPass(data, pass: string): boolean

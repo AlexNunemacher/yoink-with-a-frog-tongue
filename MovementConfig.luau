@@ -75,8 +75,11 @@ end
 -- v163 (owner: "move the portals out of the way but keep them on the island"): on Zones 4-15 the portal leaves
 -- the arrival spot (Center, where the step path lands) for a side spot near the rim: the arrival direction turned
 -- PORTAL_ANGLE degrees, 72 studs from the hub. Travel lands just inside it. Center (the arrival area) is unchanged.
-MovementConfig.PORTAL_ANGLE = { [4] = 315, [5] = 255, [6] = 240, [7] = 90, [8] = 90, [9] = 255, [10] = 45, [11] = 285,
-	[12] = 90, [13] = 270, [14] = 300, [15] = 90 }
+-- v163b (owner: "move the portal towards the back for all islands"): every portal now sits at the BACK of its island,
+-- about 180 degrees from where the bridge path arrives (160-210, clear of the exit bridge and the big landmarks).
+-- Zones 4-6 read lower here only because their Center (the old landing) is not in line with the bridge they arrive by.
+MovementConfig.PORTAL_ANGLE = { [4] = 133.2, [5] = 122.6, [6] = 148.8, [7] = 190, [8] = 200, [9] = 190, [10] = 210, [11] = 190,
+	[12] = 190, [13] = 190, [14] = 190, [15] = 180 }
 for _, isl in ISLANDS do
 	local deg = MovementConfig.PORTAL_ANGLE[isl.Zone]
 	if deg and isl.Hub then

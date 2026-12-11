@@ -118,9 +118,10 @@ function Sim.Run(maxHours: number?, patch: ((any, any) -> ())?)
 		end
 	end
 
-	local limit = (maxHours or 30) * 3600
+	local limit = (maxHours or 60) * 3600
 	local bugs = 0
-	while st.t < limit and st.evo < #Econ.Evolutions do
+	-- v163b: "beaten" = the last island open AND the last evolution (was: the last evolution only)
+	while st.t < limit and not (st.evo >= #Econ.Evolutions and zoneNow() >= #Econ.Zones) do
 		local z = zoneNow()
 		if z > 1 then mark("zone" .. z, "Zone " .. z .. " " .. Econ.Zones[z].Name) end
 		if st.evo == 1 and st.tongue >= Econ.Evolutions[2].Tongue then st.evo = 2; mark("evo2", "EVOLVE: Frog (free)") end
@@ -139,6 +140,11 @@ function Sim.Run(maxHours: number?, patch: ((any, any) -> ())?)
 		st.t += dt
 		spend()
 	end
+	do -- the loop ends as soon as the last island opens: still log it
+		local zf = zoneNow()
+		if zf > 1 then mark("zone" .. zf, "Zone " .. zf .. " " .. Econ.Zones[zf].Name) end
+	end
+	Sim.LastEvents = events -- {seconds, text} list, for tuning scripts
 	local out = { string.format("avg bug: %.2f tongue, %.2f s tug", avgGain, avgTug) }
 	for _, e in events do table.insert(out, string.format("%8s  %s", fmt(e[1]), e[2])) end
 	table.insert(out, string.format("end %s: tongue %s, coins %s, income %s/s, tongue lvl %d, slots %d", fmt(st.t), Econ.Short(st.tongue), Econ.Short(st.coins), Econ.Short(income()), st.L, st.slots))

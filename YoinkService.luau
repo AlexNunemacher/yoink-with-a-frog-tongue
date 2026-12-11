@@ -413,6 +413,7 @@ end
 local function luckMult(player, d): number
 	return (1 + Econ.DecorBonus(d, "Luck")) * Econ.TongueLuck(d.TongueLevel) * Econ.EvolutionLuck(d.Evolution) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
 		* Econ.StrengthLuck(d.Strength) -- v157: Strength = luck
+		* (if Econ.HasPass(d, "x2Luck") then 2 else 1) -- v163b: x2 Luck pass (ShopConfig.LUCK_PASS_MULT)
 end
 
 -- Pity (EconomyConfig.Pity): after N catches without a Rare (or better), the next catch is upgraded to a
