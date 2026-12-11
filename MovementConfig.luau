@@ -72,6 +72,19 @@ do
 		prev = hub
 	end
 end
+-- v163 (owner: "move the portals out of the way but keep them on the island"): on Zones 4-15 the portal leaves
+-- the arrival spot (Center, where the step path lands) for a side spot near the rim: the arrival direction turned
+-- PORTAL_ANGLE degrees, 72 studs from the hub. Travel lands just inside it. Center (the arrival area) is unchanged.
+MovementConfig.PORTAL_ANGLE = { [4] = 315, [5] = 255, [6] = 240, [7] = 90, [8] = 90, [9] = 255, [10] = 45, [11] = 285,
+	[12] = 90, [13] = 270, [14] = 300, [15] = 90 }
+for _, isl in ISLANDS do
+	local deg = MovementConfig.PORTAL_ANGLE[isl.Zone]
+	if deg and isl.Hub then
+		local u = Vector3.new(isl.Center.X - isl.Hub.X, 0, isl.Center.Z - isl.Hub.Z).Unit
+		local dir = CFrame.fromAxisAngle(Vector3.yAxis, math.rad(deg)):VectorToWorldSpace(u)
+		isl.Portal = Vector3.new(isl.Hub.X, isl.Center.Y, isl.Hub.Z) + dir * 72
+	end
+end
 for _, isl in ISLANDS do
 	local c = isl.Center
 	table.insert(MovementConfig.Zones, {
@@ -102,10 +115,15 @@ MovementConfig.Travel = { { Key = "Home", Name = "Spawn", Emoji = "🏠", Icon =
 for _, isl in ISLANDS do
 	local c = isl.Center
 	local away = Vector3.new(isl.ReturnTo.X - c.X, 0, isl.ReturnTo.Z - c.Z).Unit
+	local spot = c + away * 14 + Vector3.new(0, 4, 0)
+	if isl.Portal then -- v163: beside the moved portal, toward the middle of the island
+		local inward = Vector3.new(isl.Hub.X - isl.Portal.X, 0, isl.Hub.Z - isl.Portal.Z).Unit
+		spot = isl.Portal + inward * 14 + Vector3.new(0, 4, 0)
+	end
 	table.insert(MovementConfig.Travel, {
 		Key = isl.Name, Name = isl.Name, Emoji = EMOJI[isl.Name] or "🌀", Icon = ICON[isl.Name],
 		Need = (Econ.Zones[isl.Zone] and Econ.Zones[isl.Zone].Gate) or 0,
-		Spot = c + away * 14 + Vector3.new(0, 4, 0),
+		Spot = spot,
 	})
 end
 return MovementConfig
