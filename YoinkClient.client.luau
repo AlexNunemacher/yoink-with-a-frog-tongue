@@ -28,6 +28,7 @@ local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema"))
 local FxLayers = require(ReplicatedStorage:WaitForChild("FxLayers")) -- v161: layered hit effects
+local Pool = require(ReplicatedStorage:WaitForChild("Pool")) -- v162t: reuse the tongue + pop text instead of new ones every yoink
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local YoinkRemote = remotes:WaitForChild("Yoink")
 local TugTap = remotes:WaitForChild("TugTap")
@@ -70,12 +71,13 @@ local function mouthCFrame(char: Model?)
 	return head and head.CFrame * CFrame.new(0, -0.3, -0.55)
 end
 
-local function popText(worldPos: Vector3, text: string, color: Color3)
+-- v162t: pop-up texts come from a pool (built once, reused)
+local textPool = Pool.new(function()
 	local anchor = Instance.new("Part")
-	anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = true, false, false, false
+	anchor.Name = "PopText"
+	anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch, anchor.CastShadow = true, false, false, false, false
 	anchor.Transparency = 1
 	anchor.Size = Vector3.new(0.2, 0.2, 0.2)
-	anchor.CFrame = CFrame.new(worldPos)
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.fromOffset(160, 40)
 	bb.AlwaysOnTop = true
@@ -86,26 +88,52 @@ local function popText(worldPos: Vector3, text: string, color: Color3)
 	t.BackgroundTransparency = 1
 	t.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
 	t.TextSize = 30
-	t.Text = text
-	t.TextColor3 = color
 	local s = Instance.new("UIStroke")
 	s.Thickness = 3
 	s.Color = Color3.fromRGB(25, 15, 35)
 	s.Parent = t
 	t.Parent = bb
+	return anchor
+end, function(anchor)
+	local bb = anchor.BillboardGui
+	bb.StudsOffset = Vector3.zero
+	bb.TextLabel.TextTransparency = 0
+	bb.TextLabel.UIStroke.Transparency = 0
+end, 12)
+
+local function popText(worldPos: Vector3, text: string, color: Color3)
+	local anchor = textPool:Get()
+	local bb = anchor.BillboardGui
+	local t = bb.TextLabel
+	local s = t.UIStroke
+	t.Text = text
+	t.TextColor3 = color
+	anchor.CFrame = CFrame.new(worldPos)
 	anchor.Parent = workspace
 	TweenService:Create(bb, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { StudsOffset = Vector3.new(0, 3, 0) }):Play()
 	TweenService:Create(t, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()
 	TweenService:Create(s, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-	task.delay(1, anchor.Destroy, anchor)
+	textPool:ReleaseAfter(anchor, 1)
 end
 
 ---------------------------------------------------------------- the tongue
 -- returns a handle: :Release() retracts it, :Tip() is where the tip is now; follows the mouth while it's out
+-- v162t: the tongue and its tip are pooled (every yoink reuses them instead of making + destroying parts)
+local function tonguePart(name, shape, size)
+	return function()
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Shape = shape
+		p.Size = size
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		return p
+	end
+end
+local tonguePool = Pool.new(tonguePart("Tongue", Enum.PartType.Block, Vector3.new(0.38, 0.38, 0.1)), nil, 6)
+local tipPool = Pool.new(tonguePart("TongueTip", Enum.PartType.Ball, Vector3.new(0.8, 0.8, 0.8)), nil, 6)
+
 local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleased: boolean)
-	local tongue = Instance.new("Part")
-	tongue.Name = "Tongue"
-	tongue.Anchored, tongue.CanCollide, tongue.CanQuery, tongue.CanTouch, tongue.CastShadow = true, false, false, false, false
+	local tongue = tonguePool:Get()
 	-- tongue skins (Robux shop): Rainbow Tongue pass / Golden (Big Frog Bundle), set by the server
 	local owner = Players:GetPlayerFromCharacter(char)
 	local skin = owner and owner:GetAttribute("TongueSkin") or ""
@@ -113,10 +141,8 @@ local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleas
 	tongue.Color = if look then look.Color else PINK
 	tongue.Material = if look and look.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	tongue.Size = Vector3.new(0.38, 0.38, 0.1)
-	local tip = tongue:Clone()
-	tip.Name = "TongueTip"
-	tip.Shape = Enum.PartType.Ball
-	tip.Size = Vector3.new(0.8, 0.8, 0.8)
+	local tip = tipPool:Get()
+	tip.Color, tip.Material = tongue.Color, tongue.Material
 	tongue.Parent = workspace
 	tip.Parent = workspace
 
@@ -131,13 +157,13 @@ local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleas
 	conn = RunService.RenderStepped:Connect(function()
 		local mouth = mouthCFrame(char)
 		if not mouth or not char.Parent then
-			conn:Disconnect(); tongue:Destroy(); tip:Destroy(); return
+			conn:Disconnect(); tonguePool:Release(tongue); tipPool:Release(tip); return
 		end
 		local now = os.clock()
 		local reach -- 0..1 how far out the tongue is
 		if releasedAt and now >= releasedAt then
 			reach = 1 - math.clamp((now - releasedAt) / Config.TONGUE_BACK, 0, 1)
-			if reach <= 0 then conn:Disconnect(); tongue:Destroy(); tip:Destroy(); return end
+			if reach <= 0 then conn:Disconnect(); tonguePool:Release(tongue); tipPool:Release(tip); return end
 		else
 			reach = math.clamp((now - t0) / Config.TONGUE_OUT, 0, 1)
 		end

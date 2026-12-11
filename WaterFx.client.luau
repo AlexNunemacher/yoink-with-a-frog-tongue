@@ -16,35 +16,23 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local player = Players.LocalPlayer
 local fxFolder = ReplicatedStorage:WaitForChild("WaterFx")
 local RIPPLE = fxFolder:WaitForChild("Ripple")
+local Pool = require(ReplicatedStorage:WaitForChild("Pool")) -- v162t: ripples and splash drops are reused
 
 local holder = Instance.new("Folder")
 holder.Name = "WaterFxLocal"
 holder.Parent = workspace
 
-local RING_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-
-local function ring(pos: Vector3, startSize: number, endSize: number, life: number?)
+local ripplePool = Pool.new(function()
 	local r = RIPPLE:Clone()
 	r.Anchored, r.CanCollide, r.CanQuery, r.CanTouch, r.CastShadow = true, false, false, false, false
-	r.Size = Vector3.new(startSize, 0.06, startSize)
-	r.CFrame = CFrame.new(pos)
-	r.Transparency = 0.15
-	r.Parent = holder
-	local info = if life then TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) else RING_INFO
-	TweenService:Create(r, info, { Size = Vector3.new(endSize, 0.06, endSize), Transparency = 1 }):Play()
-	task.delay(info.Time + 0.05, function() r:Destroy() end)
-end
-
-local function splash(pos: Vector3)
-	for i = 0, 2 do
-		task.delay(i * 0.12, function() ring(pos, 1.5, 9 + i * 3, 1.1) end)
-	end
+	return r
+end, nil, 20)
+local splashPool = Pool.new(function()
 	local a = Instance.new("Part")
-	a.Anchored, a.CanCollide, a.CanQuery, a.CanTouch, a.Transparency = true, false, false, false, 1
+	a.Anchored, a.CanCollide, a.CanQuery, a.CanTouch, a.CastShadow, a.Transparency = true, false, false, false, false, 1
 	a.Size = Vector3.new(1, 1, 1)
-	a.CFrame = CFrame.new(pos)
-	a.Parent = holder
 	local e = Instance.new("ParticleEmitter")
+	e.Name = "Drops"
 	e.Color = ColorSequence.new(Color3.fromRGB(220, 250, 255))
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
 	e.Lifetime = NumberRange.new(0.5, 0.8)
@@ -54,8 +42,31 @@ local function splash(pos: Vector3)
 	e.EmissionDirection = Enum.NormalId.Top
 	e.Rate = 0
 	e.Parent = a
-	e:Emit(22)
-	task.delay(1.2, function() a:Destroy() end)
+	return a
+end, nil, 4)
+
+local RING_INFO = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+local function ring(pos: Vector3, startSize: number, endSize: number, life: number?)
+	local r = ripplePool:Get()
+	r.Size = Vector3.new(startSize, 0.06, startSize)
+	r.CFrame = CFrame.new(pos)
+	r.Transparency = 0.15
+	r.Parent = holder
+	local info = if life then TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) else RING_INFO
+	TweenService:Create(r, info, { Size = Vector3.new(endSize, 0.06, endSize), Transparency = 1 }):Play()
+	ripplePool:ReleaseAfter(r, info.Time + 0.05)
+end
+
+local function splash(pos: Vector3)
+	for i = 0, 2 do
+		task.delay(i * 0.12, function() ring(pos, 1.5, 9 + i * 3, 1.1) end)
+	end
+	local a = splashPool:Get()
+	a.CFrame = CFrame.new(pos)
+	a.Parent = holder
+	a.Drops:Emit(22)
+	splashPool:ReleaseAfter(a, 1.2)
 end
 
 -- the water meshes that bob (their resting CFrame is kept the first time we see them)
@@ -70,6 +81,7 @@ CollectionService:GetInstanceRemovedSignal("WaterMesh"):Connect(function(p) bobb
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 
+local movingParts, movingCFrames = {}, {}
 local lastRipple, wasOnWater, airTime, lastY = 0, false, 0, nil
 RunService.Heartbeat:Connect(function(dt)
 	local char = player.Character
@@ -101,13 +113,18 @@ RunService.Heartbeat:Connect(function(dt)
 	-- gentle bob for the lake near you (all tiles in step)
 	local cam = workspace.CurrentCamera
 	local focus = (root and root.Position) or (cam and cam.CFrame.Position) or Vector3.zero
+	-- v162t: one BulkMoveTo for all near tiles (cheaper than ~200 single CFrame writes every frame)
+	local lift = Vector3.new(0, math.sin(t * 1.4) * 0.12, 0)
+	table.clear(movingParts); table.clear(movingCFrames)
 	for p, rest in bobbers do
 		if p.Parent == nil then bobbers[p] = nil; continue end
-		local d = (rest.Position - focus).Magnitude
-		if d < 160 then
+		if (rest.Position - focus).Magnitude < 160 then
 			-- every tile moves together, so the edges always line up (no seams between tiles)
-			local y = math.sin(t * 1.4) * 0.12
-			p.CFrame = rest + Vector3.new(0, y, 0)
+			table.insert(movingParts, p)
+			table.insert(movingCFrames, rest + lift)
 		end
+	end
+	if #movingParts > 0 then
+		workspace:BulkMoveTo(movingParts, movingCFrames, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end)
