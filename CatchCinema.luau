@@ -1193,13 +1193,17 @@ local function hatch(catch)
 	local dark = prize ~= nil and L >= 2 and not quick
 	if prize then
 		local _, size = prize:GetBoundingBox()
+		-- v163d (owner: "make the animal that comes out the egg bigger, or float him so hes middle of the animation"):
+		-- the longest side used to match the egg, so long flat critters (whale, croc) came out thin. Now the HEIGHT
+		-- matches the egg and the width may be up to 1.6x the egg (the screen is wide), whichever limit comes first.
 		local goal = eggSize * (if quick then 0.75 else 0.95)
-		local k = goal / math.max(size.X, size.Y, size.Z, 0.1)
+		local k = math.min(goal / math.max(size.Y, 0.1), goal * 1.6 / math.max(size.X, size.Z, 0.1))
 		pcall(function() prize:ScaleTo(prize:GetScale() * k) end)
 		local full = prize:GetScale()
 		prize.Parent = stageFolder
 		local cf, sz = prize:GetBoundingBox()
-		local lift = ground.Y - (cf.Position.Y - sz.Y / 2)
+		-- v163d: float it with its middle where the egg's middle was (it used to sit on the ground, low on screen)
+		local lift = math.max(center.Y, ground.Y + sz.Y / 2) - cf.Position.Y
 		local pivot0 = prize:GetPivot() + Vector3.new(0, lift, 0)
 		prize:PivotTo(pivot0)
 		if dark then silhouette(prize, true, keep) end

@@ -919,6 +919,33 @@ remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function()
 	if training then lickOnce() end
 end)
 
+-- v163d (owner: "change the angle so theres no portal in the way"): the hub Travel portal stands 25 studs from the gym,
+-- so it shows from almost any angle. The camera now films from the other side (the old side looked straight through
+-- the portal), and the portal fades out on YOUR screen only while you train (LocalTransparencyModifier).
+-- v163d: a catch scene that ends while you train (a popup, a bug grabbed for you...) hands the camera back to
+-- normal follow mode, which left the gym screen up with the camera stuck next to your frog. While you train, and
+-- no catch scene is playing, the gym view is put back.
+local gymCam: CFrame?, gymCamFrom = nil, 0
+RunService.RenderStepped:Connect(function()
+	if not training or not gymCam or os.clock() - gymCamFrom < 0.6 or Cinema.Busy() then return end
+	if camera.CameraType ~= Enum.CameraType.Scriptable then camera.CameraType = Enum.CameraType.Scriptable end
+	if (camera.CFrame.Position - gymCam.Position).Magnitude > 0.05 then camera.CFrame = gymCam end
+end)
+
+local function hidePortal(on: boolean)
+	local hub = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Hub")
+	local tp = hub and hub:FindFirstChild("TravelPortal")
+	if not tp then return end
+	for _, d in tp:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = on and 1 or 0
+		elseif d:IsA("BillboardGui") or d:IsA("SurfaceGui") or d:IsA("ParticleEmitter") or d:IsA("Light") or d:IsA("Beam") then
+			if on and d.Enabled then d:SetAttribute("GymHidPortal", true); d.Enabled = false
+			elseif not on and d:GetAttribute("GymHidPortal") then d:SetAttribute("GymHidPortal", nil); d.Enabled = true end
+		end
+	end
+end
+
 local function enter()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -948,9 +975,11 @@ local function enter()
 	local low = c.Y
 	local mid = Vector3.new((c.X + candy.Position.X) / 2, (top + low) / 2 + 2, (c.Z + candy.Position.Z) / 2)
 	-- v162f (owner: "zoom out the lollipop gym a little further so the whole lollipop is in view"): 21 -> 33 out
-	local camPos = mid - right * 33 - dir * 6 + Vector3.new(0, 6, 0)
+	local camPos = mid + right * 33 - dir * 6 + Vector3.new(0, 6, 0) -- v163d: other side (was mid - right * 33)
+	hidePortal(true)
 	TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{ CFrame = CFrame.lookAt(camPos, mid) }):Play()
+	gymCam, gymCamFrom = CFrame.lookAt(camPos, mid), os.clock()
 	paintTop(ClientData.Get())
 	gymGui.Enabled = true
 	Cinema.Focus(true) -- hide the HUD, buttons and the big floating labels
@@ -963,6 +992,7 @@ end
 local function leave()
 	if not training then return end
 	training = false
+	hidePortal(false)
 	mustStepOff = true
 	gymGui.Enabled = false
 	Cinema.Focus(false)
@@ -994,6 +1024,7 @@ end
 leaveBtn.Activated:Connect(leave)
 player.CharacterAdded:Connect(function()
 	if training then training = false; gymGui.Enabled = false; camera.CameraType = Enum.CameraType.Custom; Cinema.Focus(false) end
+	hidePortal(false)
 	lollyStop()
 end)
 
