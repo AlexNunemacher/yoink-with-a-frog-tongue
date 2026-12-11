@@ -107,7 +107,8 @@ local function clearTrees(pond: Model, center: Vector3, radius: number)
 		-- session 35: only scenery from the Map. Before, a Sky Pond upgrade hid the buyer's own body (invisible character).
 		-- v161c (owner: "you are able to walk through these parts of the pond"): the island's cliff columns are its edge,
 		-- never hide them (hidden = no collision, and their textures could still show = walk-through pillars)
-		local cliff = p:FindFirstAncestor("Cliffs") ~= nil
+		-- v162q: the merged island wall (and its invisible collision blocks) is the edge now too
+		local cliff = p:FindFirstAncestor("Cliffs") ~= nil or p:FindFirstAncestor("IslandWall") ~= nil
 		if map and p:IsDescendantOf(map) and not isGround and not cliff and flat < radius + 2 and p:GetAttribute("HiddenByPond") == nil then
 			p:SetAttribute("HiddenByPond", pond.Name)
 			p:SetAttribute("HiddenTr", p.Transparency)
