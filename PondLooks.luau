@@ -223,7 +223,9 @@ function PondLooks.Apply(pond: Model, level: number, slots: number, animate: boo
 		local style = RIM[level]
 		local curb = pond:FindFirstChild("Curb")
 		for _, p in (curb and curb:GetDescendants() or {}) do
-			if p:IsA("BasePart") then
+			-- v162e: the old curb is hidden under the Blender rim; only the rim's stone takes the level colour
+			-- (its wood, iron and moss stay as they are)
+			if p:IsA("BasePart") and p:GetAttribute("ShopKitTr") == nil and (p:GetAttribute("RimKit") == nil or p:GetAttribute("RimTint")) then
 				remember(p)
 				local color = if style then style[1] else p:GetAttribute("O_Color")
 				local mat = if style then style[2] else Enum.Material[p:GetAttribute("O_Mat")]
@@ -291,15 +293,31 @@ function PondLooks.Apply(pond: Model, level: number, slots: number, animate: boo
 		local r = (6 + (i % 4) * 3) * k
 		local x, z = center.X + math.cos(a) * r, center.Z + math.sin(a) * r
 		local existing = flowers[i]
-		if existing then
+		if existing and existing:IsA("MeshPart") then
+			setTo(existing, { CFrame = CFrame.new(x, waterY + 0.25, z) * existing.CFrame.Rotation }, anim)
+			local bloom = existing:FindFirstChild("Bloom")
+			if bloom then bloom.CFrame = CFrame.new(x, waterY + 0.75, z) end
+		elseif existing then
 			setTo(existing, { CFrame = CFrame.new(x, waterY + 0.25, z) * CFrame.Angles(0, 0, math.rad(90)) }, anim)
 			local bloom = existing:FindFirstChild("Bloom")
 			if bloom then bloom.CFrame = CFrame.new(x, waterY + 0.75, z) end
 		else
-			local pad = newPart(ex, "Flower", Vector3.new(3.2, 0.3, 3.2), CFrame.new(x, waterY + 0.25, z), Color3.fromRGB(70, 180, 80))
-			pad.Shape = Enum.PartType.Cylinder
-			pad.Size = Vector3.new(0.3, 3.2, 3.2)
-			pad.CFrame = CFrame.new(x, waterY + 0.25, z) * CFrame.Angles(0, 0, math.rad(90))
+			-- v162e: the Blender lily pad (ServerStorage.SpawnKitTemplates.Lily) when it's there
+			local tpl = game:GetService("ServerStorage"):FindFirstChild("SpawnKitTemplates")
+			local lily = tpl and tpl:FindFirstChild("Lily") and tpl.Lily:FindFirstChild("Lily_Lily")
+			local pad
+			if lily then
+				pad = lily:Clone()
+				pad.Name = "Flower"
+				pad.Size *= 0.66
+				pad.CFrame = CFrame.new(x, waterY + 0.25, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
+				pad.Parent = ex
+			else
+				pad = newPart(ex, "Flower", Vector3.new(3.2, 0.3, 3.2), CFrame.new(x, waterY + 0.25, z), Color3.fromRGB(70, 180, 80))
+				pad.Shape = Enum.PartType.Cylinder
+				pad.Size = Vector3.new(0.3, 3.2, 3.2)
+				pad.CFrame = CFrame.new(x, waterY + 0.25, z) * CFrame.Angles(0, 0, math.rad(90))
+			end
 			local colors = { Color3.fromRGB(255, 130, 200), Color3.fromRGB(255, 240, 255), Color3.fromRGB(255, 210, 80) }
 			local bloom = newPart(pad, "Bloom", Vector3.new(1.1, 0.9, 1.1), CFrame.new(x, waterY + 0.75, z), colors[rng:NextInteger(1, #colors)])
 			pop(pad, anim, 0.2)

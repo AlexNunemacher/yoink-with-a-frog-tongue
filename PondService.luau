@@ -140,9 +140,27 @@ local function styleSign(part)
 	part.CFrame = cf
 	part.Color = PANEL_GOLD
 	part.Material = Enum.Material.SmoothPlastic
-	studs(part, { Enum.NormalId.Front, Enum.NormalId.Back })
-	local cadre = Instance.new("Model")
-	cadre.Name = "Cadre"
+	-- v162e: the Blender wooden sign (posts, braces, plank roof, iron brackets) round a wooden board
+	local tpl = game:GetService("ServerStorage"):FindFirstChild("SpawnKitTemplates")
+	local frame = tpl and tpl:FindFirstChild("Sign")
+	local cadre
+	if frame then
+		part.Color = Color3.fromRGB(184, 122, 70)
+		part.Material = Enum.Material.Wood
+		cadre = frame:Clone()
+		cadre.Name = "Cadre"
+		cadre:PivotTo(CFrame.new(part.Position.X, groundY, part.Position.Z) * rot)
+		for _, p in cadre:GetDescendants() do
+			if p:IsA("MeshPart") and (p.Name == "Sign_Wood" or p.Name == "Sign_WoodLight") then
+				p.CanCollide = true -- the template is set to Hull collisions
+			end
+		end
+		cadre.Parent = part
+	else
+		studs(part, { Enum.NormalId.Front, Enum.NormalId.Back })
+		cadre = Instance.new("Model")
+		cadre.Name = "Cadre"
+	end
 	local function bar(size, offset)
 		local b = Instance.new("Part")
 		b.Anchored = true
@@ -155,6 +173,7 @@ local function styleSign(part)
 		studs(b, { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Top }, 0.45)
 		b.Parent = cadre
 	end
+	if not frame then
 	local T, D = 0.8, 1.0
 	bar(Vector3.new(W + 2 * T + 0.6, T, D), Vector3.new(0, H / 2 + T / 2, 0)) -- top (sticks out a bit, like the ref)
 	bar(Vector3.new(W + 2 * T, T, D), Vector3.new(0, -H / 2 - T / 2, 0)) -- bottom
@@ -164,6 +183,7 @@ local function styleSign(part)
 		bar(Vector3.new(T, legH, D), Vector3.new(sx * (W / 2 + T / 2), H / 2 + T - legH / 2, 0))
 	end
 	cadre.Parent = part
+	end
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 		local name = "Planche_" .. face.Name
 		if part:FindFirstChild(name) then part[name]:Destroy() end

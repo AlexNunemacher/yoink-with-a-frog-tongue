@@ -46,6 +46,15 @@ local function register(m: Instance)
 				if p:IsA("BasePart") and p ~= trunk then table.insert(parts, p) end
 			end
 			local top = trunk.Position + Vector3.new(0, trunk.Size.Y * 0.35, 0)
+			-- v162e: the Blender spawn-kit tree inside it: only its leaves and flowers sway
+			local nl = m:FindFirstChild("NewLook")
+			if nl and nl:GetAttribute("SwayTop") then
+				parts = {}
+				for _, p in nl:GetChildren() do
+					if p:IsA("BasePart") and (p.Name:find("Leaf") or p.Name:find("Flower")) then table.insert(parts, p) end
+				end
+				top = nl:GetAttribute("SwayTop")
+			end
 			add(parts, CFrame.new(top), amp, 0.9)
 			return
 		end
