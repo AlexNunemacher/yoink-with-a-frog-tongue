@@ -179,7 +179,41 @@ local points = {} -- fixed spawn points: { index, pos, typ = "Item" | "Decor", z
 
 -- v162k (owner: "dont let anything spawn on this bridge area, including critters and flowers and anything"):
 -- parts tagged NoSpawnZone (Map.NoSpawnZones: the docks, the boardwalk, the Garden gate landing) block every spawn
+-- v163f (owner: "dont let anything get in a radius of the portal like in the screenshot, or any of the shops"):
+-- nothing spawns within a circle round every travel portal (portal + 14 studs, hub portal + 12) or shop (+ 5).
+-- The map's props were moved out of the same circles in Studio (attribute V163fMovedFrom).
+local keepClear
+local function inKeepClear(pos: Vector3): boolean
+	if not keepClear then
+		keepClear = {}
+		local map = workspace:FindFirstChild("Map")
+		local function add(m, pad)
+			if m and m:IsA("Model") then
+				local cf, sz = m:GetBoundingBox()
+				table.insert(keepClear, { pos = cf.Position, r = math.max(sz.X, sz.Z) / 2 + pad })
+			end
+		end
+		local hub = map and map:FindFirstChild("Hub")
+		add(hub and hub:FindFirstChild("TravelPortal"), 12)
+		local future = map and map:FindFirstChild("Future")
+		for _, z in (future and future:GetChildren() or {}) do
+			add(z:FindFirstChild("PortalNewLook"), 14)
+			local shops = z:FindFirstChild("IslandShops")
+			for _, s in (shops and shops:GetChildren() or {}) do add(s, 5) end
+		end
+		local shops = map and map:FindFirstChild("Shops")
+		for _, s in (shops and shops:GetChildren() or {}) do
+			if s.Name ~= "LollipopGym" and s.Name ~= "CoachCricketField" then add(s, 5) end -- big fields, not a doorway
+		end
+	end
+	for _, c in keepClear do
+		if math.abs(pos.Y - c.pos.Y) < 25 and Vector3.new(pos.X - c.pos.X, 0, pos.Z - c.pos.Z).Magnitude < c.r then return true end
+	end
+	return false
+end
+
 local function inNoSpawn(pos: Vector3)
+	if inKeepClear(pos) then return true end
 	for _, z in CollectionService:GetTagged("NoSpawnZone") do
 		if z:IsA("BasePart") then
 			local l = z.CFrame:PointToObjectSpace(pos)
