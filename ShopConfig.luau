@@ -134,6 +134,34 @@ ShopConfig.Daily = {
 	{ Title = "3 LUCKY YOINKS!", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 3 } } },
 	{ Title = "GOLDEN TONGUE + CRATE!", Emoji = "👑", Contents = { { Kind = "Skin", Skin = "Golden" }, { Kind = "Crate", N = 1 }, { Kind = "IncomeCoins", Minutes = 30, Min = 5000 } } },
 }
+-- v163h (MonthSim: the 7 pads were the same every week, and the day-7 Golden Tongue was already owned): the streak keeps
+-- counting past day 7 (DAY 8, 9...). Week 2 pays coins x1.5, week 3 x2, week 4+ x2.5, +1 Lucky Yoink a week (up to +3),
+-- and the 7th pad of every later week is a Rainbow Jar + Mystery Crate. Miss 48 h and it starts again at day 1.
+ShopConfig.DailyWeekPrize = { Title = "RAINBOW JAR + CRATE!", Emoji = "🌈", Contents = { { Kind = "Jar", Jar = "RainbowJar", N = 1 }, { Kind = "Crate", N = 1 }, { Kind = "IncomeCoins", Minutes = 30, Min = 5000 } } }
+-- the pad for a claim: claimNumber = pads already claimed in this streak (0 = the first). Returns pad, day in the week, week
+function ShopConfig.DailyPad(claimNumber: number)
+	local n = #ShopConfig.Daily
+	local week = claimNumber // n + 1
+	local i = claimNumber % n + 1
+	local base = ShopConfig.Daily[i]
+	if week <= 1 then return base, i, week end
+	if i == n then base = ShopConfig.DailyWeekPrize end
+	local mult = math.min(1 + 0.5 * (week - 1), 2.5)
+	local pad = { Title = base.Title, Emoji = base.Emoji, Contents = {} }
+	for _, l in base.Contents do
+		local c = table.clone(l)
+		if c.Kind == "IncomeCoins" then
+			c.Minutes *= mult
+			c.Min = math.floor((c.Min or 0) * mult)
+			if #base.Contents == 1 then pad.Title = base.Title .. " x" .. mult end
+		elseif c.Kind == "Lucky" then
+			c.N += math.min(week - 1, 3)
+			pad.Title = c.N .. " LUCKY YOINKS!"
+		end
+		table.insert(pad.Contents, c)
+	end
+	return pad, i, week
+end
 -- session 33: Playtime rewards (bottom of the Daily menu). Minutes played today (UTC day, adds up over visits).
 ShopConfig.Playtime = {
 	{ Minutes = 5, Title = "COINS", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 3, Min = 300 } } },

@@ -122,7 +122,7 @@ local function state(snap)
 	-- the pad you can claim now (or the next one, if you already claimed today)
 	local claimedInCycle = streak % #Shop.Daily
 	if not ready and claimedInCycle == 0 and streak > 0 then claimedInCycle = #Shop.Daily end
-	return ready, claimedInCycle + (if ready then 1 else 0), claimedInCycle
+	return ready, claimedInCycle + (if ready then 1 else 0), claimedInCycle, streak - claimedInCycle -- v163h: + claims before this week
 end
 
 -- seconds played today (the server's count, ticking on between updates)
@@ -159,17 +159,19 @@ end
 
 local function refresh(snap)
 	if not (snap and snap.Daily) then return end
-	local ready, today, claimed = state(snap)
-	for i, pad in Shop.Daily do
+	local ready, today, claimed, weekStart = state(snap)
+	for i in Shop.Daily do
 		local card = days:FindFirstChild("Jour_" .. i)
 		if not card then continue end
+		local pad = Shop.DailyPad(weekStart + i - 1) -- v163h: week 2+ pads are bigger; days keep counting (DAY 8...)
 		card.Nom.Text = pad.Title
+		if card:FindFirstChild("Jour") then card.Jour.Text = "DAY " .. (weekStart + i) end
 		emojiIcon(card:FindFirstChild("Icone"), pad.Emoji)
 		local btn = card:FindFirstChild("Bouton")
 		if btn then
 			if i <= claimed then paint(btn, "CLAIMED", "gray")
 			elseif ready and i == today then paint(btn, "CLAIM!", "green")
-			else paint(btn, "DAY " .. i, "gray") end
+			else paint(btn, "DAY " .. (weekStart + i), "gray") end
 		end
 	end
 	-- playtime

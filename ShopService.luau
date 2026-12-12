@@ -80,10 +80,13 @@ local function openJar(player, jarKey: string)
 	local kind = options[rng:NextInteger(1, #options)]
 	local c = YoinkService.MakeCritter(player, kind, zone, jar.Mutation)
 	-- jar critters always fit: they go in your belly even when it's full (walk them to your pond)
+	local wasNew = false
 	DataService.Update(player, function(dd)
 		table.insert(dd.Carried, c)
+		wasNew = not dd.Frogedex[kind]
 		dd.Frogedex[kind] = true
 	end)
+	YoinkService.DexSetCheck(player, kind, wasNew) -- v163h: a jar critter can finish an island set too
 	return (c.Mutation and (c.Mutation .. " ") or "") .. c.Rarity .. " " .. c.Name .. " " .. (c.Emoji or "")
 end
 
@@ -388,7 +391,7 @@ function ShopService.Start(services, remoteFolder)
 			dd.Daily.LastClaim = now
 		end)
 		local lines = {}
-		for _, line in Shop.Daily[day].Contents do giveLine(player, line, lines) end
+		for _, line in (Shop.DailyPad(streak)).Contents do giveLine(player, line, lines) end -- v163h: grows every week
 		setSkin(player, DataService.Get(player))
 		remotes.ShopFx:FireClient(player, "Daily", lines)
 		return true, day

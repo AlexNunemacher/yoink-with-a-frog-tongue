@@ -49,9 +49,10 @@ EconomyConfig.Zones = {
 	{ Name = "Dino Valley", Gate = 290_000_000, BugGain = 22_000, CritterRate = 270_000, Strength = 3_000_000_000 },
 	{ Name = "Candy Circus", Gate = 1_500_000_000, BugGain = 66_000, CritterRate = 1_070_000, Strength = 30_000_000_000 },
 	{ Name = "Magma Forge", Gate = 7_600_000_000, BugGain = 200_000, CritterRate = 4_300_000, Strength = 300_000_000_000 },
-	{ Name = "Sakura Temple", Gate = 33_000_000_000, BugGain = 600_000, CritterRate = 17_000_000, Strength = 3_000_000_000_000 },
-	{ Name = "Cosmic Nebula", Gate = 140_000_000_000, BugGain = 1_800_000, CritterRate = 69_000_000, Strength = 30_000_000_000_000 },
-	{ Name = "Celestial Kingdom", Gate = 960_000_000_000, BugGain = 5_400_000, CritterRate = 275_000_000, Strength = 300_000_000_000_000 },
+	-- v163h (month-of-play sim, MonthSim: the last island never came in 30 days of play; 4-7 day gaps): last three gates lowered
+	{ Name = "Sakura Temple", Gate = 28_000_000_000, BugGain = 600_000, CritterRate = 17_000_000, Strength = 3_000_000_000_000 },
+	{ Name = "Cosmic Nebula", Gate = 110_000_000_000, BugGain = 1_800_000, CritterRate = 69_000_000, Strength = 30_000_000_000_000 },
+	{ Name = "Celestial Kingdom", Gate = 450_000_000_000, BugGain = 5_400_000, CritterRate = 275_000_000, Strength = 300_000_000_000_000 },
 }
 -- session 30b: Strength TIERS. Every tier you reach makes bigger critters (Big, Huge, Giant...) more
 -- likely: +15% weight on every size above normal per tier. Shown in the gym as "NEXT TIER".
@@ -180,10 +181,40 @@ local function hasPass(data, pass: string): boolean
 	return data.Gamepasses ~= nil and data.Gamepasses[pass] == true
 end
 EconomyConfig.HasPass = hasPass
+-- v163h: Frogedex island sets. Catch every critter of an island -> +5% coins and +5% luck for good, per island
+-- (15 islands = +75%). A reason to go back and finish the old islands. Shown in the Frogedex (CollectionUI).
+EconomyConfig.DEX_SET_BONUS = 0.05
+local zoneCritters -- [zone] = { names }, built once
+local function crittersOf(zone: number): { string }
+	if not zoneCritters then
+		zoneCritters = {}
+		local Yoink = require(script.Parent:WaitForChild("YoinkConfig"))
+		for name, c in Yoink.Critters do
+			zoneCritters[c.Zone] = zoneCritters[c.Zone] or {}
+			table.insert(zoneCritters[c.Zone], name)
+		end
+	end
+	return zoneCritters[zone] or {}
+end
+function EconomyConfig.DexSetDone(data, zone: number): boolean
+	local list = crittersOf(zone)
+	if #list == 0 then return false end
+	local dex = data and data.Frogedex or {}
+	for _, name in list do if not dex[name] then return false end end
+	return true
+end
+function EconomyConfig.DexSetsDone(data): number
+	local n = 0
+	for z = 1, #EconomyConfig.Zones do if EconomyConfig.DexSetDone(data, z) then n += 1 end end
+	return n
+end
+function EconomyConfig.DexSetMult(data): number
+	return 1 + EconomyConfig.DEX_SET_BONUS * EconomyConfig.DexSetsDone(data)
+end
 function EconomyConfig.Income(data): number
 	local sum = 0
 	for _, c in data.Pond.Critters do sum += (tonumber(c.Rate) or 0) end
-	return sum * EconomyConfig.CoinMult(data.Evolution) * (1 + EconomyConfig.DecorBonus(data, "Coins"))
+	return sum * EconomyConfig.CoinMult(data.Evolution) * (1 + EconomyConfig.DecorBonus(data, "Coins")) * EconomyConfig.DexSetMult(data)
 		* (if hasPass(data, "x2Coins") then 2 else 1)
 end
 -- critters you can carry: Belly Size stat + Big Belly pass (+3)
@@ -377,8 +408,12 @@ function EconomyConfig.TongueLevelColor(level: number): Color3
 	if level <= 0 then return Color3.fromRGB(255, 190, 200) end
 	return EconomyConfig.TongueTiers[math.ceil(level / 5)].Color
 end
+-- v163h (MonthSim: every level was bought by day 9, then coins piled up with nothing to buy): from level 30 each
+-- level also costs x1.25 more, so a new tongue tier still comes every few days up to the end of the first month
+EconomyConfig.TONGUE_LATE_FROM = 30
+EconomyConfig.TONGUE_LATE_GROWTH = 1.25
 function EconomyConfig.TongueLevelCost(level: number): number -- price of buying `level`
-	local raw = 60 * 1.42 ^ (level - 1)
+	local raw = 60 * 1.42 ^ (level - 1) * EconomyConfig.TONGUE_LATE_GROWTH ^ math.max(0, level - EconomyConfig.TONGUE_LATE_FROM)
 	local mag = 10 ^ math.max(math.floor(math.log10(raw)) - 1, 0) -- 2 significant figures
 	return math.floor(raw / mag + 0.5) * mag
 end

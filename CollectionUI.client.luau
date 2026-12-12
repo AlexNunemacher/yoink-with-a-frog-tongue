@@ -701,6 +701,7 @@ do
 			table.insert(cards, card)
 		end
 		applyFilter()
+		if recompense then recompense.Visible = false end
 		setText(progress:FindFirstChild("Valeur"), ("Decor %d / %d"):format(found, #decorNames))
 		local fill = progress:FindFirstChild("Remplissage")
 		if fill then fill.Size = UDim2.new(math.max(found / #decorNames, 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
@@ -737,7 +738,17 @@ do
 			total += 1
 			if dex[name] then found += 1 end
 		end
-		setText(progress:FindFirstChild("Valeur"), ("Critters %d / %d"):format(found, total))
+		setText(progress:FindFirstChild("Valeur"), ("Critters %d / %d  ·  Island sets %d"):format(found, total, Econ.DexSetsDone(snap)))
+		-- v163h: this island's set (EconomyConfig.DexSetDone): catch every critter here for +5% coins & luck for good
+		if recompense then
+			local list, have = Config.CrittersInZone(zone), 0
+			for _, n in list do if dex[n] then have += 1 end end
+			local pct = math.floor(Econ.DEX_SET_BONUS * 100 + 0.5)
+			recompense.Visible = #list > 0
+			recompense.Text = if have >= #list then ("🏆 SET DONE! +%d%% coins & luck ✓"):format(pct)
+				else ("🏆 Catch all: +%d%% coins & luck (%d/%d)"):format(pct, have, #list)
+			recompense.TextColor3 = if have >= #list then Color3.fromRGB(120, 255, 120) else Color3.fromRGB(255, 220, 90)
+		end
 		local fill = progress:FindFirstChild("Remplissage")
 		if fill then fill.Size = UDim2.new(math.max(found / total, 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
 		local first = Config.CrittersInZone(zone)[1]

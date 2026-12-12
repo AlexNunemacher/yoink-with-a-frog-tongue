@@ -395,6 +395,22 @@ local function luckyRain(player, text)
 	local ev = folder and folder:FindFirstChild("LuckyRain")
 	if ev and player.Parent then ev:FireClient(player, text) end
 end
+-- v163h: a catch finished an island's Frogedex set (EconomyConfig.DexSetDone): coins rain + a notice. The +5% coins
+-- and luck count from now on by themselves (EconomyConfig.DexSetMult). Also called by ShopService for jar critters.
+function YoinkService.DexSetCheck(player, kind: string, wasNew: boolean)
+	local c = Config.Critters[kind]
+	if not (wasNew and c) then return end
+	local d = DataService.Get(player)
+	if not (d and Econ.DexSetDone(d, c.Zone)) then return end
+	local n = Econ.DexSetsDone(d)
+	task.delay(2.2, function()
+		if not player.Parent then return end
+		luckyRain(player, "ISLAND SET DONE! +5% COINS & LUCK")
+		local folder = ReplicatedStorage:FindFirstChild("Remotes")
+		local nt = folder and folder:FindFirstChild("Notice")
+		if nt then nt:FireClient(player, "🏆 You caught every critter on " .. (Config.ZONE_NAMES[c.Zone] or "this island") .. "! Island sets: " .. n .. " = +" .. math.floor(n * Econ.DEX_SET_BONUS * 100 + 0.5) .. "% coins & luck forever") end
+	end)
+end
 local tugs = {} -- [player] = session
 
 -- v159 (owner: "make it so you cant catch critters while in the lolli gym"): the gym is the shop pad (ring) and the
@@ -457,6 +473,7 @@ local function luckMult(player, d): number
 	return (1 + Econ.DecorBonus(d, "Luck")) * Econ.TongueLuck(d.TongueLevel) * Econ.EvolutionLuck(d.Evolution) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
 		* Econ.StrengthLuck(d.Strength) -- v157: Strength = luck
 		* (if Econ.HasPass(d, "x2Luck") then 2 else 1) -- v163b: x2 Luck pass (ShopConfig.LUCK_PASS_MULT)
+		* Econ.DexSetMult(d) -- v163h: +5% per finished Frogedex island set
 end
 
 -- Pity (EconomyConfig.Pity): after N catches without a Rare (or better), the next catch is upgraded to a
@@ -567,6 +584,7 @@ local function endTug(player, won)
 		local full, lucky = false, false
 		local usedLucky
 		local firstLuck = false
+		local newKind -- v163h: first time this critter was caught (Frogedex island sets)
 		DataService.Update(player, function(d)
 			if #d.Carried >= Econ.BellyOf(d) then full = true; return end
 			local kind
@@ -598,6 +616,7 @@ local function endTug(player, won)
 			catch.Kind = kind
 			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
+			if not d.Frogedex[kind] then newKind = kind end
 			d.Frogedex[kind] = true
 			-- Luckiest Catch leaderboard: the rarest thing you ever caught
 			if (catch.TotalOneIn or 0) > (d.BestCatchOneIn or 0) then
@@ -616,6 +635,7 @@ local function endTug(player, won)
 		if firstLuck and catch and not full then
 			task.delay(1.2, luckyRain, player, "LUCKY! +" .. FIRST_LUCK_COINS .. " COINS")
 		end
+		if newKind and catch and not full then YoinkService.DexSetCheck(player, newKind, true) end
 		if lucky and catch then
 			task.delay(1.5, function()
 				if player.Parent then remotes.Notice:FireClient(player, "LUCKY! A " .. catch.Rarity .. " " .. catch.Name .. " was hiding in there!") end
