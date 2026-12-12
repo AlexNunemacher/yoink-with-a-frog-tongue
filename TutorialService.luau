@@ -26,10 +26,10 @@ local DataService, remotes
 
 TutorialService.FINAL = 8
 TutorialService.GIFT_TONGUE = 25 -- Grandpa Toad's Golden Fly gift (step 7)
-TutorialService.GARDEN_TONGUE = 200 -- step 8 goal (the Garden gate, EconomyConfig.Zones[2].Gate) (v163j: 200, was 300)
-local STEP_NAMES = {
-	"Yoink a bug", "Yoink 5 more", "Catch a critter", "Place it in your pond",
-	"Buy a lollipop", "Lick to train", "Visit Grandpa Toad", "Reach 200 tongue",
+TutorialService.GARDEN_TONGUE = 250 -- step 8 goal (the Garden gate, EconomyConfig.Zones[2].Gate) (v163k: 250; v163j 200, was 300)
+local STEP_NAMES = { -- v163k: the critter comes first
+	"Catch a critter", "Yoink a bug", "Yoink 5 more", "Place it in your pond",
+	"Buy a lollipop", "Lick to train", "Visit Grandpa Toad", "Reach 250 tongue",
 }
 
 ---------------------------------------------------------------- analytics (onboarding funnel)

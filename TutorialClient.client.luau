@@ -38,8 +38,8 @@ local LINES = { [9] = "Garden Unlocked!" }
 
 ---------------------------------------------------------------- headline (Phase 10 style)
 local HEADLINES = {
-	{ "Yoink a Fly!", 1 }, { "Catch 5 Bugs!", 5 }, { "Catch a Critter!", 1 }, { "Go to your Pond!", 1 },
-	{ "Buy a Lollipop!", 1 }, { "Lick to Train!", 1 }, { "Visit Grandpa Toad!", 1 }, { "Get 200 Tongue!", 200 },
+	{ "Catch a Rare Critter!", 1 }, { "Yoink a Fly!", 1 }, { "Catch 5 Bugs!", 5 }, { "Go to your Pond!", 1 },
+	{ "Buy a Lollipop!", 1 }, { "Lick to Train!", 1 }, { "Visit Grandpa Toad!", 1 }, { "Get 250 Tongue!", 250 },
 }
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local OUTLINE = Color3.fromRGB(18, 18, 26)
@@ -412,8 +412,9 @@ local function partPos(path: { string }): Vector3?
 end
 -- where the next goal is, for "finished" steps done
 local function goalFor(done: number, snap): Vector3?
-	if done <= 1 then return nearest("Bug") end
-	if done == 2 then return nearest("Critter") end
+	-- v163k: the rare critter comes first, then the fly and 5 bugs
+	if done == 0 then return nearest("Critter") end
+	if done <= 2 then return nearest("Bug") end
 	if done == 3 then
 		if #(snap.Carried or {}) == 0 then return nearest("Critter") end -- lost it? catch another
 		local pond = player:GetAttribute("Pond")

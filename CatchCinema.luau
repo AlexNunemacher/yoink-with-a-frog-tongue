@@ -22,6 +22,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+local ClearView = require(ReplicatedStorage:WaitForChild("ClearView")) -- v163k: blockers fade during the tug camera
 
 local CatchCinema = {}
 
@@ -199,8 +200,18 @@ local function lockCamera(getTarget)
 		end
 		camera.CFrame = cf
 	end)
+	-- v163k (owner: "make other objects in the way of animations transparent and return them to normal after"):
+	-- trees, rails and signs between the camera and your frog / what you grabbed fade until the camera lets go
+	ClearView.Start("tug", function()
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local list = {}
+		if root then table.insert(list, root.Position + Vector3.new(0, 1.5, 0)) end
+		if targetPos then table.insert(list, targetPos) end
+		return list
+	end)
 end
 local function unlockCamera()
+	ClearView.Stop("tug")
 	if camConn then camConn:Disconnect(); camConn = nil end
 	local r0 = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if r0 and savedOffset and camera.CameraType == Enum.CameraType.Scriptable then
@@ -1274,6 +1285,7 @@ function CatchCinema.EndTug(won: boolean, catch)
 		finish()
 		return
 	end
+	ClearView.Stop("tug") -- v163k: the hatch fades its own blockers (and saves what it changes)
 	task.spawn(hatch, catch)
 end
 

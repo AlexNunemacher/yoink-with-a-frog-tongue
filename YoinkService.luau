@@ -368,7 +368,8 @@ end
 
 ---------------------------------------------------------------- tutorial progress
 -- Tutorial = last finished step (see UIController OBJECTIVES). Phase 3 handles steps 1-3.
-local STEP_GOALS = { [0] = { "Bug", 1 }, [1] = { "Bug", 5 }, [2] = { "Critter", 1 } }
+-- v163k (owner: "change the tutorial so that you catch a rare critter first, then catch bugs"): critter, fly, 5 bugs
+local STEP_GOALS = { [0] = { "Critter", 1 }, [1] = { "Bug", 1 }, [2] = { "Bug", 5 } }
 local function advanceTutorial(d, event)
 	local goal = STEP_GOALS[d.Tutorial]
 	if not goal or goal[1] ~= event then return end
@@ -603,7 +604,7 @@ local function endTug(player, won)
 			local kind
 			kind, lucky = applyPity(d, s.kind, zone)
 			-- first-minute luck: a new frog's first critter is an Epic Koi with a mutation
-			if d.Tutorial == 2 and math.floor((d.FirstLuck or 0) / 2) % 2 == 0 and Config.Critters[FIRST_LUCK_CRITTER] then
+			if d.Tutorial == 0 and math.floor((d.FirstLuck or 0) / 2) % 2 == 0 and Config.Critters[FIRST_LUCK_CRITTER] then
 				kind = FIRST_LUCK_CRITTER
 				lucky = true
 				firstLuck = true
@@ -676,7 +677,7 @@ function catchBug(player, target, auto)
 	if kind ~= "GoldenFly" and since >= Econ.FIRST_GOLDEN_FLY_BY then kind = "GoldenFly" end
 	-- first-minute luck: a brand-new frog's very first bug is a Golden Fly
 	local dFirst = DataService.Get(player)
-	local firstLuck = dFirst ~= nil and dFirst.Tutorial == 0 and (dFirst.FirstLuck or 0) % 2 == 0
+	local firstLuck = dFirst ~= nil and dFirst.Tutorial == 1 and (dFirst.FirstLuck or 0) % 2 == 0 -- v163k: step 1 is the fly now
 	if firstLuck then kind = "GoldenFly" end
 	bugsSinceGolden[player] = if kind == "GoldenFly" then 0 else since
 	local gain = Config.Bugs[kind].Gain * Econ.BugGain(target:GetAttribute("Zone") or 1)
@@ -691,7 +692,7 @@ function catchBug(player, target, auto)
 	DataService.Update(player, function(d)
 		-- v163j (owner: "gareentee 150 of that in the first 5 fly captures"): a new frog's first 5 bugs give at
 		-- least 150 tongue together, so the 200 Garden gate is close by the end of the tutorial
-		if d.Tutorial <= 1 and (d.FirstBugs or 0) < FIRST_BUGS then
+		if d.Tutorial >= 1 and d.Tutorial <= 2 and (d.FirstBugs or 0) < FIRST_BUGS then -- v163k: the bug steps are 1-2 now
 			d.FirstBugs = (d.FirstBugs or 0) + 1
 			local left = FIRST_BUGS - d.FirstBugs + 1 -- this bug and the ones still to come
 			local need = math.max(0, FIRST_BUGS_TONGUE - (d.FirstBugsTongue or 0))

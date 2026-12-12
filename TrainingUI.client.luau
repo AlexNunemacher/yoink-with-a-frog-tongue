@@ -525,6 +525,7 @@ end)
 -- (Ref: Snipe For Animals' range target: locked view, big tap button, LEAVE.)
 local RunService = game:GetService("RunService")
 local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema")) -- shared "clean screen" while locked in
+local ClearView = require(ReplicatedStorage:WaitForChild("ClearView")) -- v163k: blockers fade while the gym camera films
 local ShopConfig = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local INK = Color3.fromRGB(25, 15, 35)
@@ -993,6 +994,14 @@ local function enter()
 	TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{ CFrame = CFrame.lookAt(camPos, mid) }):Play()
 	gymCam, gymCamFrom = CFrame.lookAt(camPos, mid), os.clock()
+	-- v163k (owner: "make other objects in the way of animations transparent and return them to normal after"):
+	-- anything between the gym camera and your frog / the lollipop fades until you LEAVE
+	ClearView.Start("gym", function()
+		local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		local list = { mid, Vector3.new(candy.Position.X, top - 1, candy.Position.Z) }
+		if r then table.insert(list, r.Position) end
+		return list
+	end, function() return { padModel, candy } end)
 	paintTop(ClientData.Get())
 	gymGui.Enabled = true
 	Cinema.Focus(true) -- hide the HUD, buttons and the big floating labels
@@ -1006,6 +1015,7 @@ local function leave()
 	if not training then return end
 	training = false
 	hidePortal(false)
+	ClearView.Stop("gym")
 	mustStepOff = true
 	gymGui.Enabled = false
 	Cinema.Focus(false)
@@ -1038,6 +1048,7 @@ leaveBtn.Activated:Connect(leave)
 player.CharacterAdded:Connect(function()
 	if training then training = false; gymGui.Enabled = false; camera.CameraType = Enum.CameraType.Custom; Cinema.Focus(false) end
 	hidePortal(false)
+	ClearView.Stop("gym")
 	lollyStop()
 end)
 

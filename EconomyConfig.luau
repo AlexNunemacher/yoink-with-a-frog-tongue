@@ -35,7 +35,7 @@ local EconomyConfig = {}
 EconomyConfig.Zones = {
 	{ Name = "Lily Marsh", Gate = 0, BugGain = 1, CritterRate = 1, Strength = 1 },
 	-- gates x2.5 on 2026-12-08: bugs now give 1-20 tongue each (avg ~2.5), so the old gates came too fast
-	{ Name = "Garden", Gate = 200, BugGain = 3, CritterRate = 4, Strength = 30 }, -- v163j (owner: "make the garden unlock at 200 for the tutorial"): was 300
+	{ Name = "Garden", Gate = 250, BugGain = 3, CritterRate = 4, Strength = 30 }, -- v163j (owner: "make the garden unlock at 200 for the tutorial"): was 300; v163k (owner: "change it to 250 for the garden"): 250
 	-- gates (2026-12-08 v2): Garden 250 -> Farm 750 (x3), then ~x7-8 per zone
 	-- session 35 (15-hour game): Farm 750 -> 1.5K, Jungle 6K -> 15K, Safari 50K -> 150K, Arctic 400K -> 2M
 	{ Name = "Farm", Gate = 1_700, BugGain = 10, CritterRate = 16, Strength = 300 },
@@ -101,7 +101,7 @@ end
 -- session 35: every evolution also multiplies your mutation luck (LuckMult: Frog x1.1, Bullfrog x1.3, King x1.75, Cosmic x2.5)
 EconomyConfig.Evolutions = {
 	{ Name = "Tadpole", Tongue = 0, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1, Unlocks = { "Yoink" } },
-	{ Name = "Frog", Tongue = 200, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1.1, Unlocks = { "Super Hop" } }, -- free, at the Garden gate
+	{ Name = "Frog", Tongue = 250, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1.1, Unlocks = { "Super Hop" } }, -- free, at the Garden gate
 	-- session 35 (15-hour game): Bullfrog 6K/250K -> 18K/1M, King 400K/100M -> 1.2M/300M, Cosmic 10M/5B -> 25M/25B
 	{ Name = "Bullfrog", Tongue = 15_000, Coins = 550_000, TongueMult = 1.5, CoinMult = 1.5, LuckMult = 1.3, Unlocks = { "Double Jump", "Belly Flop" } },
 	{ Name = "King Frog", Tongue = 110_000, Coins = 12_000_000, TongueMult = 2.5, CoinMult = 2.25, LuckMult = 1.75, Unlocks = { "Lily Dash" } },
