@@ -18,6 +18,7 @@ local DuckModel = require(ReplicatedStorage:WaitForChild("DuckModel"))
 -- session 35: the brick Snail, Koi, Turtle, Newt, Crayfish and Swan animate here too, and get 3D icons for their emoji
 local BrickCritters = require(ReplicatedStorage:WaitForChild("BrickCritters"))
 local BrickBugs = require(ReplicatedStorage:WaitForChild("BrickBugs")) -- the 11 brick bugs: wings flap, shells open, legs kick
+local MeshCritters = require(ReplicatedStorage:WaitForChild("MeshCritters")) -- v163l: the 7 starter critters are smooth Blender meshes
 local NO_ICONS = { MenuEvolve = true } -- the Evolve menu uses 🐟 for the Tadpole
 -- session 35b: every critter's emoji -> its kind (the in-game models, CritterModels, now live in ReplicatedStorage)
 local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
@@ -90,7 +91,8 @@ local function attach(label, kind)
 	vf.LightColor = Color3.fromRGB(255, 250, 235)
 	vf.LightDirection = Vector3.new(-1, -1.4, -1.2)
 	local model
-	if kind == "Duckling" then model = DuckModel.BuildModel()
+	if MeshCritters.Kinds[kind] then model = MeshCritters.BuildModel(kind)
+	elseif kind == "Duckling" then model = DuckModel.BuildModel()
 	elseif BrickCritters.Kinds[kind] then model = BrickCritters.BuildModel(kind)
 	else model = CritterModels.Build(kind, CFrame.new(0, 0.95, 0)) end
 	model:PivotTo(CFrame.new(0, 0.95, 0))
@@ -142,14 +144,14 @@ RunService.Heartbeat:Connect(function()
 		if not m.Parent then ducks[m] = nil; continue end
 		local body = m:FindFirstChild("Body")
 		if body and body:IsA("BasePart") and math.min((body.Position - camPos).Magnitude, (body.Position - rootPos).Magnitude) < NEAR then
-			if m.Name == "Duckling" then DuckModel.Animate(m, t) elseif BrickBugs.Kinds[m.Name] or BrickBugs.ItemKinds[m.Name] then BrickBugs.Animate(m, t) else BrickCritters.Animate(m, t) end
+			if MeshCritters.Kinds[m.Name] then MeshCritters.Animate(m, t) elseif m.Name == "Duckling" then DuckModel.Animate(m, t) elseif BrickBugs.Kinds[m.Name] or BrickBugs.ItemKinds[m.Name] then BrickBugs.Animate(m, t) else BrickCritters.Animate(m, t) end
 		end
 	end
 	for label, it in icons do
 		if not label.Parent then icons[label] = nil; continue end
 		if visible(label) then
 			it.model:PivotTo(CFrame.new(0, 0.95 + math.sin(t * 3) * 0.08, 0) * CFrame.Angles(0, t * 1.6, 0))
-			if it.kind == "Duckling" then DuckModel.Animate(it.model, t) else BrickCritters.Animate(it.model, t) end
+			if MeshCritters.Kinds[it.kind] then MeshCritters.Animate(it.model, t) elseif it.kind == "Duckling" then DuckModel.Animate(it.model, t) else BrickCritters.Animate(it.model, t) end
 		end
 	end
 end)

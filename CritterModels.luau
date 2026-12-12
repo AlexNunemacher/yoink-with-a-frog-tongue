@@ -593,6 +593,8 @@ local BrickCritters = require(game:GetService("ReplicatedStorage"):WaitForChild(
 for kind in BrickCritters.Kinds do
 	builders[kind] = function(add, main) return BrickCritters.Build(kind, add, main) end
 end
+-- v163l: the 7 starter critters are smooth Blender meshes now (ReplicatedStorage.MeshCritters); the brick ones stay as a fallback
+local MeshCritters = require(game:GetService("ReplicatedStorage"):WaitForChild("MeshCritters"))
 
 -- v157 (owner: "have animals with mutations visibly resemble the mutation"): a mutated critter LOOKS like its
 -- mutation everywhere it's built (pond, hand, catch hatch, Critters menu): its whole body takes the colour
@@ -625,7 +627,7 @@ function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
 	local fam = MUT_FAMILY[name] or "metal"
 	local i = 0
 	for _, p in m:GetDescendants() do
-		if not p:IsA("BasePart") or p.Transparency >= 1 then continue end
+		if not p:IsA("BasePart") or p.Transparency >= 1 or p:GetAttribute("Keep") then continue end -- v163l: Keep = eyes, mouth, blush
 		local l = lumOf(p.Color)
 		local eye = (l < 0.1 or l > 0.92) and p.Size.Magnitude < 1.2 -- eyes, pupils, tiny highlights
 		if eye then continue end
@@ -719,7 +721,7 @@ function CritterModels.Build(kind: string, cf: CFrame, opts: { glow: boolean?, s
 		return p
 	end
 	local tint = opts.mutation and MUTATION_COLORS[opts.mutation]
-	local body = (builders[kind] or builders.Duckling)(add, tint)
+	local body = if MeshCritters.Kinds[kind] then MeshCritters.Place(kind, m, ground) else (builders[kind] or builders.Duckling)(add, tint)
 	m.PrimaryPart = body
 	m.WorldPivot = cf
 	if opts.glow then
