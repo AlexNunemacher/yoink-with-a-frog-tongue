@@ -41,6 +41,13 @@ do
 	end
 end
 
+-- v163g: Studio only. ServerStorage attribute DevFreshProfile = true -> everyone joins as a brand-new player and
+-- nothing loads or saves (memory mode), to test the first minute without touching real saves. Leave it off.
+if RunService:IsStudio() and game:GetService("ServerStorage"):GetAttribute("DevFreshProfile") == true then
+	memoryMode = true
+	warn("[DataService] DevFreshProfile is on: new-player test, nothing loads or saves")
+end
+
 local profiles = {} -- [player] = { Data = table, Key = string, Released = bool }
 local loaded = {} -- [player] = BindableEvent fired when the profile is ready
 

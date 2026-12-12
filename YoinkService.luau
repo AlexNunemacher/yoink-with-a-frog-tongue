@@ -226,9 +226,17 @@ end
 local function randomPointIn(area: BasePart, low: number, high: number)
 	local s = area.Size
 	local cf
+	-- v163g (owner: "have this group of critters spawn around the center fountain"): an area with RingInner
+	-- spawns in a ring between that radius and the area's edge (the starter group round Grandpa Toad's pond)
+	local inner = area:GetAttribute("RingInner")
 	for _ = 1, 25 do
 		local x = rng:NextNumber(-s.X / 2 + 2, s.X / 2 - 2)
 		local z = rng:NextNumber(-s.Z / 2 + 2, s.Z / 2 - 2)
+		if type(inner) == "number" then
+			local a = rng:NextNumber(0, math.pi * 2)
+			local r = math.sqrt(rng:NextNumber(inner ^ 2, (math.min(s.X, s.Z) / 2 - 2) ^ 2))
+			x, z = math.cos(a) * r, math.sin(a) * r
+		end
 		local y = -s.Y / 2 + rng:NextNumber(low, high)
 		cf = area.CFrame * CFrame.new(x, y, z)
 		if not inNoSpawn(cf.Position) then break end

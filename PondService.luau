@@ -747,8 +747,11 @@ local function onReady(player, pond)
 	if PondService.GetPond(player) == pond then refresh(player) end
 end
 
+-- v163g (new-player test: Pond 1 was a 350-stud round trip spawn -> pond -> Lollipop Gym, 11 s of walking with
+-- nothing to do): free ponds are handed out nearest the spawn and the gym first
+local POND_ORDER = { 4, 5, 3, 6, 2, 7, 1, 8 }
 local function assign(player)
-	for i = 1, 8 do
+	for _, i in POND_ORDER do
 		local pond = ponds:FindFirstChild("Pond_" .. i)
 		local owner = pond and pond:GetAttribute("Owner")
 		if pond and (owner == nil or owner == "") then

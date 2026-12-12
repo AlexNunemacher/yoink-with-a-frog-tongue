@@ -442,10 +442,19 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 	-- headline: objective + progress, hints and the hand for the yoinking steps
+	-- v163g (new-player test): buying the lolly puts you on the pad, frozen, and the gym panel covered the headline;
+	-- the kid stood there 20 s. Once licking is done, the headline says "Press LEAVE!" under the panel and the hand
+	-- points at LEAVE.
+	local gymGui = pg:FindFirstChild("GymTraining")
+	local leaveBtn = if gymGui and gymGui.Enabled then gymGui:FindFirstChild("Leave") else nil
+	local onPad = leaveBtn ~= nil and leaveBtn:IsA("GuiObject") and leaveBtn.Visible and done >= 6
+	local headFrame = headScale.Parent :: Frame -- the headline frame (root here is the frog)
+	headFrame.Position = UDim2.new(0.5, 0, 0, if onPad then 250 * headScale.Scale else 70)
 	local step = HEADLINES[done + 1]
 	if step then
 		local prog = math.min((current and current.TutorialProgress) or 0, step[2])
 		local txt = step[1] .. (if step[2] > 1 then '  <font color="#FFD23F">' .. prog .. " / " .. step[2] .. "</font>" else "")
+		if onPad then txt = "Press LEAVE!" end
 		if headline.Text ~= txt then
 			local changed = headline:GetAttribute("Step") ~= done
 			headline.Text = txt
@@ -467,6 +476,11 @@ RunService.Heartbeat:Connect(function()
 		hand.Visible = true
 		hand.Position = UDim2.fromOffset(btn.AbsolutePosition.X + btn.AbsoluteSize.X / 2,
 			btn.AbsolutePosition.Y + inset.Y - 8 - math.abs(math.sin(os.clock() * 4)) * 18)
+	elseif onPad then
+		local inset = game:GetService("GuiService"):GetGuiInset()
+		local y = leaveBtn.AbsolutePosition.Y + (if gymGui.IgnoreGuiInset then 0 else inset.Y) -- both GUIs share this space (checked in play)
+		hand.Visible = true
+		hand.Position = UDim2.fromOffset(leaveBtn.AbsolutePosition.X + leaveBtn.AbsoluteSize.X / 2, y - 8 - math.abs(math.sin(os.clock() * 4)) * 18)
 	else
 		hand.Visible = false
 	end

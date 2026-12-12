@@ -411,7 +411,8 @@ YoinkConfig.COIN_BAG_MIN = 50
 
 -- how many of each thing live in a spawn area
 YoinkConfig.Spawning = {
-	Tutorial = { Bugs = 7, Critters = 1, GoldenChance = 0 }, -- tutorial pond: Fly + Duckling only
+	-- v163g: the starter ring round Grandpa Toad's pond; 3 critters (was 1) so "Catch a Critter!" always has one close
+	Tutorial = { Bugs = 7, Critters = 3, GoldenChance = 0 },
 	Default = { Bugs = 7, Critters = 2, Items = 1, GoldenChance = 0.06 }, -- 7 per 50x50 area, but 21 areas (12 marsh, 9 garden) so they cover the whole map
 	RESPAWN_MIN = 1,
 	RESPAWN_MAX = 3,
