@@ -251,6 +251,19 @@ local function refreshGym(snap)
 			end
 			local lisere = gym:FindFirstChild("LisereCorps")
 			if lisere then lisere.Size = UDim2.fromOffset(lisere.Size.X.Offset, 487) end
+			-- v163i (owner: "fill the gap with whitespace"): the strip between the header and the cards was see-through
+			if corps and not gym:FindFirstChild("FondHaut") then
+				local fill = Instance.new("Frame")
+				fill.Name = "FondHaut"
+				fill.BackgroundColor3 = Color3.new(1, 1, 1)
+				fill.BorderSizePixel = 0
+				fill.Position = UDim2.fromOffset(corps.Position.X.Offset, 60)
+				fill.Size = UDim2.fromOffset(corps.Size.X.Offset, corps.Position.Y.Offset - 60 + 4)
+				fill.ZIndex = 0 -- under the white frame line
+				local damier = corps:FindFirstChild("Damier")
+				if damier then local d = damier:Clone(); d.Size = UDim2.fromScale(1, 1); d.Position = UDim2.new(); d.Parent = fill end
+				fill.Parent = gym
+			end
 		end
 		force.Size = UDim2.fromOffset(600, 38)
 		force.Position = UDim2.new(force.Position.X.Scale, force.Position.X.Offset, 0, 115)

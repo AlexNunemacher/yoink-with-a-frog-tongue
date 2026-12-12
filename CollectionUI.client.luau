@@ -482,7 +482,10 @@ do
 
 		local sellable = 0
 		for _, c in carried do if not c.Favorite then sellable += 1 end end
-		if sellAll then UI.SetButtonText(sellAll, "SELL " .. sellable) end
+		if sellAll then
+			UI.SetButtonText(sellAll, "SELL " .. sellable)
+			sellAll.Visible = sellable > 0 -- v163i (owner: "remove the sell 0 button it does nothing"): only when your belly has critters to sell
+		end
 		if capacity then
 			capacity.RichText = true
 			local decor = (snap.Pond and snap.Pond.Decor) or {}

@@ -144,6 +144,26 @@ function TutorialService.Start(services, remoteFolder)
 		local dev = ServerStorage:FindFirstChild("DevSetData") or Instance.new("BindableEvent")
 		dev.Name = "DevSetData"
 		dev.Parent = ServerStorage
+		-- v163i (owner: "make it so i can play the tutorial"): type /newplayer in chat, stop, press Play again:
+		-- you start as a brand-new player and play the whole tutorial. Your real save is kept and comes back after.
+		local TextChatService = game:GetService("TextChatService")
+		if not TextChatService:FindFirstChild("NewPlayerCommand") then
+			local cmd = Instance.new("TextChatCommand")
+			cmd.Name = "NewPlayerCommand"
+			cmd.PrimaryAlias = "/newplayer"
+			cmd.Parent = TextChatService
+			cmd.Triggered:Connect(function(source)
+				local player = Players:GetPlayerByUserId(source.UserId)
+				if not player then return end
+				if DataService.IsFresh(player) then
+					remotes.Notice:FireClient(player, "You are already a new player! Stop and press Play to get your real save back.")
+					return
+				end
+				DataService.Update(player, function(dd) dd.DevFreshNext = true end)
+				DataService.SaveNow(player)
+				remotes.Notice:FireClient(player, "Stop and press Play again: you will start as a NEW player and play the tutorial. Your real save is kept!")
+			end)
+		end
 		dev.Event:Connect(function(player, fields)
 			if typeof(player) ~= "Instance" or type(fields) ~= "table" then return end
 			DataService.Update(player, function(dd)

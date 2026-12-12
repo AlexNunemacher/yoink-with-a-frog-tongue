@@ -423,8 +423,8 @@ task.spawn(function()
 		local dailyLeft = (snap.Daily.LastClaim or 0) + DAILY_COOLDOWN - now
 		if dailyBadge then dailyBadge.Visible = dailyLeft <= 0 end
 		pillText(pg.MenuDaily.Fenetre:FindFirstChild("Minuteur"), if dailyLeft <= 0
-			then '<font color="#7CFF6B">A new lily pad is ready!</font>'
-			else 'Next pad in <font color="#FFD23F">' .. Motion.Duration(dailyLeft) .. "</font>")
+			then '<font color="#7CFF6B">A new reward is ready!</font>' -- v163i (owner: "change the lily pad to say reward")
+			else 'Next reward in <font color="#FFD23F">' .. Motion.Duration(dailyLeft) .. "</font>")
 		local stormIn = "in " .. Motion.Duration(FLY_STORM_EVERY - now % FLY_STORM_EVERY)
 		if eventTime then eventTime.Text = stormIn end
 		for _, t in boardTimes do t.Text = stormIn end

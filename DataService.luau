@@ -159,6 +159,12 @@ function DataService.IsMemoryMode()
 	return memoryMode
 end
 
+-- v163i: true while this player is playing a /newplayer test profile (never saved)
+function DataService.IsFresh(player): boolean
+	local p = profiles[player]
+	return p ~= nil and p.Fresh == true
+end
+
 local function onJoin(player)
 	loaded[player] = Instance.new("BindableEvent")
 	local key = "Player_" .. player.UserId
@@ -174,8 +180,19 @@ local function onJoin(player)
 			else "Couldn't load your data (Roblox servers are busy). Please rejoin!")
 		return
 	end
+	-- v163i (owner: "make it so i can play the tutorial"): Studio only. After typing /newplayer in chat, the next
+	-- playtest starts you as a brand-new player (tutorial from step 0). Your real save is left as it was: this
+	-- fresh profile is marked Released, so it is never saved, and the real one is unlocked right away.
+	local fresh = false
+	if RunService:IsStudio() and not memoryMode and data.DevFreshNext then
+		data.DevFreshNext = nil
+		saveKey(key, data, true)
+		data = deepCopy(Template)
+		fresh = true
+		warn("[DataService] /newplayer: you are a brand-new player this playtest (nothing saves)")
+	end
 	if data.FirstJoin == 0 then data.FirstJoin = os.time() end
-	profiles[player] = { Data = data, Key = key }
+	profiles[player] = { Data = data, Key = key, Released = fresh or nil, Fresh = fresh }
 	loaded[player]:Fire()
 	replicate(player, data)
 end

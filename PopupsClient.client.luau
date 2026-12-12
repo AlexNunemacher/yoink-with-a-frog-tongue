@@ -429,10 +429,12 @@ for name, kinds in SHOPS do
 			if i > 1 then
 				label(pill, "and", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = i * 3 - 2 + 10 })
 			end
-			if k == "Coins" then
+			if k == "Coins" or k == "Tongue" then
 				local img = Instance.new("ImageLabel")
 				img.BackgroundTransparency = 1
-				img.Image = COIN_IMG
+				-- v163i (owner: "specify what the 7.6mill is of, maybe add logo or word"): the tongue gets its picture too
+				-- (the 👅 emoji alone drew nothing) and the word "studs" after its amount
+				img.Image = if k == "Tongue" then "rbxassetid://85629782587939" else COIN_IMG
 				img.Size = UDim2.fromOffset(28, 28)
 				img.ZIndex = 31
 				img.LayoutOrder = i * 3 - 1 + 10
@@ -451,7 +453,8 @@ local function paintPills(snap)
 	for _, p in pills do
 		for _, k in p.kinds do
 			-- v162j (owner: "indicate what the number at the top is"): Strength is named after its amount
-			p.amounts[k].Text = Econ.Short(math.floor(snap[k] or 0)) .. (if k == "Strength" then " Strength  " else "  ")
+			-- v163i (owner: "get rid of the space between the 5.9b and the and"): no trailing spaces; tongue says "studs"
+			p.amounts[k].Text = Econ.Short(math.floor(snap[k] or 0)) .. (if k == "Strength" then " Strength" elseif k == "Tongue" then " studs" else "")
 		end
 	end
 end

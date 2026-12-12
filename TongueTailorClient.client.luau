@@ -86,7 +86,7 @@ for i, skin in Shop.TongueSkins do
 	local sw = (case and case:FindFirstChild("Swatch")) or Instance.new("Frame")
 	sw.Name = "Swatch"
 	sw.AnchorPoint = Vector2.new(0.5, 0.5)
-	sw.Position = UDim2.fromScale(0.5, 0.42)
+	sw.Position = UDim2.fromScale(0.5, 0.52) -- v163i: lower, the rarity sits under it now
 	sw.Size = UDim2.fromScale(0.36, 0.46)
 	sw.BackgroundColor3 = skin.Color
 	sw.ZIndex = (icon and icon.ZIndex or 3) + 1
@@ -116,6 +116,8 @@ for i, skin in Shop.TongueSkins do
 		local et = case:FindFirstChild("Etiquette")
 		if et then
 			et.Text = skin.Rarity
+			et.AnchorPoint = Vector2.new(0.5, 1) -- v163i (owner: "put the rarity below the frog, same for the tongue")
+			et.Position = UDim2.new(0.5, 0, 1, -2)
 			et.TextColor3 = (Yoink.RARITY_COLORS and Yoink.RARITY_COLORS[skin.Rarity]) or et.TextColor3
 		end
 	end
@@ -195,7 +197,7 @@ local function frogFace(parent, skin, z)
 	local face = Instance.new("Frame")
 	face.Name = "FrogFace"
 	face.AnchorPoint = Vector2.new(0.5, 0.5)
-	face.Position = UDim2.fromScale(0.5, 0.5)
+	face.Position = UDim2.fromScale(0.5, 0.55) -- v163i: a bit lower, the rarity sits under it now
 	face.Size = UDim2.fromScale(0.56, 0.36)
 	face.BackgroundColor3 = skin.Color
 	face.ZIndex = z
@@ -291,6 +293,8 @@ for i, skin in Shop.FrogSkins do
 		local et = case:FindFirstChild("Etiquette")
 		if et then
 			et.Text = skin.Rarity
+			et.AnchorPoint = Vector2.new(0.5, 1) -- v163i (owner: "put the rarity below the frog, same for the tongue")
+			et.Position = UDim2.new(0.5, 0, 1, -2)
 			et.TextColor3 = (Yoink.RARITY_COLORS and Yoink.RARITY_COLORS[skin.Rarity]) or et.TextColor3
 		end
 	end
