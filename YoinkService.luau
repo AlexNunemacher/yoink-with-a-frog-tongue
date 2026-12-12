@@ -390,6 +390,8 @@ local bugsSinceGolden = {} -- [player] = bugs since the last Golden Fly (pity)
 local FIRST_LUCK_SECONDS = 90
 local FIRST_LUCK_CRITTER = "Koi"
 local FIRST_LUCK_COINS = 250
+local FIRST_LUCK_MIN_ONE_IN = 750 -- v163j: the first critter is at least "1 in 750"
+local FIRST_BUGS, FIRST_BUGS_TONGUE = 5, 150 -- v163j: a new frog's first 5 bugs give at least 150 tongue
 local function luckyRain(player, text)
 	local folder = ReplicatedStorage:FindFirstChild("Remotes")
 	local ev = folder and folder:FindFirstChild("LuckyRain")
@@ -504,7 +506,7 @@ local function applyPity(d, kind, zone)
 	return kind, upgraded
 end
 
-local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation)
+local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation, minOneIn)
 	local info = Config.Critters[kind]
 	local mutation
 	local totalLuck = (if perfect then Config.PERFECT_MUTATION_BOOST else 1) * (luck or 1)
@@ -528,6 +530,17 @@ local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation)
 	local speciesOneIn = Config.CritterOneIn(kind)
 	local sizeOneIn = (Config.Size(size.Name) or size).OneIn or 1
 	local total = speciesOneIn * (if size.Mult > 1 then sizeOneIn else 1) * (if mutation then mutation.OneIn else 1)
+	-- v163j (owner: "have them get a minimum 1 in 750 critter first roll"): if the odds are below minOneIn, the
+	-- mutation goes up (most common first) until the whole catch is at least that rare
+	if minOneIn and total < minOneIn then
+		local base = speciesOneIn * (if size.Mult > 1 then sizeOneIn else 1)
+		for i = #Config.Mutations, 1, -1 do
+			local mu = Config.Mutations[i]
+			if base * mu.OneIn >= minOneIn then mutation = mu; break end
+		end
+		rate = Econ.CritterRate(zone or 1, info.Rarity, size.Mult, if mutation then mutation.Mult else 1)
+		total = base * (if mutation then mutation.OneIn else 1)
+	end
 	return {
 		Type = "Critter",
 		SpeciesOneIn = speciesOneIn,
@@ -612,7 +625,8 @@ local function endTug(player, won)
 					if #options > 0 then kind = options[rng:NextInteger(1, #options)] end
 				end
 			end
-			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size") + Econ.LuckSizeBonus(luck), firstLuck)
+			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size") + Econ.LuckSizeBonus(luck), firstLuck,
+				if firstLuck then FIRST_LUCK_MIN_ONE_IN else nil)
 			catch.Kind = kind
 			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
@@ -675,6 +689,15 @@ function catchBug(player, target, auto)
 		gain = math.floor(gain + 0.5)
 	end
 	DataService.Update(player, function(d)
+		-- v163j (owner: "gareentee 150 of that in the first 5 fly captures"): a new frog's first 5 bugs give at
+		-- least 150 tongue together, so the 200 Garden gate is close by the end of the tutorial
+		if d.Tutorial <= 1 and (d.FirstBugs or 0) < FIRST_BUGS then
+			d.FirstBugs = (d.FirstBugs or 0) + 1
+			local left = FIRST_BUGS - d.FirstBugs + 1 -- this bug and the ones still to come
+			local need = math.max(0, FIRST_BUGS_TONGUE - (d.FirstBugsTongue or 0))
+			gain = math.max(gain, math.ceil(need / left))
+			d.FirstBugsTongue = (d.FirstBugsTongue or 0) + gain
+		end
 		d.Tongue += gain
 		if firstLuck then
 			d.FirstLuck = (d.FirstLuck or 0) + 1

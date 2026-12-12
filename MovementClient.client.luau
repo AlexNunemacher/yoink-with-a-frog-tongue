@@ -262,7 +262,9 @@ local function makeSign(gate: Model, barrier: BasePart)
 	bb.Size = UDim2.fromScale(16, 3.4)
 	-- float clearly above the whole gate arch (it used to sit on the arch)
 	local gcf, gsize = gate:GetBoundingBox()
-	bb.StudsOffset = Vector3.new(0, (gcf.Position.Y + gsize.Y / 2) - barrier.Position.Y + 3, 0)
+	-- v163j (owner: "move this red text higher so its visable"): the pink tree by the Garden gate hid it; 7 over the arch
+	-- (11 put it behind the tutorial headline from the lake)
+	bb.StudsOffset = Vector3.new(0, (gcf.Position.Y + gsize.Y / 2) - barrier.Position.Y + 7, 0)
 	bb.MaxDistance = 140
 	bb.LightInfluence = 0
 	bb.Adornee = barrier

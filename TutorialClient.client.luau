@@ -39,7 +39,7 @@ local LINES = { [9] = "Garden Unlocked!" }
 ---------------------------------------------------------------- headline (Phase 10 style)
 local HEADLINES = {
 	{ "Yoink a Fly!", 1 }, { "Catch 5 Bugs!", 5 }, { "Catch a Critter!", 1 }, { "Go to your Pond!", 1 },
-	{ "Buy a Lollipop!", 1 }, { "Lick to Train!", 1 }, { "Visit Grandpa Toad!", 1 }, { "Get 300 Tongue!", 300 },
+	{ "Buy a Lollipop!", 1 }, { "Lick to Train!", 1 }, { "Visit Grandpa Toad!", 1 }, { "Get 200 Tongue!", 200 },
 }
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local OUTLINE = Color3.fromRGB(18, 18, 26)
@@ -420,7 +420,10 @@ local function goalFor(done: number, snap): Vector3?
 		local p = pond and partPos({ "Map", "PlayerPonds", "Pond_" .. pond, "IncomeAnchor" })
 		return p and Vector3.new(p.X, 7, p.Z)
 	end
-	if done == 4 or done == 5 then return partPos({ "Map", "Shops", "LollipopGym", "PromptAnchor" }) end
+	-- v163j (owner: "make the arrows direct them to the gym, then the lolipop to lick"): buy step -> the gym ring
+	-- (walking in opens the shop), lick step -> the lollipop on the lick pad
+	if done == 4 then return partPos({ "Map", "Shops", "LollipopGym", "Ring" }) or partPos({ "Map", "Shops", "LollipopGym", "PromptAnchor" }) end
+	if done == 5 then return partPos({ "Map", "Shops", "LollipopGym", "PromptAnchor" }) end
 	if done == 6 then return partPos({ "Map", "Hub", "GrandpaToad_Placeholder", "PromptAnchor" }) end
 	if done == 7 then return partPos({ "Map", "Zone2_Garden", "Gate" }) end
 	return nil

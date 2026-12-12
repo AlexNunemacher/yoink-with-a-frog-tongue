@@ -52,6 +52,14 @@ function GateService.Start(services, remoteFolder)
 	DataService = services.DataService
 	remotes = remoteFolder
 	Players.PlayerRemoving:Connect(function(plr) lastSent[plr] = nil end)
+	-- v163j: the map gates take their tongue need from EconomyConfig.Zones[n].Gate (the Garden went 300 -> 200 and
+	-- its sign still said 300). The clients read the same attribute for the sign and the barrier.
+	for _, zone in MovementConfig.Zones do
+		local area = zone.Gate and workspace.Map:FindFirstChild(zone.Gate)
+		local gate = area and area:FindFirstChild("Gate")
+		local need = zone.Zone and Econ.Zones[zone.Zone] and Econ.Zones[zone.Zone].Gate
+		if gate and need then gate:SetAttribute("RequiredLength", need) end
+	end
 	-- session 30: portal travel (picker on the client, checks here)
 	local travel = remotes:FindFirstChild("Travel") or Instance.new("RemoteFunction")
 	travel.Name = "Travel"
