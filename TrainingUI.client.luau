@@ -1031,7 +1031,7 @@ local function leave()
 	if hum then
 		hum.AutoRotate = true
 		hum:SetAttribute("GymFrozen", nil)
-		hum.WalkSpeed = (hum:GetAttribute("GymWalk") or 16)
+		hum.WalkSpeed = (hum:GetAttribute("GymWalk") or 32) -- 2026-12-15: 2x base speed (was 16)
 		hum.JumpHeight = (hum:GetAttribute("GymJump") or 7.2)
 		hum.JumpPower = (hum:GetAttribute("GymJumpP") or 50)
 	end

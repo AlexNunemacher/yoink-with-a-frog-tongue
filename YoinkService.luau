@@ -6,7 +6,8 @@
 	spawn area) are yoinkable too. Item buffs (Lucky Clover, Speedy Fly, Magnet Moth) live here in memory;
 	Sticky Honey is saved (Items.StickyHoney). Decor goes into Pond.Decor.
 	Phase 10: NOTHING is instant. Every yoink (bug, item, decor, critter) starts a tug that takes about
-	Tug seconds of holding (YoinkConfig, shaped by Strength in EconomyConfig.TugSeconds). The Magnet Moth and
+	Tug seconds of tapping (YoinkConfig). 2026-12-15: TAP FAST fights, harder per rarity: tap power, pull-back and
+	timeout come from EconomyConfig.TugCurves / TugRule (bugs and items: the easy curve). The Magnet Moth and
 	the Auto-Yoink pass run their own slower "auto tugs" on bugs (autoTugs) instead of grabbing instantly.
 	TugEnd's catch table has Type = "Bug" | "Item" | "Decor" | "Critter" (the client plays the matching cinematic).
 
@@ -464,7 +465,7 @@ end
 -- walk speed = Hop Speed stat (Coach Cricket) x Speedy Fly; jump height = Jump Power stat
 local function walkFor(player): number
 	local d = DataService.Get(player)
-	local base = if d then Econ.StatValue(d, "HopSpeed") else 16
+	local base = if d then Econ.StatValue(d, "HopSpeed") else 32 -- 2026-12-15: 2x speed (was 16)
 	return base * (if active(player, "speed") then Config.SPEEDY_FLY_MULT else 1)
 end
 local function jumpFor(player): number
@@ -898,7 +899,11 @@ local function onYoink(player, target, stamp)
 		local c = Config.Critters[kind]
 		seconds, rarity, oneIn, emoji, name = Config.TugByRarity[c.Rarity], c.Rarity, Config.CritterOneIn(kind), c.Emoji, kind
 	end
-	seconds = Econ.TugSeconds(seconds or 4, zone, data.Strength or 1, data.TongueLevel)
+	-- 2026-12-15 (owner: tap rapidly, harder per rarity): critters and decor fight by their rarity's curve, bugs and
+	-- power-ups by the easy curve over their own seconds (EconomyConfig.TugCurves / TugRule)
+	local curve = if typ == "Bug" or typ == "Item" then Econ.TugCurve(nil, seconds or 4) else Econ.TugCurve(rarity)
+	local tapPower, drain = Econ.TugRule(curve, Config.TUG_START, data.TongueLevel)
+	seconds = Econ.TugSeconds(curve.Seconds, zone, data.Strength or 1, data.TongueLevel) -- the win time at the curve's Rate
 	local start = if perfect then Config.TUG_START_PERFECT else Config.TUG_START
 	-- Sticky Honey (item, session 32): the next big catch wins ITSELF, no pulling (bugs don't use it up)
 	local honey = false
@@ -913,9 +918,9 @@ local function onYoink(player, target, stamp)
 	if typ == "Critter" and ((data.Items and data.Items.LuckyYoinks) or 0) > 0 and player:GetAttribute("LuckyArmed") == true then luck *= Shop.LUCKY_MUTATION_LUCK end
 	local session = {
 		typ = typ,
-		tap = Econ.TugTap(seconds, start),
-		drain = Econ.TUG_DRAIN,
-		timeout = seconds * 3 + 5,
+		tap = tapPower,
+		drain = drain,
+		timeout = curve.Seconds * 3 + 5,
 		luck = luck,
 		target = target,
 		kind = kind,
@@ -935,6 +940,7 @@ local function onYoink(player, target, stamp)
 	return {
 		ok = true, kind = "Tug", typ = typ, perfect = perfect, progress = start, seconds = seconds,
 		emoji = emoji, name = name, rarity = rarity, oneIn = oneIn, luck = math.floor(luck * 10 + 0.5) / 10,
+		tap = tapPower, drain = drain, rate = curve.Rate, honey = honey or nil, -- the client predicts the bar between updates
 	}
 end
 

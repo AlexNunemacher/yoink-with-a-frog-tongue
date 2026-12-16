@@ -9,7 +9,8 @@
 	                           from a 3D voxel egg in its colours (EggModels): the camera locks and zooms out, the egg
 	                           shakes, flashes and grows once per size tier (rarity for decor, +1 for a mutation), then
 	                           poofs into the real 3D model with its name, odds and what it gives. "CLICK TO CONTINUE".
-	  Busy() : true while the cinematic owns the screen (YoinkClient doesn't fire then)
+	  Busy() : true while the cinematic owns the screen (YoinkClient doesn't fire then); v164: also while another
+           scene holds it (Hold(key, on)); State() -> { hatch, tug, focus } for scenes that wait their turn
 	Style from the references (References/Snipe For Animals 22-29): letterbox, chunky white outlined text,
 	green luck header with clovers, spinning dice with a swoosh, egg with "[1 in 100]" and the size under it.
 ]]
@@ -23,6 +24,10 @@ local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local ClearView = require(ReplicatedStorage:WaitForChild("ClearView")) -- v163k: blockers fade during the tug camera
+-- 2026-12-15: every local hide/fade goes through LocalHide (one owner per part, so nothing stays invisible after the
+-- scene), and pop-up messages wait in Notify's queue while a catch or the gym camera owns the screen
+local LocalHide = require(ReplicatedStorage:WaitForChild("LocalHide"))
+local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
 
 local CatchCinema = {}
 
@@ -162,6 +167,7 @@ function CatchCinema.Focus(on: boolean)
 		focusCount = math.max(0, focusCount - 1)
 		if focusCount == 0 and not tugOn then showHud() end
 	end
+	Notify.SetHold("Gym", focusCount > 0) -- messages wait until you LEAVE the gym camera
 end
 
 local camConn, camGoal
@@ -240,12 +246,23 @@ local function barsOut()
 end
 
 ---------------------------------------------------------------- tug
+-- v164: other client scenes (LockedIslands' island unlock show) can hold the screen too: Busy() stays true while
+-- they do, so no yoink starts and the gym camera doesn't grab the camera back. State() lets them wait for us.
+local holds = {}
+function CatchCinema.Hold(key: string, on: boolean)
+	holds[key] = if on then true else nil
+	Notify.SetHold("Scene:" .. key, on) -- 2026-12-15: pop-up messages wait for these scenes too
+end
 function CatchCinema.Busy(): boolean
-	return busy
+	return busy or next(holds) ~= nil
+end
+function CatchCinema.State()
+	return { hatch = busy, tug = tugOn, focus = focusCount }
 end
 
 function CatchCinema.BeginTug(info, target: Instance?)
 	tugOn = true
+	Notify.SetHold("Catch", true) -- 2026-12-15: messages wait until the tug / hatch is over
 	-- v162s: the tug is the game's tense moment: MusicClient swaps to the tension cue while it lasts
 	game:GetService("SoundService"):SetAttribute("MusicMood", "Tense")
 	hideHud(true)
@@ -293,6 +310,7 @@ end
 local function finish()
 	busy = false
 	tugOn = false
+	Notify.SetHold("Catch", false) -- the queued messages now play one at a time
 	game:GetService("SoundService"):SetAttribute("MusicMood", nil) -- v162s: back to the area's music
 	luckLabel.Visible, tierLabel.Visible, continueLabel.Visible = false, false, false
 	TweenService:Create(dim, TweenInfo.new(0.25), { BackgroundTransparency = 1 }):Play()
@@ -447,20 +465,17 @@ local function gradientWord(str: string, size: number, seq: ColorSequence, y: nu
 end
 
 local stageFolder: Folder? = nil
-local hiddenChar = {}
 local function hideCharacter(on: boolean)
+	-- 2026-12-15: through LocalHide (your HeldCritter is also hidden by the "other animals" pass; with two savers the
+	-- later restore wrote back the other one's 1 and the critter you hold stayed invisible)
 	if on then
 		local char = player.Character
 		if not char then return end
 		for _, d in char:GetDescendants() do
-			if d:IsA("BasePart") or d:IsA("Decal") then
-				hiddenChar[d] = d.LocalTransparencyModifier
-				d.LocalTransparencyModifier = 1
-			end
+			if d:IsA("BasePart") or d:IsA("Decal") then LocalHide.Fade(d, "CatchHatchSelf", 1) end
 		end
 	else
-		for d, v in hiddenChar do if d.Parent then d.LocalTransparencyModifier = v end end
-		table.clear(hiddenChar)
+		LocalHide.Release("CatchHatchSelf")
 	end
 end
 
@@ -682,6 +697,7 @@ end
 
 local function hatch(catch)
 	busy = true
+	Notify.SetHold("Catch", true)
 	hideHud(false)
 	luckLabel.Visible, tierLabel.Visible = false, false
 	stageScale.Scale = screenScale()
@@ -867,13 +883,15 @@ local function hatch(catch)
 	end)
 
 	-- anything between the camera and the egg (flowers, signs, trees) fades out so the egg is never hidden
-	local faded = {}
+	-- 2026-12-15: through LocalHide ("CatchHatchFade"); released with the other hides when the scene ends. Each loop
+	-- watches ITS stage, so a loop that wakes after the next catch began doesn't carry on into that one.
+	local myStage = stageFolder
 	task.spawn(function()
 		local rp = RaycastParams.new()
 		rp.FilterType = Enum.RaycastFilterType.Exclude
 		rp.RespectCanCollide = false
-		while stageFolder and stageFolder.Parent do
-			local ignore = { stageFolder, player.Character }
+		while myStage.Parent do
+			local ignore = { myStage, player.Character, workspace:FindFirstChild("Yoinkables") } -- the animals are hidden anyway
 			local from2 = camera.CFrame.Position
 			local s = math.max(scale, 0.3)
 			for _, h in { 0.25, 0.55, 0.9 } do
@@ -884,9 +902,8 @@ local function hatch(catch)
 						local r = workspace:Raycast(from2, to - from2, rp)
 						if not r then break end
 						local p = r.Instance
-						if p:IsA("BasePart") and faded[p] == nil and p ~= workspace.Terrain then
-							faded[p] = p.LocalTransparencyModifier
-							p.LocalTransparencyModifier = 0.85
+						if p:IsA("BasePart") and p ~= workspace.Terrain and not LocalHide.Has(p, "CatchHatchFade") then
+							LocalHide.Fade(p, "CatchHatchFade", 0.85)
 						end
 						table.insert(ignore, p)
 					end
@@ -894,28 +911,19 @@ local function hatch(catch)
 			end
 			task.wait(0.15)
 		end
-		for p, v in faded do if p.Parent then p.LocalTransparencyModifier = v end end
 	end)
 
 	-- v161b (owner: "hide other animals when in the animation"): every other critter, bug and item in the world, the
 	-- critters in the ponds and the ones players hold vanish (only on your screen) until the hatch is over
+	-- 2026-12-15 (owner: "if another critter spawns while doing this, part of the critter is invisible"): whole trees are
+	-- hidden through LocalHide ("CatchHatch"): a critter that spawns or streams in mid-scene is hidden the moment its
+	-- parts arrive (no 0.3 s flash), and every part gets its own original value back when the scene ends (hatch end:
+	-- LocalHide.Release). This loop only picks up new roots (a pond's critters, a held critter).
+	local function hideIn(root: Instance?)
+		LocalHide.HideTree(root, "CatchHatch")
+	end
 	task.spawn(function()
-		local hidden = {}
-		local function hideIn(root: Instance?)
-			if not root then return end
-			for _, d in root:GetDescendants() do
-				if hidden[d] == nil then
-					if d:IsA("BasePart") then
-						hidden[d] = d.LocalTransparencyModifier
-						d.LocalTransparencyModifier = 1
-					elseif d:IsA("BillboardGui") or d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") or d:IsA("Light") then
-						hidden[d] = d.Enabled
-						d.Enabled = false
-					end
-				end
-			end
-		end
-		while stageFolder and stageFolder.Parent do
+		while myStage.Parent do
 			hideIn(workspace:FindFirstChild("Yoinkables"))
 			local map = workspace:FindFirstChild("Map")
 			local ponds = map and map:FindFirstChild("PlayerPonds")
@@ -925,11 +933,6 @@ local function hatch(catch)
 			end
 			hideIn(player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("CritterTags")) -- their name tags
 			task.wait(0.3)
-		end
-		for d, v in hidden do
-			if d.Parent then
-				if d:IsA("BasePart") then d.LocalTransparencyModifier = v else (d :: any).Enabled = v end
-			end
 		end
 	end)
 
@@ -1276,6 +1279,24 @@ local function hatch(catch)
 	TweenService:Create(cc, TweenInfo.new(0.3), { Brightness = 0, Contrast = 0, Saturation = 0, TintColor = WHITE3 }):Play()
 	task.delay(0.35, cc.Destroy, cc)
 	if stageFolder then stageFolder:Destroy(); stageFolder = nil end
+	-- everything comes back at once, right as the scene ends (not whenever the hide loops next wake up)
+	LocalHide.Release("CatchHatch")
+	LocalHide.Release("CatchHatchFade")
+	hideCharacter(false)
+	finish()
+end
+
+-- 2026-12-15: if the hatch ever errors, don't leave the world hidden, the camera locked and the messages held
+local function safeHatch(catch)
+	local ok, err = xpcall(hatch, debug.traceback, catch)
+	if ok then return end
+	warn("[CatchCinema] hatch failed: " .. tostring(err))
+	if stageFolder then stageFolder:Destroy(); stageFolder = nil end
+	local cc = camera:FindFirstChild("CatchTint")
+	if cc then cc:Destroy() end
+	if camConn then camConn:Disconnect(); camConn = nil end
+	LocalHide.Release("CatchHatch")
+	LocalHide.Release("CatchHatchFade")
 	hideCharacter(false)
 	finish()
 end
@@ -1286,13 +1307,13 @@ function CatchCinema.EndTug(won: boolean, catch)
 		return
 	end
 	ClearView.Stop("tug") -- v163k: the hatch fades its own blockers (and saves what it changes)
-	task.spawn(hatch, catch)
+	task.spawn(safeHatch, catch)
 end
 
 -- Studio preview (UIController's Z key used the old reveal)
 CatchCinema._hatch = function(catch)
 	barsIn()
-	task.spawn(hatch, catch)
+	task.spawn(safeHatch, catch)
 end
 
 return CatchCinema

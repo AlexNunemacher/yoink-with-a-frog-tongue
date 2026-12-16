@@ -35,6 +35,50 @@ local SEL = Color3.fromRGB(255, 230, 60)
 local selected = nil
 local rainbowSwatches = {}
 
+-- 2026-12-15 (owner: "use that tongue for everything now"): every swatch shows the real 3D tongue (WavyTongue built
+-- from the Blender TongueKit) in the skin's colour, gently wiggling, seen from above (groove up, tip at the bottom).
+-- Without the kit the old flat swatch stays.
+local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
+local tongues3D = {} -- { tongue, color?, neon?, rainbow? }
+local function tongue3D(sw: Frame, color: Color3, neon: boolean?)
+	if not WavyTongue.Kit() then return nil end
+	local vp = sw:FindFirstChild("Tongue3D") or Instance.new("ViewportFrame")
+	vp:ClearAllChildren()
+	vp.Name = "Tongue3D"
+	vp.BackgroundTransparency = 1
+	vp.AnchorPoint = Vector2.new(0.5, 0.5)
+	vp.Position = UDim2.fromScale(0.5, 0.5)
+	vp.Size = UDim2.fromScale(1.5, 1.25)
+	vp.Ambient = Color3.fromRGB(200, 200, 200)
+	vp.LightColor = Color3.new(1, 1, 1)
+	vp.LightDirection = Vector3.new(-0.5, -1, -0.6)
+	vp.ZIndex = sw.ZIndex + 2
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 40
+	cam.CFrame = CFrame.lookAt(Vector3.new(0, 7.5, -0.35), Vector3.new(0, 0, -0.35), Vector3.zAxis) -- mouth end up
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	vp.Parent = sw
+	-- the flat swatch steps back: no fill, no outline, no middle line
+	sw.BackgroundTransparency = 1
+	for _, d in sw:GetChildren() do
+		if d:IsA("UIStroke") then d.Enabled = false elseif d:IsA("Frame") and d ~= vp then d.Visible = false end
+	end
+	local t = WavyTongue.new(world, color, neon, 8)
+	local entry = { tongue = t, seed = math.random() * 10, neon = neon }
+	table.insert(tongues3D, entry)
+	return entry
+end
+local function drawTongues3D()
+	local now = os.clock()
+	for _, e in tongues3D do
+		if e.rainbow then e.tongue:SetColor(Color3.fromHSV((now * 0.5) % 1, 0.75, 1), e.neon) end
+		e.tongue:Draw(Vector3.new(0, 0, 1.7), Vector3.new(0, 0, -1.7), 0.62, 0.22, now * 0.35 + e.seed)
+	end
+end
+
 local function banner(text, color)
 	local b = ReplicatedStorage:FindFirstChild("ShowBanner")
 	if b then b:Fire(text, color) end
@@ -103,6 +147,8 @@ for i, skin in Shop.TongueSkins do
 	line.Parent = sw
 	sw.Parent = case or card
 	if skin.Rainbow then table.insert(rainbowSwatches, sw) end
+	local t3 = tongue3D(sw, skin.Color, skin.Neon)
+	if t3 and skin.Rainbow then t3.rainbow = true end
 	if skin.Neon then
 		local glow = sw:FindFirstChild("Glow") or Instance.new("UIGradient")
 		glow.Name = "Glow"
@@ -398,6 +444,7 @@ upLine.BorderSizePixel = 0
 upLine.ZIndex = 7
 upLine.Parent = upSw
 upSw.Parent = upPanel
+local upTongue = tongue3D(upSw, Econ.TongueLevelColor(0), false)
 local upAspect = Instance.new("UIAspectRatioConstraint"); upAspect.AspectRatio = 0.62; upAspect.Parent = upSw
 local upLevel = label("Niveau", "", UDim2.fromScale(0.02, 0.66), UDim2.fromScale(0.28, 0.12), 30, Color3.fromRGB(255, 230, 60), Enum.TextXAlignment.Center)
 local upName = label("Nom", "", UDim2.fromScale(0.33, 0.03), UDim2.fromScale(0.65, 0.14), 34)
@@ -444,6 +491,7 @@ local function paintUp(snap)
 	local col = Econ.TongueLevelColor(L)
 	upSw.BackgroundColor3 = col
 	upLine.BackgroundColor3 = col:Lerp(Color3.new(0, 0, 0), 0.25)
+	if upTongue then upTongue.tongue:SetColor(col, false) end
 	upLevel.Text = ("Lv %d / %d"):format(L, Econ.TONGUE_LEVELS)
 	upName.Text = Econ.TongueLevelName(L)
 	upName.TextColor3 = col
@@ -523,4 +571,5 @@ RunService.RenderStepped:Connect(function()
 	if not gui.Enabled then return end
 	local t = os.clock()
 	for _, sw in rainbowSwatches do sw.BackgroundColor3 = Color3.fromHSV((t * 0.5) % 1, 0.75, 1) end
+	drawTongues3D()
 end)

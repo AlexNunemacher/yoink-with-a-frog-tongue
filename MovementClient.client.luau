@@ -9,6 +9,9 @@
 	  - ZONE GATES: your own copy of a gate's Barrier opens once your tongue is long enough,
 	    and the gate's sign shows "need / have". The server (GateService) stops people sneaking in.
 	  - NOTICE remote: short server messages float over your head.
+  - v164 LOCKED AREAS: ReplicatedStorage.LockedIslands makes every area you haven't opened look locked (Garden: fog;
+    islands: black silhouette + gold chains + padlock + fog) and plays the unlock show when one opens; the
+    "The X is open!" notice now comes at the end of that show (Locks.OnOpened).
 ]]
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -26,10 +29,13 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local player = Players.LocalPlayer
 
 ---------------------------------------------------------------- notices
+-- 2026-12-15 (owner: "hold notifications to go one at a time until after the animation is done"): the head text waits
+-- its turn in ReplicatedStorage.Notify's queue (held during a catch / hatch / gym camera, one message at a time)
 local function notice(text: string, color: Color3?)
+	require(ReplicatedStorage:WaitForChild("Notify")).PushShow(function()
 	local char = player.Character
 	local head = char and char:FindFirstChild("Head")
-	if not head then return end
+	if not head then return 0 end
 	local bb = Instance.new("BillboardGui")
 	-- long messages wrap onto more lines (and stay a bit longer) instead of running off the screen
 	local lines = 0
@@ -61,10 +67,24 @@ local function notice(text: string, color: Color3?)
 		TweenService:Create(s, TweenInfo.new(0.6), { Transparency = 1 }):Play()
 	end)
 	task.delay(stay + 0.7, bb.Destroy, bb)
+	return stay + 0.7
+	end, "Head:" .. text)
 end
-remotes:WaitForChild("Notice").OnClientEvent:Connect(function(text)
-	if type(text) == "string" then Sfx.Play("Fail") end -- the message itself is a big banner now (PopupsClient)
-end)
+-- v164: the locked look + unlock show (if the module fails to load, the old instant notice is used)
+-- (never blocks: if the module is missing the rest of MovementClient still runs)
+local locksModule = ReplicatedStorage:FindFirstChild("LockedIslands") or ReplicatedStorage:WaitForChild("LockedIslands", 5)
+local okLocks, Locks = false, "ReplicatedStorage.LockedIslands not found" :: any
+if locksModule then okLocks, Locks = pcall(require, locksModule) end
+if not okLocks then
+	warn("[MovementClient] LockedIslands: " .. tostring(Locks))
+	Locks = nil
+else
+	Locks.OnOpened = function(name: string)
+		notice(("🌸 The %s is open! 🌸"):format(name), Color3.fromRGB(255, 222, 60))
+	end
+end
+
+-- 2026-12-15: the Notice blip now plays when its banner shows (PopupsClient -> Notify), not mid-catch
 
 ---------------------------------------------------------------- jump held? (all devices)
 -- this place has no PlayerModule in PlayerScripts, so read keys directly; the touch
@@ -259,13 +279,16 @@ local function makeSign(gate: Model, barrier: BasePart)
 	-- built locally if the map has no sign
 	bb = Instance.new("BillboardGui")
 	bb.Name = "LockSign"
-	bb.Size = UDim2.fromScale(16, 3.4)
+	-- v164 (owner: "move the island name and the amount of tongues you need to unlock it overhead more so that it's
+	-- very visible"): bigger, with a pixel floor so it stays readable from far away, and over the Garden's fog
+	bb.Size = UDim2.new(22, 110, 4.6, 24)
 	-- float clearly above the whole gate arch (it used to sit on the arch)
 	local gcf, gsize = gate:GetBoundingBox()
 	-- v163j (owner: "move this red text higher so its visable"): the pink tree by the Garden gate hid it; 7 over the arch
 	-- (11 put it behind the tutorial headline from the lake)
-	bb.StudsOffset = Vector3.new(0, (gcf.Position.Y + gsize.Y / 2) - barrier.Position.Y + 7, 0)
-	bb.MaxDistance = 140
+	bb.StudsOffset = Vector3.new(0, (gcf.Position.Y + gsize.Y / 2) - barrier.Position.Y + 16, 0) -- v164: 16 over the arch
+	bb.MaxDistance = 400
+	bb.AlwaysOnTop = true -- v164: shows over the Garden's fog bank
 	bb.LightInfluence = 0
 	bb.Adornee = barrier
 	local t = Instance.new("TextLabel")
@@ -303,7 +326,7 @@ local function refreshIslands(snap)
 		local open = snap.Tongue >= isl.zone.Need
 		isl.sub.Text = if open then "OPEN! Hop on in" else ("🔒 %s / %s 👅"):format(Econ.Short(math.min(snap.Tongue, isl.zone.Need)), Econ.Short(isl.zone.Need))
 		isl.sub.TextColor3 = if open then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 220, 230)
-		if isl.open == false and open then
+		if isl.open == false and open and not Locks then -- v164: LockedIslands shows it after its unlock show
 			notice(("🌸 The %s is open! 🌸"):format(isl.zone.Name), Color3.fromRGB(255, 222, 60))
 			Sfx.Play("Unlock")
 		end
@@ -346,6 +369,7 @@ end
 
 function refresh(snap)
 	if not snap then return end
+	if Locks then Locks.Update(snap) end
 	refreshIslands(snap)
 	for _, g in gates do
 		local open = snap.Tongue >= g.need
@@ -358,7 +382,7 @@ function refresh(snap)
 			g.open = open
 			g.barrier.CanCollide = not open
 			TweenService:Create(g.barrier, TweenInfo.new(0.6), { Transparency = if open then 1 else g.baseTransparency }):Play()
-			if open and wasClosed then
+			if open and wasClosed and not Locks then -- v164: LockedIslands shows it after its unlock show
 				notice(("🌸 The %s is open! 🌸"):format(g.zone.Name), Color3.fromRGB(255, 222, 60))
 				Sfx.Play("Unlock")
 			end

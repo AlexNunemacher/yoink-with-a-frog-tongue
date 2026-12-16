@@ -9,9 +9,13 @@
 	                                                  getIgnore() -> { Instance } never faded (optional)
 	  ClearView.Stop(key)                           : puts back everything this key faded
 	Used by CatchCinema (tug camera) and TrainingUI (Lollipop Gym camera). The egg hatch has its own fader.
+	2026-12-15: fades go through LocalHide (reason "ClearView:<key>"), so a part another system also hides gets back
+	its real original value whichever system lets go last.
 ]]
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local LocalHide = require(ReplicatedStorage:WaitForChild("LocalHide"))
 
 local ClearView = {}
 
@@ -23,7 +27,6 @@ local HITS_PER_RAY = 6
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local active = {} -- [key] = { targets = fn, ignore = fn? }
-local faded = {} -- [part] = { orig = number, keys = { [key] = true } }
 local loop: RBXScriptConnection? = nil
 local lastCheck = 0
 
@@ -32,11 +35,11 @@ rp.FilterType = Enum.RaycastFilterType.Exclude
 rp.RespectCanCollide = false
 
 local function fade(p: BasePart, key)
-	local f = faded[p]
-	if f then f.keys[key] = true return end
-	if p.LocalTransparencyModifier >= 0.5 then return end -- someone else already hid it (gym portal, hatch)
-	faded[p] = { orig = p.LocalTransparencyModifier, keys = { [key] = true } }
-	p.LocalTransparencyModifier = FADE
+	local reason = "ClearView:" .. key
+	if LocalHide.Has(p, reason) then return end
+	-- hidden by code outside LocalHide (the gym's portal): leave it alone, or our restore would show it again
+	if p.LocalTransparencyModifier >= 0.5 and not LocalHide.Has(p) then return end
+	LocalHide.Fade(p, reason, FADE)
 end
 
 local function check()
@@ -87,15 +90,7 @@ end
 
 function ClearView.Stop(key: string)
 	active[key] = nil
-	for p, f in faded do
-		if f.keys[key] then
-			f.keys[key] = nil
-			if next(f.keys) == nil then
-				faded[p] = nil
-				if p.Parent then p.LocalTransparencyModifier = f.orig end
-			end
-		end
-	end
+	LocalHide.Release("ClearView:" .. key)
 	if next(active) == nil and loop then
 		loop:Disconnect()
 		loop = nil

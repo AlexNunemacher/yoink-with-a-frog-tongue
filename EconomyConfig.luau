@@ -12,7 +12,8 @@
 	Rules:
 	  - Gains grow ~x3 per zone, costs/gates grow ~x7-13 per zone -> time per step keeps rising.
 	  - Every upgrade's FIRST levels are big and cheap; later levels shrink (diminishing returns).
-	  - Nothing needs fast fingers: holding the button pulls at HOLD_TAP_RATE; Perfect Yoink is a bonus.
+	  - 2026-12-15 (owner): tugs are TAP FAST fights (no holding). A Common at a comfy 6 taps/s takes what it always
+	    took (5 s); every rarity up needs faster tapping (TugCurves). Perfect Yoink is a bonus.
 	  - You never lose progress (no reset on evolve, failed tugs cost nothing).
 ]]
 local EconomyConfig = {}
@@ -260,7 +261,7 @@ end
 local function curve(level, start, max) return start + (max - start) * (1 - 0.88 ^ level) end
 -- v159: stat levels 25 -> 35 (Belly 8 -> 12) so Coach Cricket still has things to sell on the new islands
 EconomyConfig.Stats = {
-	HopSpeed = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 16, 30) end, Unit = "walk speed" },
+	HopSpeed = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 32, 60) end, Unit = "walk speed" }, -- 2026-12-15 (owner: "2x the current player speed"): was curve(l, 16, 30)
 	JumpPower = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 7.2, 15) end, Unit = "jump height" },
 	TongueSpeed = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 0.35, 0.19) end, Unit = "s cooldown" },
 	Stickiness = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 0, 8) end, Unit = "+ studs reach" }, -- was swing range (swing removed in Phase 6)
@@ -427,8 +428,46 @@ function EconomyConfig.TongueLuck(level: number?): number
 	return 1 + 0.02 * (level or 0)
 end
 -- progress one tap adds so that holding from `start` wins in `seconds` against the drain
+-- (old hold-to-pull rule, kept for the sims; the game uses TugRule below since 2026-12-15)
 function EconomyConfig.TugTap(seconds: number, start: number): number
 	return (1 - start + EconomyConfig.TUG_DRAIN * seconds) / (seconds * EconomyConfig.HOLD_TAPS_REAL)
+end
+
+-- 2026-12-15 (owner: "remove the ability to hold down ... you have to tap rapidly ... per rarity it becomes harder
+-- and harder"): every tug is a TAP FAST fight. Holding a button does nothing after the first press.
+-- Each tap adds `tap` progress; the critter pulls back `drain` per second; 1.0 = caught, 0 = it escapes. A curve is:
+--   Seconds : how long a win takes when you tap at Rate (from the normal start, YoinkConfig.TUG_START = 0.35)
+--   Rate    : the tapping speed the rarity is tuned for (taps per second)
+--   Hold    : the tapping speed that only holds it even; tap slower than this and it slowly gets away
+-- Win time at r taps/s = (1 - start) / (tap * r - drain). A Common at 6 taps/s = 5 s, the same as the old Common hold.
+-- Rarer = more taps AND a stronger pull back, so slow tapping that wins a Common loses a Legendary.
+-- Tongue upgrades (TongueTug) make each tap stronger (Tongue level 50: x1.75). The server caps taps at
+-- YoinkConfig.TUG_MAX_TAPS_PER_SECOND (14). Sticky Honey still wins by itself.
+EconomyConfig.TugCurves = {
+	Common = { Seconds = 5, Rate = 6, Hold = 2.0 },
+	Uncommon = { Seconds = 5.5, Rate = 6.5, Hold = 2.8 },
+	Rare = { Seconds = 6.5, Rate = 7, Hold = 3.6 },
+	Epic = { Seconds = 7.5, Rate = 7.5, Hold = 4.4 },
+	Legendary = { Seconds = 9, Rate = 8, Hold = 5.2 },
+	Mythic = { Seconds = 11, Rate = 9, Hold = 6.2 },
+}
+-- bugs and power-ups: the easiest curve; Seconds = the bug's own Tug (YoinkConfig.Bugs) / YoinkConfig.ITEM_TUG
+EconomyConfig.TUG_EASY_RATE = 6
+EconomyConfig.TUG_EASY_HOLD = 1.5
+function EconomyConfig.TugCurve(rarity: string?, seconds: number?)
+	if seconds then return { Seconds = seconds, Rate = EconomyConfig.TUG_EASY_RATE, Hold = EconomyConfig.TUG_EASY_HOLD } end
+	return EconomyConfig.TugCurves[rarity or "Common"] or EconomyConfig.TugCurves.Mythic
+end
+-- -> tap (progress per tap), drain (per second) for a curve, from the normal start, with your tongue upgrades
+function EconomyConfig.TugRule(curve, start: number, tongueLevel: number?): (number, number)
+	local tap = (1 - start) / (curve.Seconds * (curve.Rate - curve.Hold))
+	return tap / EconomyConfig.TongueTug(tongueLevel), tap * curve.Hold
+end
+-- seconds to win tapping `rate` taps/s (math.huge = never)
+function EconomyConfig.TugWinTime(curve, rate: number, start: number, from: number?, tongueLevel: number?): number
+	local tap, drain = EconomyConfig.TugRule(curve, start, tongueLevel)
+	local gain = tap * rate - drain
+	return if gain > 0 then (1 - (from or start)) / gain else math.huge
 end
 
 ---------------------------------------------------------------- luck and pity (Phase 6)

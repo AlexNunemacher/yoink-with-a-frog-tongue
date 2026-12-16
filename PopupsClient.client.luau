@@ -17,6 +17,9 @@ local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+-- 2026-12-15: banners and the "YOU CAN NOW BUY" drop-down wait their turn in Notify's queue (one at a time, held while
+-- a catch / hatch / gym camera owns the screen)
+local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local P = Econ.Pond
 
@@ -151,7 +154,8 @@ bl.Padding = UDim.new(0, 8)
 bl.SortOrder = Enum.SortOrder.LayoutOrder
 bl.Parent = bannerList
 local bannerN = 0
-local function banner(text: string, color: Color3?)
+-- draws one banner and returns how long it is on screen (Notify waits that long before the next message)
+local function banner(text: string, color: Color3?, waiting: number?): number
 	bannerN += 1
 	for _, c in bannerList:GetChildren() do
 		if c:IsA("Frame") and c.LayoutOrder < bannerN - 2 then c:Destroy() end -- 3 at most
@@ -192,6 +196,7 @@ local function banner(text: string, color: Color3?)
 	local sc = Instance.new("UIScale"); sc.Scale = 0.5; sc.Parent = f
 	TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	local stay = 2.6 + #text / 40
+	if (waiting or 0) >= 2 then stay = math.max(1.8, stay * 0.65) end -- a long queue (after a catch): a bit quicker each
 	task.delay(stay, function()
 		if not f.Parent then return end
 		TweenService:Create(f, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
@@ -202,14 +207,17 @@ local function banner(text: string, color: Color3?)
 		if ts then TweenService:Create(ts, TweenInfo.new(0.4), { Transparency = 1 }):Play() end
 		task.delay(0.45, f.Destroy, f)
 	end)
+	return stay + 0.45
 end
+Notify.SetBannerRenderer(banner)
+-- the "Fail" blip (was played by MovementClient the moment the Notice arrived) now plays when the banner shows
 remotes:WaitForChild("Notice").OnClientEvent:Connect(function(text)
-	if type(text) == "string" and text ~= "" then banner(text, Color3.fromRGB(255, 235, 120)) end
+	if type(text) == "string" and text ~= "" then Notify.Push(text, Color3.fromRGB(255, 235, 120), { sound = "Fail" }) end
 end)
 local bannerEvent = Instance.new("BindableEvent") -- other client scripts: ReplicatedStorage.ShowBanner:Fire(text, color)
 bannerEvent.Name = "ShowBanner"
 bannerEvent.Parent = ReplicatedStorage
-bannerEvent.Event:Connect(banner)
+bannerEvent.Event:Connect(function(text, color) Notify.Push(text, color) end)
 
 ---------------------------------------------------------------- Welcome Back (offline earnings)
 local function clockText(sec)
@@ -264,7 +272,6 @@ local function openMenu(name)
 	if b then b:Fire(true) end
 end
 local function dropdown(icon, name, price, onBuy)
-	if welcomeFrame and welcomeFrame.Parent then task.delay(1, dropdown, icon, name, price, onBuy) return end
 	if dropOpen then dropOpen:Destroy() end
 	local f, head = window(400, 206, "UNLOCKED!", "🔓")
 	dropOpen = f
@@ -308,6 +315,17 @@ local function dropdown(icon, name, price, onBuy)
 	TweenService:Create(fillBar, TweenInfo.new(7, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
 	sound(POP, 0.7)
 	task.delay(7, shut)
+	return f
+end
+-- 2026-12-15: queued in Notify; it shows when its turn comes and holds the queue until it slides away
+-- (checkUpgrades only queues it once Welcome Back is closed, so an open Welcome Back never blocks the banners)
+local function queueDropdown(key, icon, name, price, onBuy)
+	Notify.PushShow(function()
+		local f = dropdown(icon, name, price, onBuy)
+		local t0 = os.clock()
+		while f.Parent and os.clock() - t0 < 8 do task.wait(0.1) end
+		return nil
+	end, "Upgrade:" .. key)
 end
 
 local function sizeIndex(snap)
@@ -343,11 +361,12 @@ local shown = {}
 local readyAt = os.clock() + 6 -- let the Welcome Back window go first
 local function checkUpgrades(snap)
 	if not snap or not snap.Coins or os.clock() < readyAt or dropOpen then return end
+	if welcomeFrame and welcomeFrame.Parent then return end -- after Welcome Back is closed (checked again every 3 s)
 	if (snap.Tutorial or 99) <= 7 then return end
 	for _, c in candidates(snap) do
 		if c.ok and not shown[c.key] then
 			shown[c.key] = true
-			dropdown(c.icon, c.name, c.price, c.buy)
+			queueDropdown(c.key, c.icon, c.name, c.price, c.buy)
 			return
 		end
 	end
@@ -371,12 +390,15 @@ home.Activated:Connect(function()
 	local i = player:GetAttribute("Pond")
 	local pond = i and workspace.Map:FindFirstChild("PlayerPonds") and workspace.Map.PlayerPonds:FindFirstChild("Pond_" .. i)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if not (pond and root) then return banner("No pond yet, wait a second!", Color3.fromRGB(255, 200, 220)) end
+	if not (pond and root) then return Notify.Push("No pond yet, wait a second!", Color3.fromRGB(255, 200, 220)) end
 	lastTp = os.clock()
 	local anchor = pond:FindFirstChild("IncomeAnchor")
 	local c = if anchor then anchor.Position else pond:GetPivot().Position
 	-- land on the path side of the pond (towards the middle of the map), facing it
-	local flat = Vector3.new(c.X, 0, c.Z)
+	-- 2026-12-15: the middle is the plaza (the start area moved 40 studs north), not the origin
+	local plaza = workspace.Map:FindFirstChild("Hub") and workspace.Map.Hub:FindFirstChild("SpawnPlaza")
+	local mid = if plaza then plaza:GetPivot().Position else Vector3.zero
+	local flat = Vector3.new(c.X - mid.X, 0, c.Z - mid.Z)
 	local toward = if flat.Magnitude > 0 then -flat.Unit else Vector3.new(0, 0, 1)
 	local spot = c + toward * 20
 	local params = RaycastParams.new()

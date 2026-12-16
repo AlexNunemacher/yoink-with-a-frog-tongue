@@ -114,7 +114,9 @@ local ICON = { Home = 113557408634141, Farm = 126430448804915, Jungle = 11255682
 	Desert = 96112047202196, Haunted = 83738751439313, Reef = 81714912397250, Dino = 86873987099451, Circus = 97965574919706,
 	Volcano = 132160586991855, Sakura = 88748821950417, Cosmic = 102027666188634, Celestial = 99075977473111 }
 MovementConfig.TRAVEL_ICON = 134244641375149 -- Purple Magical Teleport (the menu's header)
-MovementConfig.Travel = { { Key = "Home", Name = "Spawn", Emoji = "🏠", Icon = ICON.Home, Need = 0, Spot = Vector3.new(-12, 8, -58) } }
+-- 2026-12-15: the whole start area moved 40 studs north (+Z) and was pulled 10% in round the fountain, so the Home spot
+-- moved with the portal and stays ~16 studs in front of it (was -12, 8, -58)
+MovementConfig.Travel = { { Key = "Home", Name = "Spawn", Emoji = "🏠", Icon = ICON.Home, Need = 0, Spot = Vector3.new(-12, 8, -10) } }
 for _, isl in ISLANDS do
 	local c = isl.Center
 	local away = Vector3.new(isl.ReturnTo.X - c.X, 0, isl.ReturnTo.Z - c.Z).Unit

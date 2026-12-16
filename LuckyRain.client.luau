@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+-- 2026-12-15: the rain + headline waits its turn in Notify's queue (it used to land in the middle of the egg hatch)
+local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 
@@ -80,7 +82,10 @@ local function rain(count: number)
 end
 
 remotes:WaitForChild("LuckyRain").OnClientEvent:Connect(function(text: string?)
-	Sfx.Play("Perfect", 1, 0.6)
-	if text then headline(text) end
-	task.spawn(rain, 60)
+	Notify.PushShow(function()
+		Sfx.Play("Perfect", 1, 0.6)
+		if text then headline(text) end
+		task.spawn(rain, 60)
+		return if text then 3.1 else 1.5 -- the headline's time on screen
+	end)
 end)

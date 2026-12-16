@@ -20,6 +20,8 @@ YoinkConfig.CARRY_LIMIT = 4 -- starting belly; the Belly Size stat raises it to 
 -- Phase 10: NOTHING is an instant grab. Every yoink starts a tug-of-war; Tug = seconds of HOLDING it takes
 -- at your zone's usual Strength (EconomyConfig.TugSeconds: stronger frogs win up to ~15% faster, weaker
 -- ones slower; mashing beats holding). Let go and it pulls back (EconomyConfig.TUG_DRAIN).
+-- 2026-12-15 (owner): no more holding. Tugs are TAP FAST fights tuned per rarity by EconomyConfig.TugCurves
+-- (TugByRarity below is no longer the fight length for critters; bug/item Tug seconds still are, at 6 taps/s).
 
 -- bugs: they add tongue length. Gain x the zone's BugGain (EconomyConfig). Golden Flies come from
 -- GoldenChance + pity, the rest are picked by Weight (rarer bugs: more tongue, longer fight).

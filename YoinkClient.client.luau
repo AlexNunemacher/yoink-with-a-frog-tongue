@@ -5,6 +5,10 @@
 	  - Perfect Yoink ring on critters (shrinks every RING_CYCLE; click when it hugs the target)
 	  - draws the tongue (yours instantly, other players' from YoinkFx)
 	  - tug-of-war: tap / click / Space / A to pull, meter from TugUpdate
+	2026-12-15 (owner): TAP FAST, no holding (one tap per press); harder per rarity (EconomyConfig.TugCurves). The
+	  tongue shoots out, coils round what you grabbed (a local puppet copy of it) and drags it toward you as the bar
+	  fills; it wriggles back when you stop tapping. A win pulls it into your mouth, then the egg hatch plays.
+	  Every tongue is WavyTongue now (Blender TongueKit meshes when ReplicatedStorage.TongueKit exists).
 	  - floating "+1 👅" text, bug and critter bobbing
 	  - sounds (FrogSounds); the slurp climbs in pitch on quick combos; the bug rides the tongue back
 	Phase 6: decor, Blooms (on giant flowers) and items are yoinkable too.
@@ -29,6 +33,8 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema"))
 local FxLayers = require(ReplicatedStorage:WaitForChild("FxLayers")) -- v161: layered hit effects
 local Pool = require(ReplicatedStorage:WaitForChild("Pool")) -- v162t: reuse the tongue + pop text instead of new ones every yoink
+local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue")) -- 2026-12-15: the one tongue for everything
+local LocalHide = require(ReplicatedStorage:WaitForChild("LocalHide")) -- hides the real critter while its puppet is pulled
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local YoinkRemote = remotes:WaitForChild("Yoink")
 local TugTap = remotes:WaitForChild("TugTap")
@@ -119,64 +125,70 @@ end
 ---------------------------------------------------------------- the tongue
 -- returns a handle: :Release() retracts it, :Tip() is where the tip is now; follows the mouth while it's out
 -- v162t: the tongue and its tip are pooled (every yoink reuses them instead of making + destroying parts)
-local function tonguePart(name, shape, size)
-	return function()
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Shape = shape
-		p.Size = size
-		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-		return p
+-- 2026-12-15: every tongue is a WavyTongue (the wiggly one from the egg lick; Blender TongueKit meshes when they
+-- exist), reused from a small free list. handle.wrap = { around = fn -> CFrame, radius, height, squeeze = fn } makes it
+-- coil round what it caught (the tug); handle.wiggle adds wobble (the critter struggling).
+local tongueFolder = Instance.new("Folder")
+tongueFolder.Name = "LocalTongues"
+tongueFolder.Parent = workspace
+local freeTongues = {}
+local TONGUE_W = 0.42
+local function getTongue()
+	while #freeTongues > 0 do
+		local t = table.remove(freeTongues)
+		if t.kit == WavyTongue.Kit() then return t end
+		t:Destroy() -- the Blender kit arrived (or left) since this one was built
 	end
+	return WavyTongue.new(tongueFolder, PINK, false, 8)
 end
-local tonguePool = Pool.new(tonguePart("Tongue", Enum.PartType.Block, Vector3.new(0.38, 0.38, 0.1)), nil, 6)
-local tipPool = Pool.new(tonguePart("TongueTip", Enum.PartType.Ball, Vector3.new(0.8, 0.8, 0.8)), nil, 6)
+local function freeTongue(t)
+	t:Hide()
+	if #freeTongues < 6 then table.insert(freeTongues, t) else t:Destroy() end
+end
 
 local function drawTongue(char: Model, getTarget: () -> Vector3, holdUntilReleased: boolean)
-	local tongue = tonguePool:Get()
+	local tongue = getTongue()
 	-- tongue skins (Robux shop): Rainbow Tongue pass / Golden (Big Frog Bundle), set by the server
 	local owner = Players:GetPlayerFromCharacter(char)
 	local skin = owner and owner:GetAttribute("TongueSkin") or ""
 	local look = if skin ~= "" then ShopConfig.TongueSkin(skin) else nil -- Tongue Tailor skins
-	tongue.Color = if look then look.Color else PINK
-	tongue.Material = if look and look.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	tongue.Size = Vector3.new(0.38, 0.38, 0.1)
-	local tip = tipPool:Get()
-	tip.Color, tip.Material = tongue.Color, tongue.Material
-	tongue.Parent = workspace
-	tip.Parent = workspace
+	local neon = look ~= nil and look.Neon == true
+	tongue:SetColor(if look and look.Color then look.Color else PINK, neon)
 
 	local t0 = os.clock()
 	local releasedAt = if holdUntilReleased then nil else t0 + Config.TONGUE_OUT + 0.03
 	local tipPos = (mouthCFrame(char) or CFrame.new()).Position
-	local handle = {}
+	local handle = { wrap = nil, wiggle = 0 }
 	function handle.Release() if not releasedAt then releasedAt = os.clock() end end
 	function handle.Tip() return tipPos end
 
 	local conn
+	local function stop() conn:Disconnect(); freeTongue(tongue) end
 	conn = RunService.RenderStepped:Connect(function()
 		local mouth = mouthCFrame(char)
-		if not mouth or not char.Parent then
-			conn:Disconnect(); tonguePool:Release(tongue); tipPool:Release(tip); return
-		end
+		if not mouth or not char.Parent then stop() return end
 		local now = os.clock()
+		local back = releasedAt ~= nil and now >= releasedAt
 		local reach -- 0..1 how far out the tongue is
-		if releasedAt and now >= releasedAt then
+		if back then
 			reach = 1 - math.clamp((now - releasedAt) / Config.TONGUE_BACK, 0, 1)
-			if reach <= 0 then conn:Disconnect(); tonguePool:Release(tongue); tipPool:Release(tip); return end
+			if reach <= 0 then stop() return end
 		else
 			reach = math.clamp((now - t0) / Config.TONGUE_OUT, 0, 1)
 		end
+		if skin == "Rainbow" then tongue:SetColor(Color3.fromHSV((now * 0.8) % 1, 0.75, 1), neon) end
 		local from = mouth.Position
-		local to = from:Lerp(getTarget(), reach)
-		tipPos = to
-		local len = math.max((to - from).Magnitude, 0.1)
-		tongue.Size = Vector3.new(0.38, 0.38, len)
-		tongue.CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -len / 2)
-		tip.CFrame = CFrame.new(to)
-		if skin == "Rainbow" then
-			tongue.Color = Color3.fromHSV((now * 0.8) % 1, 0.75, 1)
-			tip.Color = Color3.fromHSV((now * 0.8 + 0.15) % 1, 0.75, 1)
+		local w = handle.wrap
+		if w and not back and reach >= 1 then
+			-- coiled round the critter: the coil follows it as it gets dragged in
+			local around = w.around()
+			tipPos = around.Position
+			tongue:DrawWrap(from, around, w.radius, w.height, handle.width or TONGUE_W, 0.1 + handle.wiggle, now, w.squeeze())
+		else
+			local goal = if back and w then tipPos else getTarget() -- unwinding: shrink back from where the coil was
+			local to = from:Lerp(goal, reach)
+			if not (back and w) then tipPos = to end
+			tongue:Draw(from, to, handle.width or TONGUE_W, (0.12 + handle.wiggle) * reach, now)
 		end
 	end)
 	return handle
@@ -319,8 +331,133 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
----------------------------------------------------------------- firing
+---------------------------------------------------------------- the tug puppet (2026-12-15)
+-- Owner: "the frog will shoot its tongue at the critter, it'll wrap around the critter, and as you get closer to
+-- capturing the critter, the frog's tongue will pull the critter closer and closer towards the character".
+-- A local copy of what you grabbed (the real one is hidden on your screen) sits in the tongue's coil and slides from
+-- where it stood toward your frog with the bar; between server updates the bar is predicted from the tug's tap and
+-- drain (sent with the Yoink result). It wriggles and leans away when you stop tapping, jerks toward you on a tap.
 local activeTongue, tugTarget
+local consigne = tir:FindFirstChild("Consigne")
+local consigneScale = consigne and (consigne:FindFirstChildOfClass("UIScale") or Instance.new("UIScale"))
+if consigneScale then consigneScale.Parent = consigne end
+local puppet = nil -- { real, clone, base, center, size, scale, shown, goal, tap, drain, honey, lastTap, jerk, struggle }
+
+local function startPuppet(m: Instance, res, handle)
+	if not (m:IsA("Model") and m.Parent) then return nil end
+	local ok, clone = pcall(function() return m:Clone() end)
+	if not ok or not clone then return nil end
+	CollectionService:RemoveTag(clone, "Yoinkable")
+	CollectionService:RemoveTag(clone, "CritterTag")
+	for _, d in clone:GetDescendants() do
+		if d:IsA("BasePart") then d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch = true, false, false, false end
+	end
+	local base = (m :: Model):GetPivot()
+	clone:PivotTo(base)
+	clone.Parent = tongueFolder
+	LocalHide.HideTree(m, "TugPuppet")
+	-- its real size (size tier / mutation scale included), from the parts you can see (no invisible hitboxes),
+	-- measured in its own frame so a long critter turned sideways isn't counted as wide
+	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, d in clone:GetDescendants() do
+		if d:IsA("BasePart") and d.Transparency < 0.95 then
+			local h = d.Size / 2
+			for _, c in { Vector3.new(1, 1, 1), Vector3.new(1, 1, -1), Vector3.new(1, -1, 1), Vector3.new(1, -1, -1),
+				Vector3.new(-1, 1, 1), Vector3.new(-1, 1, -1), Vector3.new(-1, -1, 1), Vector3.new(-1, -1, -1) } do
+				local q = base:PointToObjectSpace(d.CFrame * (h * c))
+				lo, hi = lo:Min(q), hi:Max(q)
+			end
+		end
+	end
+	local center, size
+	if lo.X < math.huge then
+		center, size = (lo + hi) / 2, hi - lo
+	else
+		local bcf, bsize = clone:GetBoundingBox()
+		center, size = base:PointToObjectSpace(bcf.Position), bsize
+	end
+	local p = {
+		real = m, clone = clone, base = base, center = center, size = size,
+		scale = clone:GetScale(), shown = tonumber(res.progress) or 0.35, goal = tonumber(res.progress) or 0.35,
+		tap = tonumber(res.tap) or 0.03, drain = tonumber(res.drain) or 0.07, honey = res.honey == true,
+		start = tonumber(res.progress) or 0.35, lastTap = os.clock(), jerk = 0, struggle = 0,
+	}
+	puppet = p
+	-- 2026-12-15 (owner: "make sure the tongue that wraps around it expands"): the coil hugs the whole body, so a
+	-- bigger (rarer, mutated) critter gets a wider coil and more coils up its height; it moves with the critter
+	local radius = math.max(size.X, size.Z) * 0.5 + 0.1
+	handle.wrap = {
+		around = function()
+			local pv = clone:GetPivot()
+			local _, yaw = pv:ToEulerAnglesYXZ()
+			return CFrame.new(pv * p.center) * CFrame.Angles(0, yaw, 0)
+		end,
+		radius = radius,
+		height = math.max(size.Y * 0.8, 0.4),
+		squeeze = function() return math.clamp(p.shown, 0, 1) end,
+	}
+	handle.width = TONGUE_W * math.clamp(math.sqrt(radius), 1, 1.6) -- a fatter tongue for a big catch
+	return clone
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	local p = puppet
+	if not (p and p.clone.Parent) then return end
+	local now = os.clock()
+	if p.honey then p.goal += dt * Config.HONEY_FILL else p.goal -= p.drain * dt end
+	p.goal = math.clamp(p.goal, 0, 1)
+	p.shown += (p.goal - p.shown) * (1 - math.exp(-dt * 14))
+	-- it fights back when you stop tapping
+	local slipping = not p.honey and now - p.lastTap > 0.3
+	p.struggle += ((if slipping then 1 else 0.15) - p.struggle) * (1 - math.exp(-dt * 6))
+	p.jerk = math.max(0, p.jerk - dt * 6)
+	if activeTongue then activeTongue.wiggle = 0.05 + p.struggle * 0.3 + p.jerk * 0.1 end
+	fill.Size = UDim2.fromScale(math.clamp(p.shown, 0, 1), 1)
+	valeur.Text = math.floor(math.clamp(p.shown, 0, 1) * 100) .. "%"
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local basePos = p.base.Position
+	local flat = Vector3.new(root.Position.X - basePos.X, 0, root.Position.Z - basePos.Z)
+	local dist = flat.Magnitude
+	local dir = if dist > 0.1 then flat / dist else Vector3.zAxis
+	local travel = math.max(dist - (2.2 + math.max(p.size.X, p.size.Z) * 0.5), 0) -- stops just in front of your mouth
+	-- where it stood at the start of the fight, right in front of you at 100%; slides back if the bar drops
+	local k = math.clamp((p.shown - p.start) / math.max(1 - p.start, 0.05), 0, 1)
+	local pos = basePos + dir * (travel * k + p.jerk * 0.3 - p.struggle * 0.15 * (1 + math.sin(now * 13)))
+		+ Vector3.new(0, math.sin(k * math.pi) * 0.5 + math.abs(math.sin(now * 11)) * 0.3 * p.struggle, 0)
+	-- turns to face you as it's dragged; wriggles side to side, leans back when slipping, tips toward you on a tap
+	local rot = p.base.Rotation:Lerp(CFrame.lookAt(Vector3.zero, dir).Rotation, k * 0.7)
+	local axis = dir:Cross(Vector3.yAxis)
+	local lean = -0.3 * p.jerk + 0.18 * p.struggle
+	rot = CFrame.fromAxisAngle(if axis.Magnitude > 0.01 then axis.Unit else Vector3.xAxis, lean)
+		* CFrame.Angles(0, math.sin(now * 17) * 0.35 * p.struggle, 0) * rot
+	p.clone:PivotTo(CFrame.new(pos) * rot)
+end)
+
+-- the end of the tug: a win drags it into your mouth (~0.3 s), a loss springs it back to where it stood
+local function endPuppet(p, won: boolean, handle)
+	local from = p.clone:GetPivot()
+	local dur = if won then 0.3 else 0.25
+	local t0 = os.clock()
+	while p.clone.Parent do
+		local a = math.min(1, (os.clock() - t0) / dur)
+		if won then
+			local mouth = mouthCFrame(player.Character)
+			local to = if mouth then mouth.Position else from.Position
+			p.clone:PivotTo(CFrame.new(from.Position:Lerp(to, a * a)) * from.Rotation)
+			pcall(function() p.clone:ScaleTo(p.scale * math.max(1 - a * 0.85, 0.05)) end)
+		else
+			p.clone:PivotTo(from:Lerp(p.base, 1 - (1 - a) ^ 3))
+		end
+		if a >= 1 then break end
+		task.wait()
+	end
+	if handle then handle.Release() end
+	p.clone:Destroy()
+	LocalHide.Release("TugPuppet")
+end
+
+---------------------------------------------------------------- firing
 local function fire()
 	if tugging or Cinema.Busy() or menuOpen() then return end
 	-- v162f (owner: "make it so you cant lick a critter while in the lolligym"): no yoinks while training on the pad
@@ -386,33 +523,51 @@ local function fire()
 		local back = if root2 then (root2.Position - lastPos) else Vector3.yAxis
 		FxLayers.Burst(lastPos, { color = if res.perfect then Color3.fromRGB(255, 222, 60) else Color3.fromRGB(255, 130, 175), size = if res.perfect then 3.2 else 2.4,
 			dir = (if back.Magnitude > 0.1 then back.Unit else Vector3.zero) + Vector3.yAxis, count = if res.perfect then 1.4 else 0.8 })
-		duel.Text = (res.emoji or "🐥") .. "  vs  🐸   HOLD TO PULL!"
+		-- 2026-12-15: TAP FAST (no holding); rarer = the prompt asks for faster tapping
+		local rate = tonumber(res.rate) or 6
+		duel.Text = (res.emoji or "🐥") .. "  vs  🐸"
+		if consigne then
+			consigne.Text = if res.honey then "🍯 STICKY HONEY!" elseif rate >= 8.5 then "TAP SUPER FAST!!!" elseif rate >= 7.5 then "TAP REALLY FAST!!" elseif rate >= 6.5 then "TAP FAST!" else "TAP TAP TAP!"
+		end
 		fill.Size = UDim2.fromScale(res.progress, 1)
 		valeur.Text = math.floor(res.progress * 100) .. "%"
 		tir.Visible = true
-		highlight.Adornee = m
-		Cinema.BeginTug(res, m)
+		-- the tongue coils round a local copy of it and drags that toward you (the real one hides on your screen)
+		local pup = if tugging then startPuppet(m, res, handle) else nil
+		highlight.Adornee = pup or m
+		Cinema.BeginTug(res, pup or m)
 	end)
 end
 
 TugUpdate.OnClientEvent:Connect(function(progress)
 	if not tugging then return end
+	local p = puppet
+	if p then
+		-- the server is the judge; it's about a ping behind our last taps, so meet it halfway (no jumps back)
+		p.goal += (progress - p.goal) * 0.5
+		return
+	end
 	TweenService:Create(fill, TweenInfo.new(0.1), { Size = UDim2.fromScale(progress, 1) }):Play()
 	valeur.Text = math.floor(progress * 100) .. "%"
 end)
 
 TugEnd.OnClientEvent:Connect(function(won, catch)
-	tugging = false
 	tir.Visible = false
 	highlight.Adornee = nil
-	if activeTongue then
-		activeTongue.Release()
+	local handle, p = activeTongue, puppet
+	activeTongue, puppet = nil, nil
+	if p then
+		-- 2026-12-15: the coiled tongue yanks it into your mouth (or it springs back), THEN the hatch plays
+		endPuppet(p, won == true, handle)
+	elseif handle then
+		handle.Release()
 		-- small things ride the tongue back into your mouth
 		local t = type(catch) == "table" and catch.Type
 		if won and tugTarget and tugTarget.Parent and (t == "Bug" or t == "Item" or t == "Decor") then
-			carryBack(tugTarget :: Model, activeTongue)
+			carryBack(tugTarget :: Model, handle)
 		end
 	end
+	tugging = false
 	tugTarget = nil
 	Cinema.EndTug(won, catch)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -435,43 +590,35 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 	end
 end)
 
--- hold to pull (all ages): holding any tug button taps at HOLD_TAP_RATE; mashing still works (server caps 14/s)
-local held = {} -- [KeyCode | UserInputType | touch InputObject] = true
-local lastTap = 0
-local function isTugInput(input)
-	local k, typ = input.KeyCode, input.UserInputType
-	return typ == Enum.UserInputType.MouseButton1 or typ == Enum.UserInputType.Touch
-		or k == Enum.KeyCode.Space or k == Enum.KeyCode.ButtonA or k == Enum.KeyCode.ButtonR2 or k == Enum.KeyCode.E
-end
-local function holdKey(input)
-	if input.UserInputType == Enum.UserInputType.Touch then return input end
-	if input.KeyCode ~= Enum.KeyCode.Unknown then return input.KeyCode end
-	return input.UserInputType
-end
-
+-- 2026-12-15 (owner: "remove the ability to hold down and just capture the critter ... you have to tap rapidly"):
+-- every PRESS is one tap (click, touch anywhere, Space, E, A, R2); holding does nothing more. The server counts them
+-- (max 14 a second) and decides the fight.
 local tapCount = 0
 local function tugTap()
 	TugTap:FireServer()
 	Cinema.Shake()
-	lastTap = os.clock()
 	tapCount += 1
-	Sfx.Play("Pop", 1.3 + (tapCount % 4) * 0.08, 0.6)
-	-- little squash on the bar so each tap feels like it did something
+	local prog = 0.5
+	local p = puppet
+	if p then
+		p.goal = math.min(1, p.goal + p.tap) -- predicted; TugUpdate corrects it
+		p.lastTap = os.clock()
+		p.jerk = 1
+		prog = math.clamp(p.shown, 0, 1)
+	end
+	-- the pop climbs in pitch as you get closer to winning
+	Sfx.Play("Pop", 1.1 + prog * 0.6 + (tapCount % 3) * 0.04, 0.6)
+	-- little squash on the bar and a bounce on TAP! so each tap feels like it did something
 	tir.Barre.Size = UDim2.fromOffset(432, 44)
 	TweenService:Create(tir.Barre, TweenInfo.new(0.12, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(420, 40) }):Play()
+	if consigneScale then
+		consigneScale.Scale = 1.25
+		TweenService:Create(consigneScale, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	end
 end
-
-UserInputService.InputEnded:Connect(function(input)
-	if isTugInput(input) then held[holdKey(input)] = nil end
-end)
-UserInputService.WindowFocusReleased:Connect(function() table.clear(held) end)
-RunService.Heartbeat:Connect(function()
-	if tugging and next(held) and os.clock() - lastTap >= 1 / Econ.HOLD_TAP_RATE then tugTap() end
-end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	local k, typ = input.KeyCode, input.UserInputType
-	if isTugInput(input) then held[holdKey(input)] = true end
 	if tugging then
 		if typ == Enum.UserInputType.MouseButton1 or typ == Enum.UserInputType.Touch
 			or k == Enum.KeyCode.Space or k == Enum.KeyCode.ButtonA or k == Enum.KeyCode.ButtonR2 or k == Enum.KeyCode.E then
@@ -510,5 +657,10 @@ player.CharacterAdded:Connect(function()
 	tugging = false
 	tir.Visible = false
 	tugTarget = nil
+	if puppet then
+		puppet.clone:Destroy()
+		puppet = nil
+		LocalHide.Release("TugPuppet")
+	end
 	Cinema.EndTug(false, nil)
 end)

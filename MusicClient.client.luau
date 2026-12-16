@@ -39,6 +39,7 @@ local PLAYLISTS = {
 local TENSION = { 97549415332187, 0.43 } -- HUNTING
 local FARM_CENTER = Vector3.new(400, 0, 50)
 local HUB_RADIUS = 175
+local HUB_CENTER = Vector3.new(0, 0, 40) -- 2026-12-15: the start area moved 40 studs north (was the origin)
 local CROSSFADE = 3
 local GAP_MIN, GAP_MAX = 8, 20
 local TENSE_MAIN = 0.3
@@ -76,7 +77,7 @@ local state = {
 local function areaAt(pos: Vector3): string
 	local flat = Vector3.new(pos.X, 0, pos.Z)
 	if (flat - FARM_CENTER).Magnitude < 110 then return "Farm" end
-	if flat.Magnitude < HUB_RADIUS then return "Hub" end
+	if (flat - HUB_CENTER).Magnitude < HUB_RADIUS then return "Hub" end
 	return "Garden"
 end
 

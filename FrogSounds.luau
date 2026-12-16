@@ -36,6 +36,10 @@ FrogSounds.LIST = {
 	Swoosh = { pitch = 1, takes = { { "rbxassetid://9126283592", 1.1 }, { "rbxassetid://9126283272", 0.6 }, { "rbxassetid://123796710194563", 0.15 } } }, -- swing release
 	Boing = { pitch = 1, takes = { { "rbxassetid://2772396665", 0.27 } } }, -- super hop / trampoline
 	Unlock = { pitch = 1.1, duck = 2.5, takes = { { "rbxassetid://90618709727045", 0.29 }, { "rbxassetid://133457364311560", 0.37 } } }, -- gate opens / unlock
+	-- v164 island unlock show (LockedIslands), Pro Sound Effects audio from the Creator Store
+	ChainRattle = { pitch = 1, takes = { { "rbxassetid://9113763639", 0.35 }, { "rbxassetid://9113763589", 0.35 } } }, -- the padlock shakes its chains
+	LockClank = { pitch = 1, takes = { { "rbxassetid://9114842503", 0.3 } } }, -- the shackle pops open
+	ChainDrop = { pitch = 0.95, takes = { { "rbxassetid://9113760351", 0.4 }, { "rbxassetid://9113760343", 0.4 } } }, -- chains slide off and fall
 }
 
 local folder = Instance.new("Folder")
