@@ -422,6 +422,24 @@ local function flash()
 	task.delay(0.5, f.Destroy, f)
 end
 
+-- 2026-12-16: a softened full-screen flash for scenes that plug in (the titan toad). At most 2 in any second, never pure
+-- white at full opacity, none at all with reduced motion (WCAG 2.3.1 allows 3 a second; we stay under it).
+local flashTimes = {}
+local function reducedMotion(): boolean
+	local ok, on = pcall(function() return game:GetService("GuiService").ReducedMotionEnabled end)
+	return ok and on == true
+end
+local function softFlash(color: Color3, strength: number)
+	if reducedMotion() then return end
+	local now = os.clock()
+	while flashTimes[1] and now - flashTimes[1] > 1 do table.remove(flashTimes, 1) end
+	if #flashTimes >= 2 then return end
+	table.insert(flashTimes, now)
+	local f = frame(gui, { BackgroundColor3 = color, BackgroundTransparency = 1 - 0.65 * math.clamp(strength, 0, 1), Size = UDim2.fromScale(1, 1), ZIndex = 8 })
+	TweenService:Create(f, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
+	task.delay(0.5, f.Destroy, f)
+end
+
 local function waitForClick(seconds: number)
 	continueLabel.Visible = true
 	local done = false
@@ -839,6 +857,10 @@ local function hatch(catch)
 	savedFov = savedFov or camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
 	local safeFrac = 1
+	-- 2026-12-16: the titan toad scene may take the egg and the camera for a while (ctx.setEggControl / ctx.setCamera)
+	local eggHeld = false
+	local guestCam: ((number) -> (CFrame, number))? = nil
+	local guestMix, guestCf, guestFov = 0, nil :: CFrame?, 50
 	camConn = RunService.RenderStepped:Connect(function(dt)
 		local t = os.clock() - t0
 		local s = math.max(scale, 0.3)
@@ -853,6 +875,19 @@ local function hatch(catch)
 		safeFrac = if ok < safeFrac then ok else math.min(1, safeFrac + (ok - safeFrac) * (1 - math.exp(-dt * 3)) + 0.001)
 		if safeFrac < 0.999 then pos = focus + (pos - focus) * safeFrac end
 		local cf = CFrame.lookAt(pos, focus)
+		-- the guest camera blends in and out over half a second, so handing it over never cuts
+		if guestCam then
+			local ok, c, f = pcall(guestCam, dt)
+			if ok and typeof(c) == "CFrame" then
+				guestCf, guestFov = c, tonumber(f) or 50
+			else
+				warn("[CatchCinema] the guest camera failed: " .. tostring(c))
+				guestCam = nil
+			end
+		end
+		guestMix = math.clamp(guestMix + (if guestCam then dt else -dt) / 0.5, 0, 1)
+		local gm = if guestCf then guestMix * guestMix * (3 - 2 * guestMix) else 0
+		if gm > 0 and guestCf then cf = cf:Lerp(guestCf, gm) end
 		if shake > 0 then
 			shake = math.max(0, shake - dt * 3)
 			cf *= CFrame.Angles((math.random() - 0.5) * shake * 0.05, (math.random() - 0.5) * shake * 0.05, 0)
@@ -860,12 +895,12 @@ local function hatch(catch)
 		camera.CFrame = cf
 		fovKick = math.max(0, fovKick - dt * 22)
 		fovBase += (50 - fovBase) * (1 - math.exp(-dt * 4))
-		camera.FieldOfView = fovBase - fovKick -- a punch-in on every burst
+		camera.FieldOfView = fovBase + (guestFov - fovBase) * gm - fovKick -- a punch-in on every burst
 		lean += (0 - lean) * (1 - math.exp(-dt * 7))
 		-- rare eggs float a little above the ring, all eggs breathe
 		local hover = if L >= 3 and drop <= 0 then eggH * s * 0.05 * (1 + math.sin(t * 2.4)) else 0
 		local w = eggW * s
-		if egg.Parent then egg:PivotTo(base * CFrame.new(0, drop + hover, 0) * CFrame.Angles(lean, 0, tilt)) end
+		if egg.Parent and not eggHeld then egg:PivotTo(base * CFrame.new(0, drop + hover, 0) * CFrame.Angles(lean, 0, tilt)) end
 		local ringCf = CFrame.new(ground + Vector3.new(0, 0.1, 0))
 		placeRing(groundRing, ringCf, w * 0.8 * (1 + math.sin(t * 4) * 0.04), 0.14 * s + 0.12, t * 0.7)
 		disc.Size = Vector3.new(0.06, w * 1.5, w * 1.5)
@@ -1151,23 +1186,67 @@ local function hatch(catch)
 		task.wait(0.22)
 	end
 
-	-- 4) hatch: last licks, it rattles harder and harder, cracks race over it, it glows white... and BURSTS
-	lick(if quick then 2 else 3)
-	local climax = if quick then 0.6 else 0.85 + L * 0.12
-	task.spawn(function()
-		local n = 2 + L
-		for c = 1, n do
-			EggModels.AddCrack(egg, WHITE3:Lerp(ringColor, 0.35), crackSeed + 997 + c)
-			task.wait(climax / n)
+	-- 4a) 2026-12-16: 1 in 7.5M or rarer: the colossal titan toad picks the egg up, shakes it and slams it
+	-- (ReplicatedStorage.TitanToadScene). Play yields until the egg has shattered and returns true; anything else (no
+	-- module, false, an error) falls back to the normal climax, so a missing toad never breaks a catch.
+	local shattered = false
+	if typ == "Critter" and finalOdds >= Config.GLOBAL_ANNOUNCE_ONE_IN then
+		local toadFolder = Instance.new("Folder")
+		toadFolder.Name = "TitanToad"
+		toadFolder.Parent = stageFolder
+		local toadCracks = 0
+		local ctx = {
+			egg = egg, eggHeight = eggH * scale, eggWidth = eggW * scale,
+			ground = ground, look = look, folder = toadFolder,
+			color = mutColor or theme, level = L, reduced = reducedMotion(),
+			setEggControl = function(on: boolean) eggHeld = on end,
+			setCamera = function(fn) guestCam = fn end,
+			addCrack = function(color: Color3)
+				toadCracks += 1
+				EggModels.AddCrack(egg, color, crackSeed + 5000 + toadCracks)
+			end,
+			shake = function(amount: number) shake = math.clamp(math.max(shake, amount * (if reducedMotion() then 0.25 else 1)), 0, 1.5) end,
+			flash = softFlash,
+			play = function(sound: string, pitch: number?, volume: number?) Sfx.Play(sound, pitch, volume) end,
+			alive = function(): boolean return stageFolder == myStage and myStage.Parent ~= nil end,
+		}
+		local ok, res = pcall(function()
+			local play = CatchCinema._titan -- tests can put a stand-in here
+			if not play then
+				local mod = ReplicatedStorage:FindFirstChild("TitanToadScene")
+				if not mod then return false end
+				play = require(mod).Play
+			end
+			return play(ctx)
+		end)
+		if not ok then warn("[CatchCinema] the titan toad failed: " .. tostring(res)) end
+		shattered = ok and res == true
+		eggHeld, guestCam = false, nil
+		if not shattered then
+			toadFolder:Destroy()
+			if not egg.Parent then pcall(function() egg.Parent = stageFolder end) end
 		end
-	end)
-	if aura then
-		aura.Color = WHITE3:Lerp(ringColor, 0.3)
-		TweenService:Create(aura, TweenInfo.new(climax), { Transparency = 0.3 }):Play()
 	end
-	TweenService:Create(glow, TweenInfo.new(climax), { Brightness = 3 + L * 0.5 }):Play()
-	fovKick = 0
-	wobble(climax, 16 + L * 3, 34 + L * 5)
+
+	-- 4) hatch: last licks, it rattles harder and harder, cracks race over it, it glows white... and BURSTS
+	if not shattered then
+		lick(if quick then 2 else 3)
+		local climax = if quick then 0.6 else 0.85 + L * 0.12
+		task.spawn(function()
+			local n = 2 + L
+			for c = 1, n do
+				EggModels.AddCrack(egg, WHITE3:Lerp(ringColor, 0.35), crackSeed + 997 + c)
+				task.wait(climax / n)
+			end
+		end)
+		if aura then
+			aura.Color = WHITE3:Lerp(ringColor, 0.3)
+			TweenService:Create(aura, TweenInfo.new(climax), { Transparency = 0.3 }):Play()
+		end
+		TweenService:Create(glow, TweenInfo.new(climax), { Brightness = 3 + L * 0.5 }):Play()
+		fovKick = 0
+		wobble(climax, 16 + L * 3, 34 + L * 5)
+	end
 	local finalScale = scale
 	local eggSize = eggH * finalScale
 	local center = ground + Vector3.new(0, eggSize * 0.5, 0)
