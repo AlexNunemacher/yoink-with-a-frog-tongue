@@ -16,8 +16,8 @@
 	  present  black shape, then the real animal in its real shading; the labels
 	LEVEL 0..10 decides how much of it you get (HatchShow.Level: rarity + mutation rank + total odds). ADDS lists what each
 	level brings in NEW; LEVELS holds the lengths.
-	The animal must always be readable: its look is CritterModels.ApplyMutation, and everything in `present` stays behind
-	it or beside it.
+	The animal must always be readable: its look is CritterModels.ApplyMutation, `clearer` helps the dark and the
+	see-through ones, and everything in `present` stays behind it or beside it.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
@@ -117,7 +117,61 @@ local function reducedMotion(): boolean
 end
 
 ---------------------------------------------------------------- the animal
--- it looks exactly like the one in your pond: every mutation's look is CritterModels.ApplyMutation
+-- it looks like the one in your pond: every mutation's look is CritterModels.ApplyMutation. Only on this stage, an animal
+-- that MEASURES as hard to see gets a little help (glow mutations never do, they're shaded already):
+--   body hardly lighter than its own eyes, or than the night sheet behind it -> the same colour, just light enough
+--   more see-through than MAX_CLEAR -> MAX_CLEAR, so the stage doesn't shine through it
+local SEE_RATIO = 2.2 -- contrast ratio (WCAG formula): under about 2 you can't make out the eyes
+local MAX_CLEAR = 0.2
+local function linear(x: number): number return if x <= 0.04045 then x / 12.92 else ((x + 0.055) / 1.055) ^ 2.4 end
+local function luminance(c: Color3): number return 0.2126 * linear(c.R) + 0.7152 * linear(c.G) + 0.0722 * linear(c.B) end
+local function times(c: Color3, k: number): Color3 return Color3.new(math.min(c.R * k, 1), math.min(c.G * k, 1), math.min(c.B * k, 1)) end
+-- the night sheet's colour behind the animal (levels 5+)
+local function nightColor(c: Color3): Color3
+	local hue, sat = c:ToHSV()
+	return Color3.fromHSV(hue, math.min(sat, 0.6), 0.1)
+end
+local function clearer(prize: Model, mutation: string?, night: Color3?)
+	if not mutation or CritterModels.IsGlow(mutation) then return end
+	local body, total, clear, darkest = {}, 0, 0, if night then luminance(night) else 0
+	for _, p in prize:GetDescendants() do
+		if not p:IsA("BasePart") or p.Transparency >= 1 then continue end
+		if CritterModels.IsFace(p) then
+			if p.Name:find("Eye") or p.Name:find("Pupil") then
+				local y = luminance(p.Color)
+				if y < 0.1 then darkest = math.max(darkest, y) end -- the dark of the eye, not its white or its shine
+			end
+			continue
+		end
+		local s = p.Size
+		local area = s.X * s.Y + s.Y * s.Z + s.X * s.Z
+		table.insert(body, { p = p, area = area })
+		total += area
+		clear += area * p.Transparency
+	end
+	if total == 0 then return end
+	-- the typical body part (half the surface is darker): an average would be lifted by a few small white bits
+	table.sort(body, function(a, b) return luminance(a.p.Color) < luminance(b.p.Color) end)
+	local typical, seen = body[#body].p.Color, 0
+	for _, b in body do
+		seen += b.area
+		if seen >= total / 2 then typical = b.p.Color break end
+	end
+	local goal = (darkest + 0.05) * SEE_RATIO - 0.05
+	if luminance(typical) < goal then
+		local lo, hi = 1, 8
+		for _ = 1, 12 do
+			local mid = (lo + hi) / 2
+			if luminance(times(typical, mid)) < goal then lo = mid else hi = mid end
+		end
+		for _, b in body do b.p.Color = times(b.p.Color, hi) end
+	end
+	if clear / total > MAX_CLEAR then
+		for _, b in body do b.p.Transparency = math.min(b.p.Transparency, MAX_CLEAR) end
+	end
+end
+HatchShow._clearer, HatchShow._nightColor = clearer, nightColor -- for tests
+
 local function buildPrize(catch, kind: string, cf: CFrame): Model?
 	local ok, m = pcall(function()
 		if catch.Type == "Critter" then
@@ -432,8 +486,7 @@ local function placeStage(S, dt: number, cam: CFrame, fov: number, aspect: numbe
 	if P.aurora then P.aurora.Place(back * CFrame.new(0, 0, -h * 0.6), h, t, on.aurora) end
 	local far = S.camDist + h * 2.7
 	if P.night then
-		local hue, sat = S.shown:ToHSV()
-		P.night.Place(cam, far, fov, aspect, Color3.fromHSV(hue, math.min(sat, 0.6), 0.1), on.night)
+		P.night.Place(cam, far, fov, aspect, nightColor(S.shown), on.night)
 	end
 	if P.stars then P.stars.Place(cam, far * 0.98, fov, aspect, t, on.stars * on.night) end
 	-- at the reveal the sparkles move behind the animal
@@ -1302,6 +1355,7 @@ local function run(S)
 	arrive(S)
 	-- the animal is built now, in a calm moment, so the reveal itself doesn't hitch
 	S.built = buildPrize(S.catch, S.kind, S.base)
+	if S.built and S.typ == "Critter" then clearer(S.built, S.catch.Mutation, if S.level >= ADDS.night then nightColor(S.mutColor or S.color) else nil) end
 	if not S.quick then grow(S) end
 	local taken = S.level >= 10 and toad(S)
 	if not taken then

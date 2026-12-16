@@ -559,6 +559,10 @@ local function applyGlow(m: Model, tint: Color3)
 	end
 end
 
+-- for the egg reveal (HatchShow.clearer), which measures an animal before it decides to lighten it
+function CritterModels.IsGlow(name: string?): boolean return name ~= nil and MUT_FAMILY[name] == "glow" end
+function CritterModels.IsFace(p: BasePart): boolean return FACE[p.Name] == true or p:GetAttribute("Keep") == true end
+
 function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
 	local tint = name and MUTATION_COLORS[name]
 	if not tint then return end
