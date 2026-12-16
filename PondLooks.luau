@@ -10,7 +10,7 @@
 	API:
 	  PondLooks.Apply(pond, sizeLevel, slots, animate)  -- cheap when nothing changed
 	  PondLooks.Scale(pond) -> number                    -- 1 .. 1.32, for swim / deposit radii
-	Parts moved: Water, Curb, OwnerTrim (their parts), LilyPads, IncomeAnchor, OwnerSign. Original
+	Parts moved: Water, Curb, OwnerTrim, RimDetail (their parts), LilyPads, IncomeAnchor, OwnerSign. Original
 	CFrame / Size / Color / Material are kept as attributes (O_CF, O_Size, ...) on first use.
 ]]
 local TweenService = game:GetService("TweenService")
@@ -32,7 +32,8 @@ local TWEEN_SOFT = TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirectio
 
 local function moving(pond: Model): { BasePart }
 	local list = {}
-	for _, n in { "Water", "Curb", "OwnerTrim" } do
+	-- 2026-12-16 (smooth Blender pond): RimDetail = the reeds + pebbles; they grow with the pond but are not tinted
+	for _, n in { "Water", "Curb", "OwnerTrim", "RimDetail" } do
 		local g = pond:FindFirstChild(n)
 		if g then
 			for _, p in g:GetDescendants() do
