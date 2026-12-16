@@ -2,14 +2,14 @@
 	YoinkService (ServerScriptService.Services.YoinkService, ModuleScript)
 	Phase 3 core: spawns bugs and critters, checks every yoink, runs tug-of-war, rolls catches.
 	The client only says "I yoinked that" and "tap"; the server decides everything.
-	Phase 6: decor (DecorSpawn points + Blooms on giant flowers) and helpful items (ItemSpawn points + one per
-	spawn area) are yoinkable too. Item buffs (Lucky Clover, Speedy Fly, Magnet Moth) live here in memory;
-	Sticky Honey is saved (Items.StickyHoney). Decor goes into Pond.Decor.
-	Phase 10: NOTHING is instant. Every yoink (bug, item, decor, critter) starts a tug that takes about
+	Phase 6: helpful items (ItemSpawn points + one per spawn area) are yoinkable too. Item buffs (Lucky Clover,
+	Speedy Fly, Magnet Moth) live here in memory; Sticky Honey is saved (Items.StickyHoney).
+	2026-12-16: pond decor and Blooms were removed from the game (owner); DataService refunds old saves.
+	Phase 10: NOTHING is instant. Every yoink (bug, item, critter) starts a tug that takes about
 	Tug seconds of tapping (YoinkConfig). 2026-12-15: TAP FAST fights, harder per rarity: tap power, pull-back and
 	timeout come from EconomyConfig.TugCurves / TugRule (bugs and items: the easy curve). The Magnet Moth and
 	the Auto-Yoink pass run their own slower "auto tugs" on bugs (autoTugs) instead of grabbing instantly.
-	TugEnd's catch table has Type = "Bug" | "Item" | "Decor" | "Critter" (the client plays the matching cinematic).
+	TugEnd's catch table has Type = "Bug" | "Item" | "Critter" (the client plays the matching cinematic).
 
 	Remotes (added to ReplicatedStorage.Remotes):
 	  Yoink      RemoteFunction client -> server : (target: Model, stamp: number) -> result table
@@ -18,7 +18,7 @@
 	  TugEnd     RemoteEvent    server -> client : (won: boolean, catch: table?)
 	  YoinkFx    RemoteEvent    server -> all    : (player, targetPosition) so everyone sees tongues
 
-	2026-12-15 PER-PLAYER SPAWNS: every player has their own bugs/critters/items/decor (pools, see "per-player spawns");
+	2026-12-15 PER-PLAYER SPAWNS: every player has their own bugs/critters/items (pools, see "per-player spawns");
 	  the server keeps plain entries and only the owner's client builds the models (YoinkSpawnsClient, Remotes.MySpawns).
 	2026-12-16: nothing spawns ON the start island except the tutorial ring (only for players on tutorial steps 1-4); the
 	  Lily Marsh areas spawn on the lake ring outside it. Every critter has a cluster of 2 pickups (bug or power-up)
@@ -53,7 +53,7 @@ local folder = Instance.new("Folder")
 folder.Name = "Yoinkables"
 folder.Parent = workspace
 
--- 2026-12-15 per-player spawns: the bug / critter / item / decor models are built on each client now
+-- 2026-12-15 per-player spawns: the bug / critter / item models are built on each client now
 -- (ReplicatedStorage.YoinkableModels, used by YoinkSpawnsClient); the old makeBug moved there.
 
 ---------------------------------------------------------------- spawning
@@ -84,15 +84,11 @@ for name, c in Config.Critters do
 	critterLists[c.Zone] = critterLists[c.Zone] or {}
 	table.insert(critterLists[c.Zone], { Name = name, Weight = c.Weight })
 end
--- Phase 6 pick lists: items, decor (DecorSpawn points) and blooms (decor with rarer odds)
-local itemList, decorList, bloomList = {}, {}, {}
+-- Phase 6 pick list: items (2026-12-16: the decor and bloom lists are gone with decor)
+local itemList = {}
 for name, it in Config.Items do table.insert(itemList, { Name = name, Weight = it.Weight }) end
-for name, d in Config.Decor do
-	table.insert(decorList, { Name = name, Weight = d.Weight })
-	table.insert(bloomList, { Name = name, Weight = d.Weight * (Config.BLOOM_RARITY_BOOST[d.Rarity] or 1) })
-end
 local areas = {} -- { part, settings, bugs = n, critters = n }
-local points = {} -- fixed spawn points: { index, pos, typ = "Item" | "Decor", zone, bloom }
+local points = {} -- fixed spawn points: { index, pos, typ = "Item", zone }
 
 -- v162k (owner: "dont let anything spawn on this bridge area, including critters and flowers and anything"):
 -- parts tagged NoSpawnZone (Map.NoSpawnZones: the docks, the boardwalk, the Garden gate landing) block every spawn
@@ -295,7 +291,7 @@ end
 ---------------------------------------------------------------- per-player spawns (2026-12-15)
 -- Owner: "make it so that critters are only captured per person ... you have your own critters and you have your own
 -- progression, and somebody like hogging all the critters is not hurting you".
--- Every player has their OWN pool of bugs, critters, items, decor and blooms (same areas, caps, odds and respawn times
+-- Every player has their OWN pool of bugs, critters and items (same areas, caps, odds and respawn times
 -- as before, per player). The server keeps each one as a plain table (an "entry", no Instance) and tells only its
 -- owner's client (Remotes.MySpawns); YoinkSpawnsClient builds the models locally in workspace.Yoinkables near the frog.
 -- A yoink names an entry Id and is checked against the catcher's own pool, so nobody else can see, aim at or take yours.
@@ -335,7 +331,7 @@ function Entry:Destroy()
 end
 local function packEntry(e)
 	local a = e.attrs
-	return { i = e.id, t = a.Type, k = a.Kind, cf = e.cf, z = a.Zone, s = e.scale, c = a.ClimbTier, h = a.ClimbHill, b = a.Bloom, busy = a.Busy }
+	return { i = e.id, t = a.Type, k = a.Kind, cf = e.cf, z = a.Zone, s = e.scale, c = a.ClimbTier, h = a.ClimbHill, busy = a.Busy }
 end
 local function myEntries(player)
 	local list = {}
@@ -541,15 +537,11 @@ local function spawnOne(player, area, typ)
 	place(player, area, typ, best)
 end
 
--- decor / item / bloom at a fixed point (each player has their own)
+-- an item at a fixed point (each player has their own)
 local function spawnPoint(player, pt)
 	if not pools[player] then return end
 	if pt.typ == "Item" then
 		register(player, nil, "Item", weightedPick(itemList).Name, CFrame.new(pt.pos), { point = pt.index, Zone = pt.zone })
-	elseif pt.bloom then
-		register(player, nil, "Decor", "Bloom", CFrame.new(pt.pos), { point = pt.index, Zone = pt.zone, Bloom = true })
-	else
-		register(player, nil, "Decor", weightedPick(decorList).Name, CFrame.new(pt.pos - Vector3.new(0, 1.2, 0)), { point = pt.index, Zone = pt.zone })
 	end
 end
 
@@ -565,7 +557,7 @@ local function removeAndRespawn(m)
 		if pools[player] == pool then fn(player, ...) end -- not if they left (or rejoined with a new pool)
 	end
 	if pt then
-		local r = if pt.bloom then S.BLOOM_RESPAWN elseif pt.typ == "Item" then S.ITEM_RESPAWN else S.DECOR_RESPAWN
+		local r = S.ITEM_RESPAWN
 		task.delay(rng:NextNumber(r[1], r[2]), again, spawnPoint, pt)
 	elseif cluster then
 		if storm and not flyStorm then return end -- v167: storm extras stop coming back when it ends
@@ -763,9 +755,9 @@ local function jumpFor(player): number
 	local d = DataService.Get(player)
 	return if d then Econ.StatValue(d, "JumpPower") else 3.6 -- 2026-12-15: jump halved (was 7.2)
 end
--- mutation luck: decor (Garden Gnome) x Lucky Clover
+-- mutation luck: tongue, evolution, Lucky Clover, passes
 local function luckMult(player, d): number
-	return (1 + Econ.DecorBonus(d, "Luck")) * Econ.TongueLuck(d.TongueLevel) * Econ.EvolutionLuck(d.Evolution) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
+	return Econ.TongueLuck(d.TongueLevel) * Econ.EvolutionLuck(d.Evolution) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
 		* Econ.TongueAmountLuck(d.Tongue) -- 2026-12-15: your tongue = luck (replaced the old Strength luck)
 		* (if Econ.HasPass(d, "x2Luck") then 2 else 1) -- v163b: x2 Luck pass (ShopConfig.LUCK_PASS_MULT)
 		* Econ.DexSetMult(d) -- v163h: +5% per finished Frogedex island set
@@ -810,7 +802,7 @@ local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation, mi
 	end
 	-- first-minute luck: at least the most common mutation
 	if forceMutation and not mutation then mutation = Config.Mutations[#Config.Mutations] end
-	-- Mushroom Ring decor: Large / Huge are more likely
+	-- luck: Large / Huge are more likely
 	local sizes = Config.Sizes
 	if sizeBonus and sizeBonus > 0 then
 		sizes = {}
@@ -872,7 +864,7 @@ local function questProgress(player, kind, info)
 	if ev then ev:Fire(player, kind, info) end
 end
 
-local catchBug, useItem, catchDecor -- defined below (endTug wins any kind of thing)
+local catchBug, useItem -- defined below (endTug wins any kind of thing)
 local function endTug(player, won)
 	local s = tugs[player]
 	if not s then return end
@@ -890,10 +882,6 @@ local function endTug(player, won)
 		local text, color = useItem(player, s.kind)
 		local info = Config.Items[s.kind]
 		catch = { Type = "Item", Kind = s.kind, Name = info.Display, Emoji = info.Emoji, Text = text, Color = color, Seconds = info.Seconds }
-		removeAndRespawn(m)
-	elseif won and m.Parent and s.typ == "Decor" then
-		local _, _, info = catchDecor(player, s.kind, m:GetAttribute("Zone") or 1, s.luck)
-		catch = info
 		removeAndRespawn(m)
 	elseif won and m.Parent then
 		local zone = m:GetAttribute("Zone") or 1
@@ -931,7 +919,7 @@ local function endTug(player, won)
 					if #options > 0 then kind = options[rng:NextInteger(1, #options)] end
 				end
 			end
-			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size") + Econ.LuckSizeBonus(luck), firstLuck,
+			catch = rollCatch(kind, s.perfect, zone, luck, Econ.LuckSizeBonus(luck), firstLuck,
 				if firstLuck then FIRST_LUCK_MIN_ONE_IN else nil)
 			-- 2026-12-15: caught up a climb ledge = +10% coins/s per ledge (ClimbConfig.CoinMult)
 			local ledge = m:GetAttribute("ClimbTier")
@@ -989,7 +977,7 @@ local function endTug(player, won)
 	end
 end
 
----------------------------------------------------------------- bugs, items, decor (won tugs)
+---------------------------------------------------------------- bugs and items (won tugs)
 local function notice(player, text)
 	if remotes:FindFirstChild("Notice") then remotes.Notice:FireClient(player, text) end
 end
@@ -1075,57 +1063,6 @@ function useItem(player, kind)
 end
 
 local RARITY_COLOR = Config.RARITY_COLORS
-local MUT_RANK = Config.MutationRank
-local PondService -- required on first use (it doesn't need us, so no loop)
-
--- returns text, color (for the shop's "You got" list) and the reveal table for the cinematic
-function catchDecor(player, kind, zone, luckOverride)
-	local name = if kind == "Bloom" then weightedPick(bloomList).Name else kind
-	local info = Config.Decor[name]
-	if not info then return "?", Color3.new(1, 1, 1), nil end
-	local outcome, value, mutation = "new", 0, nil
-	local mutInfo
-	DataService.Update(player, function(d)
-		local luck = luckOverride or luckMult(player, d)
-		for _, mu in Config.Mutations do
-			if rng:NextNumber() < luck / mu.OneIn then mutation = mu.Name; mutInfo = mu; break end
-		end
-		d.Frogedex[name] = true
-		local have
-		for i, o in d.Pond.Decor do if o.Name == name then have = i end end
-		-- already own one that's as good: sell the new one
-		if have and (MUT_RANK[d.Pond.Decor[have].Mutation or ""] or 0) >= (MUT_RANK[mutation or ""] or 0) then
-			outcome = "dupe"
-			value = math.floor((Econ.Pond.DECOR_SELL[info.Rarity] or 40) * (Econ.Zones[zone] or Econ.Zones[1]).CritterRate)
-			d.Coins += value
-			return
-		end
-		local entry = { Id = HttpService:GenerateGUID(false), Name = name, Rarity = info.Rarity, Mutation = mutation }
-		if have then d.Pond.Decor[have] = entry; outcome = "upgrade" else table.insert(d.Pond.Decor, entry) end
-		local placed = false
-		for _, a in Econ.ActiveDecor(d) do if a.Id == entry.Id then placed = true end end
-		if not placed then outcome = "stored" end
-	end)
-	local full = (if mutation then mutation .. " " else "") .. info.Display
-	local speciesOneIn = Config.DecorOneIn(name)
-	local reveal = {
-		Type = "Decor", Kind = name, Name = info.Display, Emoji = info.Emoji, Rarity = info.Rarity,
-		Mutation = mutation, MutationColor = mutInfo and mutInfo.Color or nil, OneIn = mutInfo and mutInfo.OneIn or nil,
-		SpeciesOneIn = speciesOneIn, TotalOneIn = speciesOneIn * (if mutInfo then mutInfo.OneIn else 1),
-		Buff = info.Buff, BuffText = Config.DecorBuffText(name, mutation), Outcome = outcome, Value = value,
-		Luck = math.floor((luckOverride or 1) * 10 + 0.5) / 10,
-	}
-	if outcome == "dupe" then
-		notice(player, info.Emoji .. " You already have a " .. info.Display .. ": sold for " .. Econ.Short(value) .. " coins")
-		return "+" .. Econ.Short(value) .. " coins", Color3.fromRGB(255, 222, 60), reveal
-	elseif outcome == "stored" then
-		notice(player, info.Emoji .. " " .. full .. " saved! Your pond's decor spots are full (a bigger pond has more)")
-	end
-	PondService = PondService or require(script.Parent:WaitForChild("PondService"))
-	if PondService.Refresh then task.spawn(PondService.Refresh, player) end
-	return info.Emoji .. " " .. full .. "!", RARITY_COLOR[info.Rarity] or Color3.new(1, 1, 1), reveal
-end
-
 ---------------------------------------------------------------- for ShopService (Robux items)
 function YoinkService.Extend(player, key: string, seconds: number)
 	extend(player, key, seconds)
@@ -1149,14 +1086,11 @@ function YoinkService.WagonBuff(player, item)
 		DataService.Update(player, function(d) d.Items.StickyHoney = (d.Items.StickyHoney or 0) + item.Honey end)
 	end
 end
-function YoinkService.GiveDecor(player, name: string, zone: number?)
-	return catchDecor(player, name, zone or 1)
-end
 -- a rolled critter (not given yet). forceMutation = "Rainbow" for the Rainbow Jar
 function YoinkService.MakeCritter(player, kind: string, zone: number, forceMutation: string?)
 	local d = DataService.Get(player)
 	local lm = if d then luckMult(player, d) else 1
-	local c = rollCatch(kind, false, zone, lm, if d then Econ.DecorBonus(d, "Size") + Econ.LuckSizeBonus(lm) else 0)
+	local c = rollCatch(kind, false, zone, lm, if d then Econ.LuckSizeBonus(lm) else 0)
 	if forceMutation then
 		for _, mu in Config.Mutations do
 			if mu.Name == forceMutation then
@@ -1203,9 +1137,9 @@ local function onYoink(player, target, stamp)
 	local kind = target:GetAttribute("Kind")
 	local zone = target:GetAttribute("Zone") or 1
 
-	-- critters and decor: Perfect Yoink if the client's click time lands in the ring's green window
+	-- critters: Perfect Yoink if the client's click time lands in the ring's green window
 	local perfect = false
-	if (typ == "Critter" or typ == "Decor") and type(stamp) == "number" then
+	if typ == "Critter" and type(stamp) == "number" then
 		local serverNow = workspace:GetServerTimeNow()
 		local slack = 0.25 + player:GetNetworkPing() * 2
 		if stamp <= serverNow + 0.05 and serverNow - stamp <= slack then
@@ -1222,18 +1156,11 @@ local function onYoink(player, target, stamp)
 	elseif typ == "Item" then
 		local it = Config.Items[kind]
 		seconds, emoji, name = Config.ITEM_TUG, it.Emoji, it.Display
-	elseif typ == "Decor" then
-		local dd = Config.Decor[kind]
-		if dd then
-			seconds, rarity, oneIn, emoji, name = Config.TugByRarity[dd.Rarity], dd.Rarity, Config.DecorOneIn(kind), dd.Emoji, dd.Display
-		else -- a Bloom: a mystery decor
-			seconds, rarity, emoji, name = Config.TugByRarity.Rare, "Rare", "🌸", "Giant Bloom"
-		end
 	else
 		local c = Config.Critters[kind]
 		seconds, rarity, oneIn, emoji, name = Config.TugByRarity[c.Rarity], c.Rarity, Config.CritterOneIn(kind), c.Emoji, kind
 	end
-	-- 2026-12-15 (owner: tap rapidly, harder per rarity): critters and decor fight by their rarity's curve, bugs and
+	-- 2026-12-15 (owner: tap rapidly, harder per rarity): critters fight by their rarity's curve, bugs and
 	-- power-ups by the easy curve over their own seconds (EconomyConfig.TugCurves / TugRule)
 	local curve = if typ == "Bug" or typ == "Item" then Econ.TugCurve(nil, seconds or 4) else Econ.TugCurve(rarity)
 	local tapPower, drain = Econ.TugRule(curve, Config.TUG_START, data.TongueLevel)
@@ -1590,7 +1517,7 @@ function YoinkService.Start(services, remoteFolder)
 		end
 	end
 
-	-- fixed points: DecorSpawn / ItemSpawn parts, and a Bloom on top of every giant flower (BloomPoint tag)
+	-- fixed points: ItemSpawn parts (2026-12-16: DecorSpawn / BloomPoint went with decor)
 	local function zoneOf(inst)
 		local z = inst:FindFirstAncestorWhichIsA("Folder") or inst.Parent
 		while z and z ~= workspace do
@@ -1600,23 +1527,18 @@ function YoinkService.Start(services, remoteFolder)
 		end
 		return 1
 	end
-	local function addPoint(pos, typ, zone, bloom)
+	local function addPoint(pos, typ, zone)
 		if inNoSpawn(pos) then return end
-		local pt = { index = #points + 1, pos = pos, typ = typ, zone = zone, bloom = bloom }
-		local lk, lh = Climb.StandLedge(pos) -- 2026-12-15: a decor / item point up on a climb ledge
+		local pt = { index = #points + 1, pos = pos, typ = typ, zone = zone }
+		local lk, lh = Climb.StandLedge(pos) -- 2026-12-15: an item point up on a climb ledge
 		if lk > 0 then pt.ledge, pt.hill = lk, lh end
 		points[pt.index] = pt -- spawned per player (fillPool)
 	end
 	for _, d in workspace.Map:GetDescendants() do
-		if d:IsA("BasePart") and (d.Name == "DecorSpawn" or d.Name == "ItemSpawn") then
+		if d:IsA("BasePart") and d.Name == "ItemSpawn" then
 			d.Transparency = 1
 			d.CanCollide, d.CanQuery, d.CanTouch = false, false, false
-			addPoint(d.Position, if d.Name == "ItemSpawn" then "Item" else "Decor", zoneOf(d), false)
-		end
-	end
-	for _, k in CollectionService:GetTagged("BloomPoint") do
-		if k:IsA("BasePart") and k:IsDescendantOf(workspace) then
-			addPoint(k.Position + Vector3.new(0, 1.8, 0), "Decor", zoneOf(k), true)
+			addPoint(d.Position, "Item", zoneOf(d))
 		end
 	end
 

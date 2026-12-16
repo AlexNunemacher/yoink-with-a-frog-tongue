@@ -531,7 +531,7 @@ local function fire()
 			if reason == "locked" then popText(lastPos, "Unlock this island first!", WHITE); Sfx.Play("Fail") end -- v163e
 			return
 		end
-		-- tug-of-war starts (bugs, items, decor and critters alike)
+		-- tug-of-war starts (bugs, items and critters alike)
 		if res.perfect then
 			popText(lastPos + Vector3.new(0, 2, 0), "PERFECT!", Color3.fromRGB(255, 222, 60))
 			Sfx.Play("Perfect")

@@ -2,10 +2,10 @@
 	YoinkSpawnsClient (StarterPlayer.StarterPlayerScripts, LocalScript)
 	2026-12-15 (owner: "make it so that critters are only captured per person ... you have your own critters and you
 	have your own progression, and somebody hogging all the critters is not hurting you"):
-	every player has their OWN bugs, critters, items, decor and blooms. YoinkService keeps them (plain tables, one pool
+	every player has their OWN bugs, critters and items. YoinkService keeps them (plain tables, one pool
 	per player) and sends this client only ITS list over Remotes.MySpawns. This script builds the models locally in
 	workspace.Yoinkables, only within BUILD_R studs of your frog (dropped again past DROP_R), with the attributes and
-	tags the old server models had (Type, Kind, Zone, Id, Base, Busy, Bloom, ClimbTier; tags Yoinkable + CritterTag),
+	tags the old server models had (Type, Kind, Zone, Id, Base, Busy, ClimbTier; tags Yoinkable + CritterTag),
 	so YoinkClient, CritterTags, DuckAnimator, LockedIslands, CatchCinema and the tutorial arrow work as before.
 	Other players' things never exist on your screen, and a yoink sends the Id (checked against your own pool).
 	Ops arrive in batches: {"s"} clear (the full list follows), {"a", data} add, {"r", id} remove,
@@ -49,7 +49,6 @@ local function build(e)
 	m:SetAttribute("Zone", d.z or 1)
 	m:SetAttribute("Id", d.i)
 	m:SetAttribute("Base", e.base)
-	if d.b then m:SetAttribute("Bloom", true) end
 	if d.c then m:SetAttribute("ClimbTier", d.c) end
 	if d.h then m:SetAttribute("ClimbHill", d.h) end -- 2026-12-15: which hill's ledge (YoinkClient aims only from that ledge)
 	if e.busy then m:SetAttribute("Busy", true) end

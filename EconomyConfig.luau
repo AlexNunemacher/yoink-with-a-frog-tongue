@@ -134,56 +134,20 @@ EconomyConfig.Pond = {
 	SELL_SECONDS = 60, -- a critter that doesn't fit (pond full and it's not better) sells for 60 s of its income
 	-- Pond Size (Bucky's second sign) raises how many slots you're ALLOWED to buy. Grows visibly in Phase 12.
 	Sizes = {
-		{ Name = "Lily Pond", Cost = 0, MaxSlots = 10, DecorSlots = 3 },
-		{ Name = "Big Pond", Cost = 2_000, MaxSlots = 16, DecorSlots = 4 },
-		{ Name = "Lake", Cost = 40_000, MaxSlots = 22, DecorSlots = 5 },
-		{ Name = "Lagoon", Cost = 800_000, MaxSlots = 26, DecorSlots = 6 },
-		{ Name = "Sky Pond", Cost = 15_000_000, MaxSlots = 30, DecorSlots = 8 },
+		{ Name = "Lily Pond", Cost = 0, MaxSlots = 10 },
+		{ Name = "Big Pond", Cost = 2_000, MaxSlots = 16 },
+		{ Name = "Lake", Cost = 40_000, MaxSlots = 22 },
+		{ Name = "Lagoon", Cost = 800_000, MaxSlots = 26 },
+		{ Name = "Sky Pond", Cost = 15_000_000, MaxSlots = 30 },
 		-- v159: 3 more for the new islands
-		{ Name = "Crystal Lagoon", Cost = 2_000_000_000, MaxSlots = 34, DecorSlots = 9 },
-		{ Name = "Rainbow Sea", Cost = 300_000_000_000, MaxSlots = 38, DecorSlots = 10 },
-		{ Name = "Star Ocean", Cost = 40_000_000_000_000, MaxSlots = 42, DecorSlots = 12 },
+		{ Name = "Crystal Lagoon", Cost = 2_000_000_000, MaxSlots = 34 },
+		{ Name = "Rainbow Sea", Cost = 300_000_000_000, MaxSlots = 38 },
+		{ Name = "Star Ocean", Cost = 40_000_000_000_000, MaxSlots = 42 },
 	},
-	-- a duplicate decor sells for this x the zone's CritterRate coins
-	DECOR_SELL = { Common = 40, Uncommon = 100, Rare = 300, Epic = 1_000, Legendary = 4_000 },
 }
 
----------------------------------------------------------------- decor buffs (Phase 6)
--- the decor that counts: your best ones, up to the pond size's DecorSlots
-local RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6 }
-local function mutRank(name: string?): number
-	local Yoink = require(script.Parent:WaitForChild("YoinkConfig"))
-	return name and Yoink.MutationRank[name] or 0
-end
-function EconomyConfig.DecorSlots(data): number
-	for _, s in EconomyConfig.Pond.Sizes do
-		if s.Name == data.Pond.Size then return s.DecorSlots end
-	end
-	return EconomyConfig.Pond.Sizes[1].DecorSlots
-end
-function EconomyConfig.ActiveDecor(data): { any }
-	local list = table.clone(data.Pond.Decor or {})
-	table.sort(list, function(a, b)
-		local ra, rb = RANK[a.Rarity] or 0, RANK[b.Rarity] or 0
-		if ra ~= rb then return ra > rb end
-		return mutRank(a.Mutation) > mutRank(b.Mutation)
-	end)
-	local n = EconomyConfig.DecorSlots(data)
-	for i = #list, n + 1, -1 do list[i] = nil end
-	return list
-end
--- total bonus of one buff type from active decor (0.05 = +5%)
-function EconomyConfig.DecorBonus(data, buff: string): number
-	local Yoink = require(script.Parent:WaitForChild("YoinkConfig"))
-	local sum = 0
-	for _, d in EconomyConfig.ActiveDecor(data) do
-		local info = Yoink.Decor[d.Name]
-		if info and info.Buff == buff then
-			sum += info.Value * Yoink.DecorMutationMult(d.Mutation)
-		end
-	end
-	return sum
-end
+-- 2026-12-16 (owner: "Remove decor from the game completely"): the decor slots, sell values and pond buffs
+-- (DecorSlots / ActiveDecor / DecorBonus) were removed here. DataService migrateDecor refunds old saves in coins.
 -- coins/s of a whole pond: critter rates x evolution x island sets x passes
 -- gamepass perks saved in data.Gamepasses (ShopService fills it from real passes and from bundles)
 local function hasPass(data, pass: string): boolean

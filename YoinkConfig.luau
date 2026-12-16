@@ -75,7 +75,7 @@ do -- rarity tier and "1 in N" of each bug (Golden Flies: ~1 in 17 from GoldenCh
 		b.OneIn = if b.Weight > 0 then math.max(1, math.floor(total / b.Weight + 0.5)) else 17
 	end
 end
--- tug seconds by rarity (critters and decor), and for power-up items
+-- tug seconds by rarity (critters), and for power-up items
 YoinkConfig.TugByRarity = { Common = 5, Uncommon = 5.5, Rare = 6.5, Epic = 7.5, Legendary = 9, Mythic = 11 }
 YoinkConfig.ITEM_TUG = 3
 
@@ -353,48 +353,8 @@ function YoinkConfig.CritterScale(sizeName: string?): number
 	return YoinkConfig.SizeScale[sizeName or "Normal"] or 1
 end
 
--- decorations (Phase 6): yoinked from the world, placed around your pond automatically (best first,
--- up to the pond size's DecorSlots, EconomyConfig.Pond.Sizes). Buff = what the decor boosts:
---   Coins   = +x% pond income      Luck    = mutations x(1 + x) as likely
---   Size    = Large/Huge x(1 + x) as likely      Offline = +x to the offline share (0.25 -> 0.35)
--- A Golden decor doubles its buff, a Rainbow one triples it. A duplicate (same or worse mutation) sells.
-YoinkConfig.Decor = {
-	LilyLamp = { Display = "Lily Lamp", Emoji = "🏮", Rarity = "Common", Weight = 26, Buff = "Coins", Value = 0.05 },
-	TulipPatch = { Display = "Tulip Patch", Emoji = "🌷", Rarity = "Common", Weight = 22, Buff = "Luck", Value = 0.05 },
-	GardenGnome = { Display = "Garden Gnome", Emoji = "🧙", Rarity = "Uncommon", Weight = 14, Buff = "Luck", Value = 0.10 },
-	Sunflower = { Display = "Sunflower", Emoji = "🌻", Rarity = "Uncommon", Weight = 12, Buff = "Coins", Value = 0.08 },
-	MushroomRing = { Display = "Mushroom Ring", Emoji = "🍄", Rarity = "Rare", Weight = 8, Buff = "Size", Value = 0.15 },
-	FireflyJar = { Display = "Firefly Jar", Emoji = "🫙", Rarity = "Rare", Weight = 7, Buff = "Luck", Value = 0.18 },
-	BirdBath = { Display = "Bird Bath", Emoji = "🪶", Rarity = "Rare", Weight = 5, Buff = "Offline", Value = 0.06 },
-	FrogFountain = { Display = "Frog Fountain", Emoji = "⛲", Rarity = "Epic", Weight = 3, Buff = "Offline", Value = 0.10 },
-	LotusLantern = { Display = "Lotus Lantern", Emoji = "🪷", Rarity = "Epic", Weight = 2, Buff = "Coins", Value = 0.20 },
-	RoseArch = { Display = "Rose Arch", Emoji = "🌹", Rarity = "Epic", Weight = 1.5, Buff = "Size", Value = 0.30 },
-	ToadStatue = { Display = "Golden Toad Statue", Emoji = "🗿", Rarity = "Legendary", Weight = 0.8, Buff = "Coins", Value = 0.35 },
-	CrystalLily = { Display = "Crystal Lily", Emoji = "💎", Rarity = "Legendary", Weight = 0.5, Buff = "Luck", Value = 0.50 },
-}
--- a mutated decor makes its buff stronger: Shiny x1.1 ... Golden x1.5, Rainbow x2.3 ... Infinity x6
-function YoinkConfig.DecorMutationMult(mutation: string?): number
-	local rank = mutation and YoinkConfig.MutationRank[mutation]
-	return if rank then 1 + rank * 0.1 else 1
-end
-function YoinkConfig.DecorOneIn(name: string): number
-	local d = YoinkConfig.Decor[name]
-	if not d then return 1 end
-	local total = 0
-	for _, o in YoinkConfig.Decor do total += o.Weight end
-	return math.max(1, math.floor(total / d.Weight + 0.5))
-end
--- giant-flower Blooms are harder to reach, so they roll rarer decor: weight x this per rarity
-YoinkConfig.BLOOM_RARITY_BOOST = { Common = 1, Uncommon = 1.5, Rare = 2.5, Epic = 3.5, Legendary = 4 }
-
--- "+5% coins", "+10% luck"... for the UI and notices
-function YoinkConfig.DecorBuffText(name: string, mutation: string?): string
-	local d = YoinkConfig.Decor[name]
-	if not d then return "" end
-	local v = d.Value * YoinkConfig.DecorMutationMult(mutation)
-	local words = { Coins = "coins", Luck = "luck", Size = "big-critter chance", Offline = "offline earnings" }
-	return "+" .. math.floor(v * 100 + 0.5) .. "% " .. (words[d.Buff] or d.Buff)
-end
+-- 2026-12-16 (owner: "Remove decor from the game completely"): the pond decorations, their buffs, Blooms and
+-- respawn times were removed here. DataService migrateDecor refunds old saves in coins.
 
 -- helpful items (Phase 6): power-ups, used the moment you win the tug (ITEM_TUG seconds)
 YoinkConfig.Items = {
@@ -435,10 +395,8 @@ YoinkConfig.Spawning = {
 	OBJECT_CLEAR = 10,
 	RESPAWN_MIN = 1,
 	RESPAWN_MAX = 3,
-	-- decor, items and blooms come back slower (they're the rare finds)
+	-- items come back slower (they're the rare finds)
 	ITEM_RESPAWN = { 45, 90 },
-	DECOR_RESPAWN = { 120, 240 },
-	BLOOM_RESPAWN = { 90, 180 },
 }
 
 return YoinkConfig
