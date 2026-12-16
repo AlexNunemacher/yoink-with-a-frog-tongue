@@ -8,11 +8,11 @@
 return {
 	Name = "Safari",
 	Zone = 5,
-	Enabled = false, -- the game skips this hill until true
+	Enabled = true, -- the game skips this hill until true
 	Art = { "Map", "Future", "Zone5_Placeholder", "ClimbHill" }, -- HillMesh (look) + Colliders (invisible solids) + markers
 	JumpGuard = { "Map", "Future", "Zone5_Placeholder", "ClimbHillJumpGuard" }, -- invisible anti-jump walls, BESIDE Art
 	FootLabel = nil, -- the sign at the hill foot; nil = ClimbConfig.FOOT_LABEL ("What's up there? Grapple up!")
-	Theme = "", -- the biome hill you researched (island agent); island decor now: SafariDecor
+	Theme = "granite kopje / castle koppie (2026-12-16 Safari Hill): jointed granite pillars, crest boulders, a summit tor, aloes, euphorbia, acacia, rock fig",
 	Odds = nil, -- nil = the Garden's ledge odds shifted by the island curve (ClimbConfig.OddsRow); set only to override
 	TopOdds = nil,
 
@@ -28,18 +28,27 @@ return {
 	-- where things go (compass degrees round the hub; Dist = studs out from the hub)
 	Layout = {
 		HillSector = { From = 296, To = 100 }, -- clockwise From -> To: the hill's half of the island
-		Shop = nil, -- suggested { Compass = 191, Dist = 62 } (now 293); move it with ClimbHillTools.MoveShop
-		Portal = nil, -- suggested { Compass = 239, Dist = 72 } (now 333); move it with ClimbHillTools.MovePortal
+		Shop = { Compass = 191, Dist = 62 }, -- on the old PlatformKit pad, opposite the hill
+		Portal = { Compass = 239, Dist = 72 },
 	},
 	-- markers (ClimbHillTools.Build writes them into Art; positions are part centres, like the Garden's)
 	Grapples = {
-		-- [k] = { Start = Vector3 (pad centre, 0.5 over the floor below the cliff), Anchor = Vector3 (the 2-stud lip /
-		-- branch the tongue latches), Landing = Vector3 (pad centre, 0.5 over ledge k) }, k = 1..4
+		{ Start = Vector3.new(109.408, 196.200, 564.458), Anchor = Vector3.new(110.892, 225.700, 569.023), Landing = Vector3.new(114.971, 227.200, 581.577) },
+		{ Start = Vector3.new(233.325, 227.200, 544.563), Anchor = Vector3.new(234.809, 256.700, 549.128), Landing = Vector3.new(238.888, 258.200, 561.682) },
+		{ Start = Vector3.new(215.444, 258.200, 567.196), Anchor = Vector3.new(210.879, 287.700, 568.679), Landing = Vector3.new(198.325, 289.200, 572.758) },
+		{ Start = Vector3.new(172.932, 289.200, 585.215), Anchor = Vector3.new(174.415, 318.700, 589.780), Landing = Vector3.new(178.494, 320.200, 602.334) },
 	},
 	Tiers = {
-		-- [k] = { CFrame = CFrame (ledge k floor + 4, turned with the ledge), Size = Vector3.new(width, 14, depth) }
+		{ CFrame = CFrame.new(191.596, 230.700, 584.408) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(188.000, 14.000, 86.000) },
+		{ CFrame = CFrame.new(214.349, 261.700, 586.478) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(144.000, 14.000, 60.000) },
+		{ CFrame = CFrame.new(181.062, 292.700, 597.294) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(74.000, 14.000, 60.000) },
+		{ CFrame = CFrame.new(194.614, 323.700, 603.405) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(52.000, 14.000, 38.000) },
 	},
 	SpawnAreas = {
-		-- [0..4] = { CFrame, Size }: [0] the hill foot on the island floor (2 critters), [1..4] ledges + summit (3 each)
+		[0] = { CFrame = CFrame.new(128.997, 202.700, 540.608) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(26.000, 14.000, 22.000) },
+		[1] = { CFrame = CFrame.new(192.097, 233.700, 560.062) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(40.000, 14.000, 30.000) },
+		[2] = { CFrame = CFrame.new(226.713, 264.700, 582.461) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(36.000, 14.000, 24.000) },
+		[3] = { CFrame = CFrame.new(162.707, 295.700, 599.052) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(24.000, 14.000, 36.000) },
+		[4] = { CFrame = CFrame.new(201.223, 326.700, 607.566) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(24.000, 14.000, 36.000) },
 	},
 }
