@@ -295,9 +295,7 @@ local function prepHills()
 		local g1 = h.grapples[1]
 		if h.kind == "Route" then
 			sign(f, "Foot", g1.base + Vector3.new(0, 7, 0), Climb.ROUTE_FOOT_LABEL:format(h.toName or "next island"), Color3.fromRGB(255, 240, 120), 10)
-			for k = 1, h.top - 1 do
-				sign(f, "Islet" .. k, topOf(h.grapples[k].landing) + Vector3.new(0, 6, 0), Climb.ROUTE_ISLET_LABEL:format(k), Color3.new(1, 1, 1), 7)
-			end
+			-- 2026-12-16 (owner: "dont make the islet text be there"): no "Islet N / 3" signs on the route islets
 		else
 			sign(f, "Foot", g1.base + Vector3.new(0, 7, 0), Climb.FOOT_LABEL, Color3.fromRGB(255, 240, 120), 10)
 			for k = 1, h.top do

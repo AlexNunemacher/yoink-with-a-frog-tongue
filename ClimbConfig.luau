@@ -143,7 +143,7 @@ ClimbConfig.Labels = {
 }
 -- islet route signs (%s = the island the route goes to)
 ClimbConfig.ROUTE_FOOT_LABEL = "🏝️ Grapple to the %s! 3 in a row"
-ClimbConfig.ROUTE_ISLET_LABEL = "Islet %d / 3"
+-- 2026-12-16 (owner: "dont make the islet text be there"): ROUTE_ISLET_LABEL ("Islet %d / 3") removed, no islet signs
 function ClimbConfig.Label(tier: number, top: number)
 	if tier >= top then return ClimbConfig.Labels.Top end
 	return ClimbConfig.Labels[tier] or ClimbConfig.Labels.Top

@@ -310,20 +310,42 @@ local refresh
 -- gates are Persistent models (always streamed in), but they can still arrive after this script starts
 -- the floating islands (Farm and up): no barrier, their LockLabel says locked / open
 local islands = {}
+-- 2026-12-16 (owner: "dont make the name and requirement of the island as big"): the island sign (name + OPEN /
+-- requirement line) is half its old size; was UDim2.new(44, 150, 19, 64) in the map's LockLabel BillboardGui
+local ISLAND_SIGN_SIZE = UDim2.new(22, 75, 9.5, 32)
 for _, zone in Move.Zones do
 	if not zone.Island then continue end
 	task.spawn(function()
 		local f = workspace:WaitForChild("Map"):WaitForChild("Future"):WaitForChild(zone.Island, 60)
 		local lab = f and f:WaitForChild("LockLabel", 30)
 		local sub = lab and lab:FindFirstChild("Sous", true)
+		local bb = sub and sub:FindFirstAncestorWhichIsA("BillboardGui")
+		if bb then bb.Size = ISLAND_SIGN_SIZE end
 		-- session 30c: no gateway. The island's edge is an invisible line: walk in without enough 👅 and
 		-- GateService sends you back outside (zone.Contains / ReturnTo); with enough you just walk in.
-		if sub then table.insert(islands, { zone = zone, sub = sub, open = nil }) end
+		if sub then
+			table.insert(islands, { zone = zone, sub = sub, bb = bb, open = nil })
+			task.defer(function() if refresh then refresh(ClientData.Get()) end end) -- show / hide it right away
+		end
 	end)
 end
 local function refreshIslands(snap)
+	-- 2026-12-16 (owner: "dont show the name and requirements that arent unlocked, beyond the next island to unlock"):
+	-- open islands keep their sign, the NEXT locked island shows its name + requirement, the ones after it show
+	-- nothing. While the Garden gate is still locked the Garden is the next unlock, so no locked island shows.
+	local nextNeed = math.huge
+	local gardenLocked = false
+	for _, g in gates do
+		if snap.Tongue < g.need then gardenLocked = true end
+	end
+	if not gardenLocked then
+		for _, isl in islands do
+			if snap.Tongue < isl.zone.Need and isl.zone.Need < nextNeed then nextNeed = isl.zone.Need end
+		end
+	end
 	for _, isl in islands do
 		local open = snap.Tongue >= isl.zone.Need
+		if isl.bb then isl.bb.Enabled = open or isl.zone.Need == nextNeed end
 		isl.sub.Text = if open then "OPEN! Hop on in" else ("🔒 %s / %s 👅"):format(Econ.Short(math.min(snap.Tongue, isl.zone.Need)), Econ.Short(isl.zone.Need))
 		isl.sub.TextColor3 = if open then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 220, 230)
 		-- 2026-12-15 (owner: "names of islands grayed out ... before you unlock them"): the island NAME is grey while
