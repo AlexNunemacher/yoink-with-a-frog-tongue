@@ -444,12 +444,89 @@ local function blocksSight(part: Instance): boolean
 	return hi >= 12 and (s.X + s.Y + s.Z - hi - lo) >= 6
 end
 
+-- 2026-12-16 (owner: "in the spawn area, don't let players capture things through the invisible walls that prevent you
+-- from going into the outside pond area"): no catch through an invisible wall either. These walls are CanQuery = false
+-- (rays skip them), so the sight line is tested against their boxes directly: every invisible collidable part under
+-- BLOCKER_PATHS, kept in a 64-stud grid (rebuilt when parts stream in / out, at most once a second).
+ClimbConfig.BLOCKER_PATHS = {
+	{ "Island", "IslandWall", "Collision" }, -- the start island rim walls + bank steps
+	{ "StartAreaBorder" }, -- the start area's outer walls
+	{ "Border" }, -- the map edge
+	{ "IslandWalls" }, -- every island's and route's walls
+	{ "Zone2_Garden", "ClimbHillJumpGuard" }, -- the Garden hill guard walls
+}
+local CELL = 64
+local wallGrid, wallBuilt, wallDirty = nil, 0, true
+local watched = {}
+local function buildWalls()
+	wallGrid, wallBuilt, wallDirty = {}, os.clock(), false
+	local map = workspace:FindFirstChild("Map")
+	for _, path in ClimbConfig.BLOCKER_PATHS do
+		local f: Instance? = map
+		for _, n in path do f = f and f:FindFirstChild(n) end
+		if not f then continue end
+		if not watched[f] then
+			watched[f] = true
+			f.DescendantAdded:Connect(function() wallDirty = true end)
+			f.DescendantRemoving:Connect(function() wallDirty = true end)
+		end
+		for _, p in f:GetDescendants() do
+			if p:IsA("BasePart") and p.CanCollide and p.Transparency >= 0.95 then
+				local c, e = p.Position, p.ExtentsSize / 2
+				for gx = math.floor((c.X - e.X) / CELL), math.floor((c.X + e.X) / CELL) do
+					for gz = math.floor((c.Z - e.Z) / CELL), math.floor((c.Z + e.Z) / CELL) do
+						local k = gx .. "," .. gz
+						local cell = wallGrid[k]
+						if not cell then cell = {}; wallGrid[k] = cell end
+						table.insert(cell, p)
+					end
+				end
+			end
+		end
+	end
+end
+-- does the segment a -> b pass through this part's box?
+local function segHitsBox(p: BasePart, a: Vector3, b: Vector3): boolean
+	local la, lb = p.CFrame:PointToObjectSpace(a), p.CFrame:PointToObjectSpace(b)
+	local h = p.Size / 2
+	local t0, t1 = 0, 1
+	for _, ax in { "X", "Y", "Z" } do
+		local s, d, hh = (la :: any)[ax], (lb :: any)[ax] - (la :: any)[ax], (h :: any)[ax]
+		if math.abs(d) < 1e-6 then
+			if s < -hh or s > hh then return false end
+		else
+			local u, v = (-hh - s) / d, (hh - s) / d
+			if u > v then u, v = v, u end
+			t0, t1 = math.max(t0, u), math.min(t1, v)
+			if t0 > t1 then return false end
+		end
+	end
+	return true
+end
+-- true if an invisible wall (BLOCKER_PATHS) is between a and b
+function ClimbConfig.WallBetween(a: Vector3, b: Vector3): boolean
+	if not wallGrid or (wallDirty and os.clock() - wallBuilt > 1) then buildWalls() end
+	local seen = {}
+	for gx = math.floor(math.min(a.X, b.X) / CELL), math.floor(math.max(a.X, b.X) / CELL) do
+		for gz = math.floor(math.min(a.Z, b.Z) / CELL), math.floor(math.max(a.Z, b.Z) / CELL) do
+			for _, p in (wallGrid :: any)[gx .. "," .. gz] or {} do
+				if not seen[p] then
+					seen[p] = true
+					if p.Parent and segHitsBox(p, a, b) then return true end
+				end
+			end
+		end
+	end
+	return false
+end
+
 -- true if nothing solid (hill / cliff / island) is between `from` (the frog's head) and `to` (the target)
 function ClimbConfig.ClearShot(from: Vector3, to: Vector3): boolean
 	local dir = to - from
 	local left = dir.Magnitude - ClimbConfig.LOS_SHORT
 	if left <= 0 then return true end
 	dir = dir.Unit
+	if ClimbConfig.WallBetween(from, from + dir * left) then return false end -- 2026-12-16: invisible walls
 	local params = mapParams()
 	local at = from
 	for _ = 1, 8 do

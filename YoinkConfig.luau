@@ -416,6 +416,23 @@ YoinkConfig.Spawning = {
 	-- v163g: the starter ring round Grandpa Toad's pond; 3 critters (was 1) so "Catch a Critter!" always has one close
 	Tutorial = { Bugs = 7, Critters = 3, GoldenChance = 0 },
 	Default = { Bugs = 7, Critters = 2, Items = 1, GoldenChance = 0.06 }, -- 7 per 50x50 area, but 21 areas (12 marsh, 9 garden) so they cover the whole map
+	-- 2026-12-16 (owner: "2 spawns that can be a speed fly, bug, or magnet moth or luck or honey for every critter ...
+	-- Only 2 of them spawn around each critter, and each critter spawns a certain distance from each other"):
+	-- every area except Tutorial has Critters clusters: a critter + PICKUPS_PER_CRITTER pickups PICKUP_MIN..PICKUP_MAX
+	-- studs round it (Default Bugs / Items above and ClimbConfig's Bugs are no longer used). A pickup is a power-up
+	-- (Items odds) ITEM_SHARE of the time (1/8 = the old 7 bugs : 1 item), else a bug. Tutorial keeps Bugs = 7.
+	PICKUPS_PER_CRITTER = 2,
+	ITEM_SHARE = 1 / 8,
+	PICKUP_MIN = 4,
+	PICKUP_MAX = 10,
+	CRITTER_GAP = 20, -- studs between a player's critters (less in an area too small for its count)
+	CRITTER_TRIES = 24, -- good spots tried for each critter
+	-- 2026-12-16 (owner: "nothing can spawn within a certain radius of the portal or the shop ... critters and flies don't
+	-- spawn near anything else like decor or the shop or the portal"): studs kept clear past a portal's / shop's edge, and
+	-- round any other object (trees, rocks, fences, signs, ponds, docks, the gym, grapple posts, boards, props)
+	PORTAL_CLEAR = 25,
+	SHOP_CLEAR = 25,
+	OBJECT_CLEAR = 10,
 	RESPAWN_MIN = 1,
 	RESPAWN_MAX = 3,
 	-- decor, items and blooms come back slower (they're the rare finds)

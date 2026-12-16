@@ -20,7 +20,10 @@
 
 	2026-12-15 PER-PLAYER SPAWNS: every player has their own bugs/critters/items/decor (pools, see "per-player spawns");
 	  the server keeps plain entries and only the owner's client builds the models (YoinkSpawnsClient, Remotes.MySpawns).
-	World (on each client): Workspace.Yoinkables holds YOUR spawned bug/critter Models (built locally).
+	2026-12-16: nothing spawns ON the start island except the tutorial ring (only for players on tutorial steps 1-4); the
+	  Lily Marsh areas spawn on the lake ring outside it. Every critter has a cluster of 2 pickups (bug or power-up)
+	  round it, critters keep apart, nothing spawns near portals, shops or objects ("spawn spots", "clusters").
+World (on each client): Workspace.Yoinkables holds YOUR spawned bug/critter Models (built locally).
 	Each one is tagged "Yoinkable" with attributes Type ("Bug"|"Critter"), Kind, Base (CFrame for the client bob).
 ]]
 local CollectionService = game:GetService("CollectionService")
@@ -94,8 +97,13 @@ local points = {} -- fixed spawn points: { index, pos, typ = "Item" | "Decor", z
 -- v162k (owner: "dont let anything spawn on this bridge area, including critters and flowers and anything"):
 -- parts tagged NoSpawnZone (Map.NoSpawnZones: the docks, the boardwalk, the Garden gate landing) block every spawn
 -- v163f (owner: "dont let anything get in a radius of the portal like in the screenshot, or any of the shops"):
--- nothing spawns within a circle round every travel portal (portal + 14 studs, hub portal + 12) or shop (+ 5).
--- The map's props were moved out of the same circles in Studio (attribute V163fMovedFrom).
+-- nothing spawns within a circle round every travel portal or shop. The map's props were moved out of the same circles
+-- in Studio (attribute V163fMovedFrom).
+-- 2026-12-16 (owner: "make sure that nothing can spawn within a certain radius of the portal or the shop ... critters
+-- and flies don't spawn near anything else like decor or the shop or the portal"): the circles are now the portal's /
+-- shop's own footprint + Spawning.PORTAL_CLEAR / SHOP_CLEAR studs (25), the lick pad and the start island's docks
+-- + OBJECT_CLEAR (10); and every spawn spot must have no object within OBJECT_CLEAR studs (blockedAt, below).
+local S = Config.Spawning
 local keepClear
 local function inKeepClear(pos: Vector3): boolean
 	if not keepClear then
@@ -108,20 +116,26 @@ local function inKeepClear(pos: Vector3): boolean
 			end
 		end
 		local hub = map and map:FindFirstChild("Hub")
-		add(hub and hub:FindFirstChild("TravelPortal"), 12)
+		add(hub and hub:FindFirstChild("TravelPortal"), S.PORTAL_CLEAR)
 		local future = map and map:FindFirstChild("Future")
 		for _, z in (future and future:GetChildren() or {}) do
-			add(z:FindFirstChild("PortalNewLook"), 14)
+			add(z:FindFirstChild("PortalNewLook"), S.PORTAL_CLEAR)
 			local shops = z:FindFirstChild("IslandShops")
-			for _, s in (shops and shops:GetChildren() or {}) do add(s, 5) end
+			for _, s in (shops and shops:GetChildren() or {}) do add(s, S.SHOP_CLEAR) end
 		end
 		local shops = map and map:FindFirstChild("Shops")
 		for _, s in (shops and shops:GetChildren() or {}) do
-			if s.Name ~= "LollipopGym" and s.Name ~= "CoachCricketField" then add(s, 5) end -- big fields, not a doorway
+			if s.Name ~= "LollipopGym" and s.Name ~= "CoachCricketField" then add(s, S.SHOP_CLEAR) end -- big fields, not a doorway
 		end
 		-- 2026-12-15b: the 💪 pad + big lollipop moved to the east side (where Bucky's Lodge was): keep it clear too
 		local gym = shops and shops:FindFirstChild("LollipopGym")
-		add(gym and gym:FindFirstChild("LickPad"), 5)
+		add(gym and gym:FindFirstChild("LickPad"), S.OBJECT_CLEAR)
+		-- 2026-12-16: the start island's docks (Map.Island.Decor.Dock_*), wherever the rim puts them
+		local isl = map and map:FindFirstChild("Island")
+		local deco = isl and isl:FindFirstChild("Decor")
+		for _, dk in (deco and deco:GetChildren() or {}) do
+			if dk.Name:match("^Dock_") then add(dk, S.OBJECT_CLEAR) end
+		end
 	end
 	for _, c in keepClear do
 		if math.abs(pos.Y - c.pos.Y) < 25 and Vector3.new(pos.X - c.pos.X, 0, pos.Z - c.pos.Z).Magnitude < c.r then return true end
@@ -140,25 +154,142 @@ local function inNoSpawn(pos: Vector3)
 	return false
 end
 
-local function randomPointIn(area: BasePart, low: number, high: number)
+---------------------------------------------------------------- spawn spots (2026-12-16)
+-- A spot is good when: the ground under it (a ray down onto Map, collidable parts only) is flat, not water (except on
+-- the start lake ring, which is water on purpose), not a rock / cliff / rim; it is not in a keep-clear circle or a
+-- NoSpawnZone; and no object (tree, rock, fence, sign, stall, pond, dock, gym, grapple post, board, prop...) has any
+-- part within OBJECT_CLEAR studs of it from 1 to 9 studs above that ground. Floors and anything flat at ground level
+-- (paths, pads, water tiles) and invisible non-collidable markers don't count.
+local mapRay = RaycastParams.new()
+mapRay.FilterType = Enum.RaycastFilterType.Include
+mapRay.RespectCanCollide = true
+local mapOverlap = OverlapParams.new()
+mapOverlap.FilterType = Enum.RaycastFilterType.Include
+local mapSet = false
+local function mapFilters()
+	if mapSet then return end
+	local map = workspace:FindFirstChild("Map")
+	if not map then return end
+	mapRay.FilterDescendantsInstances = { map }
+	mapOverlap.FilterDescendantsInstances = { map }
+	mapSet = true
+end
+local function groundAt(x: number, z: number, fromY: number, depth: number)
+	mapFilters()
+	return workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -depth, 0), mapRay)
+end
+local SHORE_MAX_Y = 3 -- start lake ring: the ground under a spawn must be this low (the lake is y 0; the rim and the Garden are higher)
+local function goodGround(hit: RaycastResult?, shore: boolean?): boolean
+	if not hit or hit.Normal.Y < 0.8 then return false end
+	if shore then return hit.Position.Y <= SHORE_MAX_Y end
+	local inst = hit.Instance
+	local map = workspace:FindFirstChild("Map")
+	local lake = map and map:FindFirstChild("Lake")
+	if (lake and inst:IsDescendantOf(lake)) or inst.Material == Enum.Material.Water or inst.Name:find("Water") then return false end
+	local m = inst:FindFirstAncestorWhichIsA("Model")
+	local name = inst.Name .. " " .. (if m then m.Name else "")
+	return not (name:find("Rock") or name:find("Cliff") or name:find("Rim"))
+end
+local function blockedAt(g: Vector3, ground: Instance?): boolean
+	mapFilters()
+	local r = S.OBJECT_CLEAR
+	for _, q in workspace:GetPartBoundsInBox(CFrame.new(g + Vector3.new(0, 5, 0)), Vector3.new(r * 2, 8, r * 2), mapOverlap) do
+		if q == ground then continue end
+		local e = q.ExtentsSize
+		if q.Position.Y + e.Y / 2 <= g.Y + 1 then continue end -- flat at ground level
+		if q.Transparency >= 1 and not q.CanCollide then continue end -- markers
+		if e.X > 40 and e.Z > 40 then continue end -- big floors / island bodies
+		return true
+	end
+	return false
+end
+-- ground point at (x, z) for an area (nil if it is not a good spot). `near` = only ground within 3 studs of that height
+local function spotAt(x: number, z: number, fromY: number, depth: number, shore: boolean?, near: number?): Vector3?
+	local hit = groundAt(x, z, fromY, depth)
+	if not goodGround(hit, shore) then return nil end
+	local g = (hit :: RaycastResult).Position
+	if near and math.abs(g.Y - near) > 3 then return nil end
+	if inNoSpawn(g + Vector3.new(0, 2, 0)) or blockedAt(g, (hit :: RaycastResult).Instance) then return nil end
+	return g
+end
+
+-- a random ground spot inside a spawn area box (a ring between RingInner and the edge for the tutorial ring)
+local function randomSpotIn(area: BasePart): Vector3?
 	local s = area.Size
-	local cf
+	local inner = area:GetAttribute("RingInner")
+	local x, z = rng:NextNumber(-s.X / 2 + 2, s.X / 2 - 2), rng:NextNumber(-s.Z / 2 + 2, s.Z / 2 - 2)
 	-- v163g (owner: "have this group of critters spawn around the center fountain"): an area with RingInner
 	-- spawns in a ring between that radius and the area's edge (the starter group round Grandpa Toad's pond)
-	local inner = area:GetAttribute("RingInner")
-	for _ = 1, 25 do
-		local x = rng:NextNumber(-s.X / 2 + 2, s.X / 2 - 2)
-		local z = rng:NextNumber(-s.Z / 2 + 2, s.Z / 2 - 2)
-		if type(inner) == "number" then
-			local a = rng:NextNumber(0, math.pi * 2)
-			local r = math.sqrt(rng:NextNumber(inner ^ 2, (math.min(s.X, s.Z) / 2 - 2) ^ 2))
-			x, z = math.cos(a) * r, math.sin(a) * r
-		end
-		local y = -s.Y / 2 + rng:NextNumber(low, high)
-		cf = area.CFrame * CFrame.new(x, y, z)
-		if not inNoSpawn(cf.Position) then break end
+	if type(inner) == "number" then
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = math.sqrt(rng:NextNumber(inner ^ 2, (math.min(s.X, s.Z) / 2 - 2) ^ 2))
+		x, z = math.cos(a) * r, math.sin(a) * r
 	end
-	return cf
+	local top = area.CFrame * Vector3.new(x, s.Y / 2, z)
+	return spotAt(top.X, top.Z, top.Y, s.Y + 30)
+end
+
+---------------------------------------------------------------- start island (2026-12-16)
+-- Owner: "remove the spawning of bugs and critters in the main spawn area. only have them spawn for the tutorial" and
+-- "leave room so that none of the critters spawn on the inside and all the critters spawn on the outside".
+-- Nothing spawns on the start island (Map.Island.Ground.Floor, a round floor) except the tutorial ring round Grandpa
+-- Toad's fountain (SpawnArea_Tutorial), and that only for a player still on tutorial steps 1-4 (catch a critter, a fly,
+-- 5 bugs, place it in the pond: data.Tutorial < TUTORIAL_SPAWN_STEPS; syncTutorialSpawns adds / clears it).
+-- The 12 Lily Marsh areas (Zone 1) spawn on the lake ring OUTSIDE the island instead: each takes its own slice of the
+-- ring (by its angle round the island centre), from the floor's edge + SHORE_GAP out to SHORE_OUTER, on open water or
+-- shallows only (not the rim rocks, the Garden terrace, the docks or the boardwalk). Players reach it by stepping off
+-- the Garden gate landing into the lake (the rim walls are open only there).
+local TUTORIAL_SPAWN_STEPS = 4
+local SHORE_GAP = 19 -- studs past the floor's edge: grass bank, rim wall and docks (floor r 137 -> the ring starts at r 156)
+local SHORE_OUTER = 205 -- studs from the island centre (the start area's outer walls are 231+ out)
+local island -- { center, r } (false = no floor found)
+local function islandInfo()
+	if island == nil then
+		local map = workspace:FindFirstChild("Map")
+		local isl = map and map:FindFirstChild("Island")
+		local ground = isl and isl:FindFirstChild("Ground")
+		local floor = ground and ground:FindFirstChild("Floor")
+		island = if floor and floor:IsA("BasePart") then { center = floor.Position, r = math.min(floor.Size.Y, floor.Size.Z) / 2 } else false
+	end
+	return island or nil
+end
+local function shoreSpot(area): Vector3?
+	local isl = islandInfo()
+	if not isl then return nil end
+	local a = area.shoreAngle + rng:NextNumber(-area.shoreHalf, area.shoreHalf)
+	local r = math.sqrt(rng:NextNumber((isl.r + SHORE_GAP) ^ 2, SHORE_OUTER ^ 2))
+	return spotAt(isl.center.X + math.cos(a) * r, isl.center.Z + math.sin(a) * r, 80, 100, true)
+end
+local function spotIn(area): Vector3?
+	if area.shoreAngle then return shoreSpot(area) end
+	return randomSpotIn(area.part)
+end
+
+---------------------------------------------------------------- clusters (2026-12-16)
+-- Owner: "decrease the amount of bugs and flys and magnets, 2 spawns that can be a speed fly, bug, or magnet moth or luck
+-- or honey for every critter" + "Only 2 of them spawn around each critter, and each critter spawns a certain distance
+-- from each other". Every spawn area (not the tutorial ring) has Critters clusters. A cluster = one critter + its
+-- PICKUPS_PER_CRITTER pickups, each PICKUP_MIN..PICKUP_MAX studs from the critter on good ground at its height. A pickup
+-- is a power-up (Items odds) ITEM_SHARE of the time, else a bug (the zone's bug odds + GoldenChance). A caught pickup
+-- comes back round its critter; a caught critter comes back somewhere new and takes its pickups along. A Fly Storm adds
+-- PICKUPS_PER_CRITTER x ExtraBugs storm bugs round every critter (4 per critter in all). Critters keep CRITTER_GAP studs
+-- from every other critter of the player's (less where the area is too small for its count: area.gap).
+local PICKUPS = S.PICKUPS_PER_CRITTER or 2
+local function slotType(): string
+	return if rng:NextNumber() < (S.ITEM_SHARE or 0) then "Item" else "Bug"
+end
+-- the area's critter spacing: CRITTER_GAP, or 0.75 x the side of the square each critter would get if it is too small
+local function areaGap(area): number
+	local n = math.max(area.settings.Critters or 1, 1)
+	local size
+	if area.shoreAngle then
+		local isl = islandInfo()
+		local inner = if isl then isl.r + SHORE_GAP else 150
+		size = math.pi * (SHORE_OUTER ^ 2 - inner ^ 2) * (area.shoreHalf / math.pi)
+	else
+		size = area.part.Size.X * area.part.Size.Z
+	end
+	return math.min(S.CRITTER_GAP, math.sqrt(size / n) * 0.75)
 end
 
 ---------------------------------------------------------------- per-player spawns (2026-12-15)
@@ -170,7 +301,8 @@ end
 -- A yoink names an entry Id and is checked against the catcher's own pool, so nobody else can see, aim at or take yours.
 -- Entries answer GetAttribute / SetAttribute / GetPivot / PivotTo / Destroy / .Parent like the old models did, so the
 -- tug, catch, magnet, Belly Flop and auto-yoink code below works on them unchanged.
-local pools = {} -- [player] = { byId = { [id] = entry }, byArea = { [area] = { [entry] = true } }, nextId, ready, out }
+-- 2026-12-16: + clusters (a list of { area, critter, pickups = set, storm = set }) and critters (set of critter entries)
+local pools = {} -- [player] = { byId = { [id] = entry }, byArea = { [area] = { [entry] = true } }, nextId, ready, out, clusters, critters }
 local spawnRemote -- Remotes.MySpawns (made in Start)
 local function send(player, ...)
 	local pool = pools[player]
@@ -188,9 +320,15 @@ function Entry:PivotTo(cf) self.cf = cf end
 function Entry:Destroy()
 	if not self.Parent then return end
 	self.Parent = nil
+	local c = self.cluster
+	if c then
+		if c.critter == self then c.critter = nil end
+		c.pickups[self], c.storm[self] = nil, nil
+	end
 	local pool = pools[self.owner]
 	if pool and pool.byId[self.id] == self then
 		pool.byId[self.id] = nil
+		pool.critters[self] = nil
 		if self.area and pool.byArea[self.area] then pool.byArea[self.area][self] = nil end
 		send(self.owner, "r", self.id)
 	end
@@ -213,37 +351,6 @@ local function resolveTarget(player, target)
 	return pool.byId[target]
 end
 
--- spread things out: try 30 random spots and keep the one farthest from everything already in that area
--- (plain random points clump; this "best candidate" pick gives an even, natural-looking spread)
--- 2026-12-15: "everything already in that area" = this player's own things there
-local function spreadPointIn(area, low: number, high: number, player)
-	local others = {}
-	local pool = pools[player]
-	for e in (pool and pool.byArea[area] or {}) do table.insert(others, e.cf.Position) end
-	if #others == 0 then return randomPointIn(area.part, low, high) end
-	local best, bestD = nil, -1
-	for _ = 1, 30 do
-		local cf = randomPointIn(area.part, low, high)
-		local d = math.huge
-		for _, p in others do
-			local dx, dz = p.X - cf.X, p.Z - cf.Z
-			d = math.min(d, dx * dx + dz * dz)
-		end
-		if d > bestD then best, bestD = cf, d end
-	end
-	return best
-end
-
-local function groundBelow(pos: Vector3)
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = { folder }
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local hit = workspace:Raycast(pos + Vector3.new(0, 8, 0), Vector3.new(0, -60, 0), params)
-	return hit and hit.Position
-end
-
-local spawnOne -- forward
-
 -- a new thing in this player's pool. cf = where the client builds it; extra = { scale, point, <attributes> }
 local function register(player, area, typ, kind, cf, extra)
 	local pool = pools[player]
@@ -259,6 +366,7 @@ local function register(player, area, typ, kind, cf, extra)
 		if k == "scale" then e.scale = v elseif k == "point" then e.point = v else e.attrs[k] = v end
 	end
 	pool.byId[e.id] = e
+	if typ == "Critter" then pool.critters[e] = true end
 	if area then
 		pool.byArea[area] = pool.byArea[area] or {}
 		pool.byArea[area][e] = true
@@ -268,36 +376,169 @@ local function register(player, area, typ, kind, cf, extra)
 end
 
 local flyStorm = false -- v167: a Fly Storm is on (WeatherService -> YoinkService.SetFlyStorm)
-function spawnOne(player, area, typ, storm)
-	if not pools[player] then return end
-	if storm and not flyStorm then return end -- v167: a storm bug only (re)spawns while the Fly Storm lasts
+
+-- what a bug / power-up / critter in this area is
+local function bugKind(area): string
+	if rng:NextNumber() < area.settings.GoldenChance then return "GoldenFly" end
+	if area.tutorial then return "Fly" end -- 2026-12-16: was area.settings.Tutorial (never set, so the ring rolled every bug)
+	return weightedPick(zoneBugLists[area.part:GetAttribute("Zone") or 1] or bugList).Name
+end
+local function critterKind(area): string
+	-- the tutorial ring only has Ducklings; everywhere else picks from the zone's list by Weight
+	local zone = area.part:GetAttribute("Zone") or 1
+	-- 2026-12-15: a climb ledge picks from its own odds (ClimbConfig.Odds: higher ledge = rarer)
+	if area.climbTier then return Climb.PickCritter(zone, area.climbTier, area.climbTop, rng) or weightedPick(critterLists[zone]).Name end
+	if area.tutorial or not critterLists[zone] then return "Duckling" end
+	return weightedPick(critterLists[zone]).Name
+end
+-- a thing at ground point g: bugs and power-ups hover, critters stand (every wild critter is a tiny bit bigger or smaller;
+-- big in the field so they stand out, the pond keeps the size roll)
+local function place(player, area, typ, g: Vector3, storm: boolean?)
 	if typ == "Bug" then
-		local kind = "Fly"
-		if rng:NextNumber() < area.settings.GoldenChance then
-			kind = "GoldenFly"
-		elseif not area.settings.Tutorial then
-			kind = weightedPick(zoneBugLists[area.part:GetAttribute("Zone") or 1] or bugList).Name
-		end
-		local cf = spreadPointIn(area, 3, math.min(area.part.Size.Y - 1, 9), player)
-		register(player, area, "Bug", kind, CFrame.new(cf.Position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
+		return register(player, area, "Bug", bugKind(area), CFrame.new(g + Vector3.new(0, rng:NextNumber(3, 8), 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
 			if storm then { StormBug = true } else nil)
 	elseif typ == "Item" then
-		local cf = spreadPointIn(area, 3, math.min(area.part.Size.Y - 1, 7), player)
-		local kind = weightedPick(itemList).Name
-		register(player, area, "Item", kind, CFrame.new(cf.Position))
-	else
-		local cf = spreadPointIn(area, 1, 2, player)
-		local ground = groundBelow(cf.Position)
-		local pos = if ground then ground + Vector3.new(0, 0.95, 0) else cf.Position
-		-- the tutorial pond only has Ducklings; everywhere else picks from the zone's list by Weight
-		local zone = area.part:GetAttribute("Zone") or 1
-		-- 2026-12-15: a climb ledge picks from its own odds (ClimbConfig.Odds: higher ledge = rarer)
-		local kind = if area.climbTier then (Climb.PickCritter(zone, area.climbTier, area.climbTop, rng) or weightedPick(critterLists[zone]).Name)
-			elseif area.settings.Tutorial or not critterLists[zone] then "Duckling" else weightedPick(critterLists[zone]).Name
-		-- every wild critter is a tiny bit bigger or smaller; big in the field so they stand out (the pond keeps the size roll)
-		register(player, area, "Critter", kind, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
-			{ scale = rng:NextNumber(2.1, 2.4), ClimbTier = area.climbTier })
+		return register(player, area, "Item", weightedPick(itemList).Name, CFrame.new(g + Vector3.new(0, rng:NextNumber(3, 7), 0)))
 	end
+	return register(player, area, "Critter", critterKind(area), CFrame.new(g + Vector3.new(0, 0.95, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
+		{ scale = rng:NextNumber(2.1, 2.4), ClimbTier = area.climbTier })
+end
+
+-- a new critter spot for a cluster: CRITTER_TRIES good spots, the first one area.gap from every other critter of
+-- this player's wins (else the one farthest from them). Also returns its squared distance to the nearest critter.
+local function critterSpot(pool, area): (Vector3?, number)
+	local gap2 = area.gap * area.gap
+	local best, bestD = nil, -1
+	for _ = 1, S.CRITTER_TRIES do
+		local g = spotIn(area)
+		if not g then continue end
+		local d = math.huge
+		for c in pool.critters do
+			local p = c.cf.Position
+			local dx, dy, dz = p.X - g.X, p.Y - g.Y, p.Z - g.Z
+			d = math.min(d, dx * dx + dy * dy + dz * dz)
+			if d < gap2 and d <= bestD then break end
+		end
+		if d >= gap2 then return g, d end
+		if d > bestD then best, bestD = g, d end
+	end
+	return best, bestD
+end
+-- a pickup spot round a cluster's critter (not on another of its pickups)
+local function pickupSpot(cluster): Vector3?
+	local c = cluster.critter
+	if not c then return nil end
+	local cg = c.cf.Position - Vector3.new(0, 0.95, 0)
+	for _ = 1, 16 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(S.PICKUP_MIN, S.PICKUP_MAX)
+		local g = spotAt(cg.X + math.cos(a) * r, cg.Z + math.sin(a) * r, cg.Y + 12, 24, cluster.area.shoreAngle ~= nil, cg.Y)
+		if g then
+			local free = true
+			for _, set in { cluster.pickups, cluster.storm } do
+				for e in set do
+					local p = e.cf.Position
+					if Vector3.new(p.X - g.X, 0, p.Z - g.Z).Magnitude < 3 then free = false end
+				end
+			end
+			if free then return g end
+		end
+	end
+	return nil
+end
+local function count(set): number
+	local n = 0
+	for _ in set do n += 1 end
+	return n
+end
+-- fill a cluster up to its pickups (and storm bugs while a Fly Storm lasts). No spot found = try again in a moment.
+local topUp
+function topUp(player, cluster)
+	local pool = pools[player]
+	if not (pool and cluster.critter) then return end
+	local missing = false
+	while count(cluster.pickups) < PICKUPS do
+		local g = pickupSpot(cluster)
+		if not g then missing = true break end
+		local e = place(player, cluster.area, slotType(), g)
+		if not e then return end
+		e.cluster = cluster
+		cluster.pickups[e] = true
+	end
+	local stormN = if flyStorm then math.floor(PICKUPS * (Weather.Events.FlyStorm.ExtraBugs or 1)) else 0
+	while count(cluster.storm) < stormN do
+		local g = pickupSpot(cluster)
+		if not g then missing = true break end
+		local e = place(player, cluster.area, "Bug", g, true)
+		if not e then return end
+		e.cluster = cluster
+		cluster.storm[e] = true
+	end
+	if missing and not cluster.retry then
+		cluster.retry = true
+		task.delay(5, function()
+			cluster.retry = nil
+			if pools[player] == pool then topUp(player, cluster) end
+		end)
+	end
+end
+-- (re)place a cluster's critter somewhere new; its free pickups move along with it
+local function spawnCritter(player, cluster)
+	local pool = pools[player]
+	if not pool or cluster.critter then return end
+	local area = cluster.area
+	local g, d = critterSpot(pool, area)
+	local sibs = area.siblings
+	-- no room here, or only too close to another critter: another area of the same island (from a random one)
+	if (not g or d < area.gap * area.gap) and sibs and #sibs > 0 then
+		local k = rng:NextInteger(1, #sibs)
+		for i = 0, #sibs - 1 do
+			local sib = sibs[(k + i - 1) % #sibs + 1]
+			local g2, d2 = critterSpot(pool, sib)
+			local roomy = g2 ~= nil and d2 >= sib.gap * sib.gap
+			if g2 and (not g or roomy) then g, cluster.area = g2, sib end
+			if roomy then break end
+		end
+	end
+	if not g then
+		task.delay(5, function() if pools[player] == pool then spawnCritter(player, cluster) end end)
+		return
+	end
+	local e = place(player, cluster.area, "Critter", g)
+	if not e then return end
+	e.cluster = cluster
+	cluster.critter = e
+	for _, set in { cluster.pickups, cluster.storm } do
+		for p in table.clone(set) do
+			if not p.attrs.Busy then p:Destroy() end
+		end
+	end
+	topUp(player, cluster)
+end
+
+-- the tutorial ring (no clusters): its Bugs + Critters spread out, as before
+local function spawnOne(player, area, typ)
+	local pool = pools[player]
+	if not pool then return end
+	-- 2026-12-16: the tutorial ring (on the start island) only fills for a player still on tutorial steps 1-4
+	if area.tutorial and not pool.tutorial then return end
+	local others = {}
+	for e in (pool.byArea[area] or {}) do table.insert(others, e.cf.Position) end
+	local best, bestD = nil, -1
+	for _ = 1, 20 do
+		local g = randomSpotIn(area.part)
+		if not g then continue end
+		local d = math.huge
+		for _, p in others do d = math.min(d, (p.X - g.X) ^ 2 + (p.Z - g.Z) ^ 2) end
+		if d > bestD then best, bestD = g, d end
+	end
+	if not best then -- nowhere clear: anywhere in the ring (the tutorial must always have its critter and bugs)
+		local s = area.part.Size
+		local top = area.part.CFrame * Vector3.new(rng:NextNumber(-s.X / 2, s.X / 2), s.Y / 2, rng:NextNumber(-s.Z / 2, s.Z / 2))
+		local hit = groundAt(top.X, top.Z, top.Y, s.Y + 30)
+		best = if hit then hit.Position else top - Vector3.new(0, s.Y, 0)
+	end
+	place(player, area, typ, best)
 end
 
 -- decor / item / bloom at a fixed point (each player has their own)
@@ -316,56 +557,80 @@ local function removeAndRespawn(m)
 	if not m.Parent then return end -- already gone (and already respawning)
 	local player, area, typ, pt = m.owner, m.area, m:GetAttribute("Type"), points[m.point or 0]
 	local storm = m:GetAttribute("StormBug") == true -- v167: Fly Storm extra
+	local cluster = m.cluster
 	local pool = pools[player]
 	m:Destroy()
 	if not pool then return end
 	local function again(fn, ...)
 		if pools[player] == pool then fn(player, ...) end -- not if they left (or rejoined with a new pool)
 	end
-	local S = Config.Spawning
 	if pt then
 		local r = if pt.bloom then S.BLOOM_RESPAWN elseif pt.typ == "Item" then S.ITEM_RESPAWN else S.DECOR_RESPAWN
 		task.delay(rng:NextNumber(r[1], r[2]), again, spawnPoint, pt)
-	elseif area then
+	elseif cluster then
 		if storm and not flyStorm then return end -- v167: storm extras stop coming back when it ends
 		local r = if typ == "Item" then S.ITEM_RESPAWN else { S.RESPAWN_MIN, S.RESPAWN_MAX }
-		task.delay(rng:NextNumber(r[1], r[2]), again, spawnOne, area, typ, storm or nil)
+		task.delay(rng:NextNumber(r[1], r[2]), again, if typ == "Critter" then spawnCritter else topUp, cluster)
+	elseif area then
+		task.delay(rng:NextNumber(S.RESPAWN_MIN, S.RESPAWN_MAX), again, spawnOne, area, typ)
 	end
 end
 
--- a player's whole pool: every spawn area's bugs / critters / items, then every fixed point
+-- 2026-12-16: the tutorial ring's bugs + critters for a player on tutorial steps 1-4 (data.Tutorial 0-3); cleared once
+-- they are past them (things mid-tug finish first; won or lost, they don't come back). Runs on every data change.
+local function syncTutorialSpawns(player)
+	local pool = pools[player]
+	local d = DataService and DataService.Get(player)
+	if not (pool and d) then return end
+	local need = (d.Tutorial or 0) < TUTORIAL_SPAWN_STEPS
+	if need == (pool.tutorial == true) then return end
+	pool.tutorial = need or nil
+	for _, area in areas do
+		if not area.tutorial then continue end
+		if need then
+			for _ = 1, area.settings.Critters or 0 do spawnOne(player, area, "Critter") end
+			for _ = 1, area.settings.Bugs or 0 do spawnOne(player, area, "Bug") end
+		else
+			for e in table.clone(pool.byArea[area] or {}) do
+				if not e.attrs.Busy then e:Destroy() end
+			end
+		end
+	end
+end
+
+-- a player's whole pool: every spawn area's clusters, then every fixed point, then the tutorial ring
 local function fillPool(player)
 	if pools[player] then return end
-	local pool = { byId = {}, byArea = {}, nextId = 0, ready = false, out = {} }
+	local pool = { byId = {}, byArea = {}, nextId = 0, ready = false, out = {}, clusters = {}, critters = {} }
 	pools[player] = pool
 	local n = 0
 	local function step()
 		n += 1
-		if n % 30 == 0 then task.wait() end -- ~1,070 things per player: spread over frames (no join hitch)
+		if n % 8 == 0 then task.wait() end -- ~200 clusters per player (each a few spot checks): spread over frames
 		return pools[player] == pool and player.Parent ~= nil
 	end
 	for _, area in areas do
-		for _ = 1, area.settings.Bugs or 0 do spawnOne(player, area, "Bug"); if not step() then return end end
-		for _ = 1, area.settings.Critters or 0 do spawnOne(player, area, "Critter"); if not step() then return end end
-		for _ = 1, area.settings.Items or 0 do spawnOne(player, area, "Item"); if not step() then return end end
+		if area.tutorial then continue end -- 2026-12-16: syncTutorialSpawns fills it (tutorial players only)
+		for _ = 1, area.settings.Critters or 0 do
+			local cluster = { area = area, pickups = {}, storm = {} }
+			table.insert(pool.clusters, cluster)
+			spawnCritter(player, cluster)
+			if not step() then return end
+		end
 	end
 	for _, pt in points do spawnPoint(player, pt); if not step() then return end end
-	if flyStorm then YoinkService.AddStormBugs(player) end -- v167: joined during a Fly Storm
+	if DataService.WaitFor(player) and pools[player] == pool then syncTutorialSpawns(player) end
 end
 
--- v167 Fly Storm (WeatherConfig.Events.FlyStorm): ExtraBugs x each area's bug count more bugs in this player's pool
+-- v167 Fly Storm (WeatherConfig.Events.FlyStorm): 2026-12-16: ExtraBugs x PICKUPS_PER_CRITTER storm bugs round every
+-- critter of this player's (2 + 2 = 4 per critter in a storm; none on the tutorial ring)
 function YoinkService.AddStormBugs(player)
 	local pool = pools[player]
 	if not pool then return end
-	local extra = Weather.Events.FlyStorm.ExtraBugs or 1
-	local n = 0
-	for _, area in areas do
-		for _ = 1, math.floor((area.settings.Bugs or 0) * extra) do
-			if not flyStorm or pools[player] ~= pool then return end
-			spawnOne(player, area, "Bug", true)
-			n += 1
-			if n % 25 == 0 then task.wait() end
-		end
+	for i, cluster in pool.clusters do
+		if not flyStorm or pools[player] ~= pool then return end
+		topUp(player, cluster)
+		if i % 10 == 0 then task.wait() end
 	end
 end
 -- WeatherService calls this when a Fly Storm starts (true) / ends (false): extras arrive / fly off (not ones mid-tug)
@@ -711,7 +976,9 @@ local function endTug(player, won)
 		end
 		removeAndRespawn(m)
 	elseif m.Parent then
-		m:SetAttribute("Busy", nil) -- it got away; someone else can try
+		-- it got away; someone else can try. 2026-12-16: a tutorial-ring one whose player is past those steps just goes
+		local pool = pools[player]
+		if m.area and m.area.tutorial and not (pool and pool.tutorial) then m:Destroy() else m:SetAttribute("Busy", nil) end
 	end
 	remotes.TugEnd:FireClient(player, won, catch)
 	-- 2026-12-15 global rare-catch banner: a critter at 1 in 7.5M+ (catch.TotalOneIn, the reveal's final odds) is
@@ -1062,7 +1329,8 @@ function YoinkService.Start(services, remoteFolder)
 			if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy")
 				and Climb.LedgeOK(st, sh, m:GetAttribute("ClimbTier"), m:GetAttribute("ClimbHill")) then
 				local dist = (m:GetPivot().Position - root.Position).Magnitude
-				if dist <= 16 then table.insert(near, { m = m, d = dist }) end
+				-- 2026-12-16: not through a wall (the start island rim)
+				if dist <= 16 and Climb.ClearShot(Climb.EyeOf(root), m:GetPivot().Position + Vector3.new(0, 0.5, 0)) then table.insert(near, { m = m, d = dist }) end
 			end
 		end
 		table.sort(near, function(a, b) return a.d < b.d end)
@@ -1279,10 +1547,25 @@ function YoinkService.Start(services, remoteFolder)
 			d.CanCollide = false
 			d.CanQuery = false
 			d.CanTouch = false
-			local settings = if d:GetAttribute("Tutorial") then Config.Spawning.Tutorial else Config.Spawning.Default
-			local area = { part = d, settings = settings }
+			local tutorial = d:GetAttribute("Tutorial") == true
+			local settings = if tutorial then Config.Spawning.Tutorial else Config.Spawning.Default
+			local area = { part = d, settings = settings, tutorial = tutorial or nil }
 			table.insert(areas, area)
 		end
+	end
+	-- 2026-12-16: the Lily Marsh areas (Zone 1) spawn on the lake ring round the start island, one slice each
+	local isl = islandInfo()
+	if isl then
+		local shore = {}
+		for _, a in areas do
+			if not a.tutorial and (a.part:GetAttribute("Zone") or 1) == 1 then table.insert(shore, a) end
+		end
+		for _, a in shore do
+			local p = a.part.Position - isl.center
+			a.shoreAngle, a.shoreHalf = math.atan2(p.Z, p.X), math.pi / #shore
+		end
+	else
+		warn("[YoinkService] Map.Island.Ground.Floor not found: Lily Marsh areas spawn in their own boxes")
 	end
 
 	-- 2026-12-15: climb hill spawn boxes (ClimbConfig: Map.Zone2_Garden.ClimbHill.SpawnAreas.Tier0..N)
@@ -1292,7 +1575,19 @@ function YoinkService.Start(services, remoteFolder)
 		if not d:GetAttribute("Zone") then d:SetAttribute("Zone", sa.zone) end
 		local area = { part = d, settings = Climb.SpawnSettings(sa.tier, sa.top), climbTier = if sa.tier > 0 then sa.tier else nil, climbTop = sa.top, climbHill = sa.hill }
 		table.insert(areas, area)
-		-- 2026-12-15: spawned per player (fillPool uses area.settings)
+		-- 2026-12-15: spawned per player (fillPool uses area.settings; 2026-12-16: Critters only, ClimbConfig Bugs unused)
+	end
+	for _, a in areas do a.gap = areaGap(a) end -- 2026-12-16: critter spacing per area
+	-- 2026-12-16: an area with no good spot left (all near a portal / shop / props) lends its critter to another area of
+	-- the same island (same zone, not a climb ledge or the tutorial ring)
+	for _, a in areas do
+		if a.tutorial or a.climbTop then continue end
+		a.siblings = {}
+		for _, b in areas do
+			if b ~= a and not b.tutorial and not b.climbTop and (b.part:GetAttribute("Zone") or 1) == (a.part:GetAttribute("Zone") or 1) then
+				table.insert(a.siblings, b)
+			end
+		end
 	end
 
 	-- fixed points: DecorSpawn / ItemSpawn parts, and a Bloom on top of every giant flower (BloomPoint tag)
@@ -1356,6 +1651,10 @@ function YoinkService.Start(services, remoteFolder)
 	end)
 	Players.PlayerAdded:Connect(function(p) task.spawn(fillPool, p) end)
 	Players.PlayerRemoving:Connect(function(p) pools[p] = nil end)
+	-- 2026-12-16: the tutorial ring follows data.Tutorial (fills on steps 1-4, clears after; /newplayer, DevSetData too)
+	DataService.Changed.Event:Connect(function(p)
+		if pools[p] then syncTutorialSpawns(p) end
+	end)
 	-- Studio only: ServerStorage.DevPools:Invoke("stats") = { [name] = counts by type }; ("fake", name) fills a pool for a
 	-- pretend player (load test, returns seconds); ("drop", name) removes it; ("steal", from, to) = true if `to` could
 	-- yoink one of `from`'s things (must be false)
@@ -1386,6 +1685,46 @@ function YoinkService.Start(services, remoteFolder)
 				local t0 = os.clock()
 				fillPool(fakes[a])
 				return os.clock() - t0
+			elseif op == "audit" then -- 2026-12-16: ("audit", name) = spawn rule check for one player's pool
+				local pool = pools[who(a)]
+				if not pool then return nil end
+				local out = { areas = {}, minCritterGap = math.huge, maxPickupDist = 0, orphanPickups = 0, onIsland = 0,
+					inKeepClear = 0, nearObject = 0, maxPickupsPerCritter = 0, belowAreaGap = 0 }
+				for area, set in pool.byArea do
+					local c = { gap = math.floor(area.gap or 0) }
+					for e in set do c[e.attrs.Type] = (c[e.attrs.Type] or 0) + 1 end
+					out.areas[area.part:GetFullName():gsub("^Workspace%.Map%.", "")] = c
+				end
+				local isl = islandInfo()
+				for _, e in pool.byId do
+					if e.point then continue end
+					local p = e.cf.Position
+					if isl and not (e.area and e.area.tutorial) and Vector3.new(p.X - isl.center.X, 0, p.Z - isl.center.Z).Magnitude < isl.r + 11 and p.Y < 30 then out.onIsland += 1 end
+					if inNoSpawn(Vector3.new(p.X, p.Y, p.Z)) then out.inKeepClear += 1 end
+					local hit = groundAt(p.X, p.Z, p.Y + 1, 20)
+					if hit and blockedAt(hit.Position, hit.Instance) then out.nearObject += 1 end
+					if e.attrs.Type == "Critter" and e.cluster then
+						local n = count(e.cluster.pickups) + count(e.cluster.storm)
+						out.maxPickupsPerCritter = math.max(out.maxPickupsPerCritter, n)
+						for o in pool.critters do
+							if o ~= e then
+								local d = (o.cf.Position - p).Magnitude
+								out.minCritterGap = math.min(out.minCritterGap, d)
+								if d < (e.area.gap or 0) - 0.01 then out.belowAreaGap += 1 end
+							end
+						end
+					elseif e.cluster then
+						local c = e.cluster.critter
+						if c then
+							local d = Vector3.new(c.cf.Position.X - p.X, 0, c.cf.Position.Z - p.Z).Magnitude
+							out.maxPickupDist = math.max(out.maxPickupDist, d)
+						else
+							out.orphanPickups += 1
+						end
+					end
+				end
+				out.belowAreaGap /= 2 -- each pair counted twice
+				return out
 			elseif op == "drop" then
 				if fakes[a] then pools[fakes[a]] = nil; fakes[a] = nil end
 			elseif op == "steal" then
