@@ -15,7 +15,10 @@
 local ShopConfig = {}
 
 -- gamepasses (bought once, forever). Order = the Pass_1..7 cards in the shop.
-ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "BigBelly", "x2Training", "x2Luck" }
+-- 2026-12-15 (belly removed): Big Belly is no longer sold (not in PassOrder); x2 Luck took its card (Pass_6). The pass
+-- stays in ShopConfig.Passes so owners are still found: it now gives them +3 pond slots (EconomyConfig.PondSlots).
+-- Owner: take the pass off sale / archive it on the Creator Dashboard (Id 2114399347).
+ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "x2Luck", "x2Training" }
 -- v163b (owner: "balance the robux to max monetization"): prices moved to the genre range (2x passes 249, auto / VIP 349;
 -- Pet Sim 99 VIP ~400, Steal a Brainrot 2x Money 299). Live prices changed on Roblox the same day.
 -- x2Luck is new: Id 0 until it is created on Roblox (Studio gives it free as a test, a live game shows "Coming soon!").
@@ -26,19 +29,19 @@ ShopConfig.Passes = {
 	AutoYoink = { Name = "Auto-Yoink", Robux = 349, Id = 2114749214, Blurb = "Tugs in the bugs near you for you, forever." },
 	VIPPond = { Name = "VIP Pond", Robux = 349, Id = 2113281386, Blurb = "+10 pond slots, forever." },
 	RainbowTongue = { Name = "Rainbow Tongue", Robux = 149, Id = 2115097424, Blurb = "A shiny rainbow tongue skin." },
-	BigBelly = { Name = "Big Belly", Robux = 129, Id = 2114399347, Blurb = "Carry 3 more critters at once." },
+	BigBelly = { Name = "Big Belly", Robux = 129, Id = 2114399347, Blurb = "+3 pond slots, forever. (No longer sold.)", OffSale = true },
 	-- 2026-12-15 (Strength removed): was "x2 Strength Training" (key x2Strength, same Roblox pass). Every lick in the
 	-- Lollipop Gym now gives double TONGUE (EconomyConfig.LickTongue). DataService moves old x2Strength perks over.
 	x2Training = { Name = "x2 Tongue Training", Robux = 199, Id = 2114441328, Blurb = "Every lollipop lick gives double tongue." },
 	x2Luck = { Name = "x2 Luck", Robux = 399, Id = 2121278428, Blurb = "Rare critters and mutations x2 as likely, forever." },
 }
 ShopConfig.VIP_SLOTS = 10
-ShopConfig.BIG_BELLY = 3
+ShopConfig.BIG_BELLY = 3 -- 2026-12-15: Big Belly owners get +3 POND SLOTS now (the belly is gone)
 ShopConfig.AUTO_YOINK_EVERY = 1.2 -- (unused since Phase 10: Auto-Yoink runs full auto tugs, see YoinkService autoTugs)
 
 -- what a product gives: a list of { Kind, ... }
 --   Lucky N        Lucky Yoinks (your next N critter catches are at least Rare, x3 mutation luck)
---   Jar Jar N      open N jars (critters go to your belly, even if it's full)
+--   Jar Jar N      open N jars (critters go to your Inventory, even if it's full)
 --   Crate N        open N Decor Crates
 --   Pass Pass      a gamepass perk, saved in your data (from a bundle)
 --   CoinPack Pack  a coin pack (EconomyConfig.Shop.CoinPacks[Pack]: minutes of your income)

@@ -12,11 +12,11 @@ return {
 	-- (2026-12-15: Strength removed; DataService drops it from old saves)
 	Lollipops = 0, -- best lollipop owned (index in EconomyConfig.Lollipops, bought in order with coins)
 	Evolution = "Tadpole", -- EconomyConfig.Evolutions; Frog is free at 100 👅 (unlocks Super Hop)
-	Stats = { TongueSpeed = 1, Stickiness = 1, JumpPower = 1, HopSpeed = 1, BellySize = 1 }, -- 1 = nothing bought yet
+	Stats = { TongueSpeed = 1, Stickiness = 1, JumpPower = 1, HopSpeed = 1 }, -- 1 = nothing bought yet (2026-12-15: BellySize removed)
 
 	-- critters: { Id, Name, Rarity, Mutation?, Size?, Rate, Favorite? }
-	Carried = {},
-	Inventory = {}, -- critters kept out of the pond (EconomyConfig.INVENTORY_SLOTS); move them in when a slot frees up
+	-- 2026-12-15: no more belly (Carried): every catch goes to the Inventory; DataService moves old Carried critters there
+	Inventory = {}, -- your critters out of the pond (EconomyConfig.INVENTORY_SLOTS); Place them in your pond near it
 	Held = "", -- Id of the critter you hold in your hand ("" = none)
 	Pond = { Slots = 6, Size = "Lily Pond", Critters = {}, Decor = {}, Upgrades = {} }, -- Phase 5: EconomyConfig.Pond
 	LastSeen = 0, -- os.time() of the last income tick (offline earnings)

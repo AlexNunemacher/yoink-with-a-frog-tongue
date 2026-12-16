@@ -15,7 +15,6 @@ YoinkConfig.REACH_LAG_MARGIN = 6 -- extra studs the server allows for lag
 YoinkConfig.COOLDOWN = 0.35 -- default seconds between yoinks (the Tongue Speed stat lowers it: EconomyConfig.Stats)
 YoinkConfig.TONGUE_OUT = 0.09 -- seconds for the tongue to reach the target
 YoinkConfig.TONGUE_BACK = 0.14
-YoinkConfig.CARRY_LIMIT = 4 -- starting belly; the Belly Size stat raises it to 12 (EconomyConfig.Stats)
 
 -- Phase 10: NOTHING is an instant grab. Every yoink starts a tug-of-war; Tug = seconds it takes (shortened by
 -- tongue upgrades, EconomyConfig.TugSeconds). Let go and it pulls back (EconomyConfig.TUG_DRAIN).

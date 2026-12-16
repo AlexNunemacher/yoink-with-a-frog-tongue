@@ -2,9 +2,12 @@
 	PondService (ServerScriptService.Services.PondService, ModuleScript)
 	Phase 2: gives every player a free pond (Workspace.Map.PlayerPonds.Pond_1..8) and frees it on leave.
 	Phase 5: the Living Pond economy.
-	  - Walk into your pond with critters in your belly -> they jump in (no button: works for every age).
-	  - Pond full? A better critter swaps out your worst one; the one that doesn't fit goes to your
-	    📦 Inventory (never sold by itself). Hold: one critter rides in your hand.
+	  - 2026-12-15 (owner: "Remove the belly and have there just be an inventory. Critters get sent to the inventory,
+	    and then you can choose to put them in your pond"): every catch goes to your 📦 Inventory. You put critters in
+	    your pond yourself (Critters menu: Place, ⭐ BEST, or the PLACE BEST button by your pond), and only in the start
+	    area near YOUR pond (MovementConfig.NearPond); anywhere else: "You must be near your pond!". The walk-in
+	    deposit is gone. Taking a critter OUT of the pond (To Inventory), selling and holding work anywhere.
+	  - Nothing is ever sold by itself. Hold: one critter rides in your hand.
 	  - Every second your pond pays Rate x evolution CoinMult coins.
 	  - Offline: OFFLINE_SHARE of your income for up to OFFLINE_CAP_HOURS, paid when you come back.
 	  - Bucky's signs (ProximityPrompts): "Slots" buys +2 slots, "Pond Size" raises the slot cap.
@@ -19,13 +22,13 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local YoinkCfg = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local CritterModels = require(game:GetService("ReplicatedStorage"):WaitForChild("CritterModels")) -- session 35b: shared with the client (3D menu icons)
 local PondLooks = require(script.Parent:WaitForChild("PondLooks")) -- upgrades you can see: bigger, fancier pond
+local Move = require(ReplicatedStorage:WaitForChild("MovementConfig")) -- 2026-12-15: NearPond (start area + your pond)
 
 local PondService = {}
 local ponds = workspace:WaitForChild("Map"):WaitForChild("PlayerPonds")
 local P = Econ.Pond
 local DataService, remotes
 
-local DEPOSIT_RADIUS = 24 -- studs from the pond's centre (the curb is ~19)
 local SWIM_Y_OFFSET = 1.1 -- critter body centre above the pond floor
 
 ---------------------------------------------------------------- helpers
@@ -406,7 +409,7 @@ PondService.Refresh = refresh
 
 ---------------------------------------------------------------- held critter (in your hand)
 local function findAny(d, id)
-	for _, list in { d.Carried, d.Pond.Critters, d.Inventory or {} } do
+	for _, list in { d.Pond.Critters, d.Inventory or {} } do
 		for i, c in list do if c.Id == id then return list, i, c end end
 	end
 end
@@ -444,62 +447,29 @@ local function updateHeld(player)
 end
 PondService.UpdateHeld = updateHeld
 
----------------------------------------------------------------- deposit (walk in with a full belly)
+---------------------------------------------------------------- placing critters (near your pond only)
 local function notice(player, text)
 	if remotes and remotes:FindFirstChild("Notice") then remotes.Notice:FireClient(player, text) end
 end
 
-local function deposit(player)
-	local added, swapped, stored, kept = 0, 0, 0, {}
-	DataService.Update(player, function(d)
-		local pondList = d.Pond.Critters
-		d.Inventory = d.Inventory or {}
-		-- best critters first, so they get the free slots / win the swaps
-		table.sort(d.Carried, function(a, b) return (a.Rate or 0) > (b.Rate or 0) end)
-		for _, c in d.Carried do
-			if #pondList < Econ.PondSlots(d) then
-				table.insert(pondList, c)
-				added += 1
-			else
-				local worstI, worst
-				for i, p in pondList do
-					if not p.Favorite and (not worst or (p.Rate or 0) < (worst.Rate or 0)) then worstI, worst = i, p end
-				end
-				local out = c
-				if worst and (c.Rate or 0) > (worst.Rate or 0) then
-					pondList[worstI] = c
-					out = worst
-					swapped += 1
-				end
-				-- nothing is sold: the one that doesn't fit goes to the Inventory (or stays in your belly)
-				if #d.Inventory < Econ.INVENTORY_SLOTS then
-					table.insert(d.Inventory, out)
-					stored += 1
-				else
-					table.insert(kept, out)
-				end
-			end
-			d.Frogedex[c.Name] = true
-		end
-		table.clear(d.Carried)
-		for _, c in kept do table.insert(d.Carried, c) end
-		if (added > 0 or swapped > 0) and d.Tutorial == 3 then -- tutorial: "PLACE IT IN YOUR POND!"
-			d.Tutorial = 4
-			d.TutorialProgress = 0
-		end
-	end)
-	local parts = {}
-	-- session 30: one short line a 5-year-old can read
-	if added > 0 then table.insert(parts, ("+%d in your pond!"):format(added)) end
-	if swapped > 0 then table.insert(parts, ("%d better one%s in!"):format(swapped, if swapped > 1 then "s" else "")) end
-	if #kept > 0 then
-		table.insert(parts, "🎒 Bag is full! Sell some")
-	elseif stored > 0 then
-		table.insert(parts, ("Pond full! %d went in your 📦 bag"):format(stored))
+-- 2026-12-15 (owner: "you have to be in the first area and around your pond to put critters into your pond and equip
+-- the best loadout ... display a little notification that says you must be near your pond"). Replaces the walk-in
+-- deposit (walk into your pond with a full belly).
+PondService.FAR_TEXT = "You must be near your pond!"
+function PondService.NearOwnPond(player): boolean
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	return root ~= nil and Move.NearPond(root.Position, PondService.GetPond(player))
+end
+local function refuseFar(player)
+	notice(player, PondService.FAR_TEXT) -- the small top banner (PopupsClient -> Notify)
+	return false, PondService.FAR_TEXT
+end
+-- tutorial step 4 "Place in your Pond!" (call inside DataService.Update)
+local function placedStep(d)
+	if d.Tutorial == 3 then
+		d.Tutorial = 4
+		d.TutorialProgress = 0
 	end
-	notice(player, table.concat(parts, " · "))
-	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, added + swapped, 0) end
-	refresh(player)
 end
 
 ---------------------------------------------------------------- upgrades (Bucky's signs)
@@ -602,48 +572,55 @@ local function onCritterAction(player, action, id)
 	local pond = PondService.GetPond(player)
 	if not (data and pond) or type(action) ~= "string" then return false, "" end
 
-	if action == "ToPond" and type(id) == "string" and data.Inventory then
-		-- from the Inventory: works anywhere, if a pond slot is free
-		for i, c in data.Inventory do
+	if action == "ToPond" then
+		-- 2026-12-15: Place (Inventory -> pond): only in the start area near YOUR pond, if a pond slot is free
+		if type(id) ~= "string" then return false, "" end
+		local inv = data.Inventory or {}
+		for i, c in inv do
 			if c.Id == id then
+				if not PondService.NearOwnPond(player) then return refuseFar(player) end
 				if #data.Pond.Critters >= Econ.PondSlots(data) then
-					return false, "Pond is full! Sell one first"
+					return false, "Pond is full! Press ⭐ BEST or move one out"
 				end
 				DataService.Update(player, function(d)
 					table.remove(d.Inventory, i)
 					table.insert(d.Pond.Critters, c)
+					placedStep(d)
 				end)
+				if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, 1, 0) end
 				refresh(player)
 				return true, c.Name .. " jumped into your pond! 💦"
 			end
 		end
+		return false, "That critter is gone"
 	end
 	if action == "EquipBest" then
-		-- fill the pond with your best earners from pond + inventory + belly; the pond ones that lose their
-		-- spot go to the Inventory, belly ones that don't make it stay in your belly
+		-- fill the pond with your best earners from pond + inventory; the pond ones that lose their spot go to the
+		-- Inventory. 2026-12-15: only near your pond (the belly is gone)
+		if not PondService.NearOwnPond(player) then return refuseFar(player) end
 		local slots = Econ.PondSlots(data)
 		local pool = {}
 		for _, c in data.Pond.Critters do table.insert(pool, { c = c, from = "Pond" }) end
 		for _, c in data.Inventory or {} do table.insert(pool, { c = c, from = "Inventory" }) end
-		for _, c in data.Carried do table.insert(pool, { c = c, from = "Belly" }) end
 		table.sort(pool, function(a, b) return (a.c.Rate or 0) > (b.c.Rate or 0) end)
 		local best = {}
 		for i = 1, math.min(slots, #pool) do best[pool[i].c] = true end
 		local changed = 0
 		for _, e in pool do if best[e.c] and e.from ~= "Pond" then changed += 1 end end
-		if changed == 0 then return false, "Your pond already has your best critters! ⭐" end
+		if changed == 0 then
+			return false, if #(data.Inventory or {}) == 0 then "Your 📦 Inventory is empty! Go catch critters" else "Your pond already has your best critters! ⭐"
+		end
 		local before = Econ.Income(data)
 		DataService.Update(player, function(d)
-			local pond, inv, belly = {}, {}, {}
+			local pond, inv = {}, {}
 			for _, e in pool do
-				if best[e.c] then table.insert(pond, e.c)
-				elseif e.from == "Belly" then table.insert(belly, e.c)
-				else table.insert(inv, e.c) end
+				if best[e.c] then table.insert(pond, e.c) else table.insert(inv, e.c) end
 			end
 			d.Pond.Critters = pond
 			d.Inventory = inv
-			d.Carried = belly
+			placedStep(d)
 		end)
+		if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, changed, 0) end
 		refresh(player)
 		local gain = Econ.Income(DataService.Get(player)) - before
 		return true, ("⭐ Equipped your best! %d swapped in%s"):format(changed, if gain > 0 then (", +" .. Econ.Short(gain) .. " coins/s") else "")
@@ -671,28 +648,23 @@ local function onCritterAction(player, action, id)
 		return true, if putAway then "Put away " .. c.Name else "✋ You're holding your " .. c.Name .. "!"
 	end
 
-	if action == "ToPond" then
-		if #data.Carried == 0 then return false, "Your belly is empty!" end
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		local c = center(pond)
-		if not root or Vector2.new(root.Position.X - c.X, root.Position.Z - c.Z).Magnitude > 60 then
-			return false, "Walk to your pond to drop critters off!"
-		end
-		deposit(player)
-		return true, ""
-	elseif action == "SellAll" then
-		local n, coins = 0, 0
+	if action == "SellAll" then
+		-- 2026-12-15: sells your 📦 Inventory (was: your belly); ♥ favorites are kept, the pond is never touched
+		local n, coins, wasHeld = 0, 0, false
 		DataService.Update(player, function(d)
-			for i = #d.Carried, 1, -1 do
-				local c = d.Carried[i]
+			local inv = d.Inventory or {}
+			for i = #inv, 1, -1 do
+				local c = inv[i]
 				if not c.Favorite then
 					coins += sellValue(c)
 					n += 1
-					table.remove(d.Carried, i)
+					if d.Held == c.Id then d.Held = ""; wasHeld = true end
+					table.remove(inv, i)
 				end
 			end
 			d.Coins += coins
 		end)
+		if wasHeld then updateHeld(player) end
 		if n == 0 then return false, "Nothing to sell (favorites are kept)" end
 		return true, ("Sold %d for %s coins"):format(n, Econ.Short(coins))
 	end
@@ -826,7 +798,7 @@ function PondService.Start(services, remoteFolder)
 	for _, plr in Players:GetPlayers() do assign(plr) end
 	if not DataService then return end
 
-	-- income every second + walk-in deposits twice a second
+	-- income every second (2026-12-15: the walk-in deposit that also ran here is gone with the belly)
 	task.spawn(function()
 		local tick = 0
 		while true do
@@ -837,14 +809,6 @@ function PondService.Start(services, remoteFolder)
 				local data = DataService.Get(plr)
 				local pond = PondService.GetPond(plr)
 				if data and pond then
-					if #data.Carried > 0 then
-						local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
-						local c = center(pond)
-						if root and Vector2.new(root.Position.X - c.X, root.Position.Z - c.Z).Magnitude < DEPOSIT_RADIUS * PondLooks.Scale(pond)
-							and math.abs(root.Position.Y - floorY(pond)) < 15 then
-							deposit(plr)
-						end
-					end
 					if tick % 2 == 0 then
 						local income = PondService.IncomeOf(data)
 						if plr:GetAttribute("FriendBoost") then income *= 1.5 end -- a Roblox friend is here (YoinkService, session 36)

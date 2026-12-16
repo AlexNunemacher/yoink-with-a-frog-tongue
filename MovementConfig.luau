@@ -242,4 +242,24 @@ for _, isl in ISLANDS do
 		Spot = spot,
 	})
 end
+
+-- 2026-12-15 (belly removed, critters go to the Inventory): you can only put critters in your pond (Place / Equip
+-- Best) in the start area (Zone 1: not inside the Garden or any island zone) and near YOUR pond. Server: PondService;
+-- client: the Critters menu greys its buttons and PondClient shows the PLACE button.
+function MovementConfig.InStartArea(pos: Vector3): boolean
+	for _, z in MovementConfig.Zones do
+		if z.Contains and z.Contains(pos) then return false end
+	end
+	return true
+end
+-- pond = Workspace.Map.PlayerPonds.Pond_N (its IncomeAnchor floats ~20 studs over the water)
+function MovementConfig.NearPond(pos: Vector3, pond: Instance?): boolean
+	if not pond then return false end
+	local anchor = pond:FindFirstChild("IncomeAnchor")
+	local c = if anchor and anchor:IsA("BasePart") then anchor.Position elseif pond:IsA("Model") then pond:GetPivot().Position else nil
+	if not c then return false end
+	local flat = Vector2.new(pos.X - c.X, pos.Z - c.Z).Magnitude
+	return flat <= Econ.PlaceRadius(pond:GetAttribute("LookScale")) and pos.Y > c.Y - 45 and pos.Y < c.Y + 20
+		and MovementConfig.InStartArea(pos)
+end
 return MovementConfig

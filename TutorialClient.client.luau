@@ -38,7 +38,7 @@ local LINES = { [9] = "Garden Unlocked!" }
 
 ---------------------------------------------------------------- headline (Phase 10 style)
 local HEADLINES = {
-	{ "Catch a Rare Critter!", 1 }, { "Yoink a Fly!", 1 }, { "Catch 5 Bugs!", 5 }, { "Go to your Pond!", 1 },
+	{ "Catch a Rare Critter!", 1 }, { "Yoink a Fly!", 1 }, { "Catch 5 Bugs!", 5 }, { "Place in your Pond!", 1 },
 	{ "Buy a Lollipop!", 1 }, { "Lick for Tongue!", 1 }, { "Visit Grandpa Toad!", 1 }, { "Get 250 Tongue!", 250 },
 }
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
@@ -416,7 +416,8 @@ local function goalFor(done: number, snap): Vector3?
 	if done == 0 then return nearest("Critter") end
 	if done <= 2 then return nearest("Bug") end
 	if done == 3 then
-		if #(snap.Carried or {}) == 0 then return nearest("Critter") end -- lost it? catch another
+		-- 2026-12-15: critters wait in the Inventory now; at the pond the PLACE BEST button (PondClient) puts them in
+		if #(snap.Inventory or {}) == 0 then return nearest("Critter") end -- sold it? catch another
 		local pond = player:GetAttribute("Pond")
 		local p = pond and partPos({ "Map", "PlayerPonds", "Pond_" .. pond, "IncomeAnchor" })
 		return p and Vector3.new(p.X, 7, p.Z)

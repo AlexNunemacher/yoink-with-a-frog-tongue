@@ -79,10 +79,11 @@ local function openJar(player, jarKey: string)
 	end
 	local kind = options[rng:NextInteger(1, #options)]
 	local c = YoinkService.MakeCritter(player, kind, zone, jar.Mutation)
-	-- jar critters always fit: they go in your belly even when it's full (walk them to your pond)
+	-- jar critters always fit: they go in your Inventory even when it's full (paid for). 2026-12-15: was your belly
 	local wasNew = false
 	DataService.Update(player, function(dd)
-		table.insert(dd.Carried, c)
+		dd.Inventory = dd.Inventory or {}
+		table.insert(dd.Inventory, c)
 		wasNew = not dd.Frogedex[kind]
 		dd.Frogedex[kind] = true
 	end)
@@ -296,6 +297,7 @@ local function onBuy(player, key)
 	end
 	if pass then
 		if Shop.HasPass(d, key) then return false, "You already own this!" end
+		if pass.OffSale then return false, "That one isn't sold any more." end -- 2026-12-15: Big Belly (belly removed)
 		if pass.Id > 0 then
 			MarketplaceService:PromptGamePassPurchase(player, pass.Id)
 			return true, "prompt"

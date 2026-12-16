@@ -3,7 +3,8 @@
 	Phase 5 client side of the Living Pond (server: PondService).
 	  - Critters in every pond swim in circles and bob (local animation only: the server just places them).
 	  - Bucky's sign prompts only show on YOUR pond.
-	  - Sounds for deposits/upgrades (Remotes.PondFx) and a "+X" coin pop over your pond while you're near it.
+	  - Sounds for placing critters / upgrades (Remotes.PondFx) and a "+X" coin pop over your pond while you're near it.
+	  - 2026-12-15: the PLACE BEST button by your pond (the belly + walk-in deposit are gone), see the bottom.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -159,3 +160,65 @@ task.spawn(function()
 		end
 	end
 end)
+
+---------------------------------------------------------------- PLACE BEST button (2026-12-15)
+-- Owner: "Remove the belly and have there just be an inventory. Critters get sent to the inventory, and then you can
+-- choose to put them in your pond ... you have to be in the first area and around your pond". The walk-in deposit is
+-- gone, so standing by YOUR pond with critters in your 📦 Inventory that would earn more there shows a green
+-- PLACE BEST button over the hotbar (= the Critters menu's ⭐ BEST: Remotes.CritterAction "EquipBest", server-checked).
+-- It pulses during the tutorial's "Place in your Pond!" step. Hidden during catch scenes (Notify holds).
+do
+	local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
+	local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
+	local Move = require(ReplicatedStorage:WaitForChild("MovementConfig"))
+	local CritterAction = remotes:WaitForChild("CritterAction")
+	local pg = player:WaitForChild("PlayerGui")
+	local gui = UI.ScreenGui("PlaceBest", 6, { Parent = pg, Menu = false })
+	local btn = UI.Button(gui, { Name = "PlaceBest", Theme = "green", Size = Vector2.new(210, 62), AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -106), Text = "PLACE BEST", TextSize = 24 })
+	btn.Visible = false
+	local scale = Instance.new("UIScale")
+	scale.Parent = btn
+	local baseScale = 1
+	local camera = workspace.CurrentCamera
+	-- would Equip Best put at least one Inventory critter in the pond? (same rule as PondService: top N by coins/s)
+	local function improves(snap): boolean
+		local inv = snap and snap.Inventory or {}
+		if #inv == 0 or not snap.Pond then return false end
+		local pool = {}
+		for _, c in snap.Pond.Critters or {} do table.insert(pool, { r = tonumber(c.Rate) or 0, inv = false }) end
+		for _, c in inv do table.insert(pool, { r = tonumber(c.Rate) or 0, inv = true }) end
+		table.sort(pool, function(a, b) return a.r > b.r end)
+		for i = 1, math.min(Econ.PondSlots(snap), #pool) do
+			if pool[i].inv then return true end
+		end
+		return false
+	end
+	local busy = false
+	btn.Activated:Connect(function()
+		if busy then return end
+		busy = true
+		scale.Scale = baseScale * 0.9
+		TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = baseScale }):Play()
+		local ok, msg = CritterAction:InvokeServer("EquipBest")
+		if ok and type(msg) == "string" and msg ~= "" then Notify.Push(msg, Color3.fromRGB(140, 255, 120)) end
+		busy = false
+	end)
+	local t0 = os.clock()
+	RunService.Heartbeat:Connect(function()
+		if not btn.Visible then return end
+		local snap = ClientData.Get()
+		local pulse = if snap and snap.Tutorial == 3 then 1 + 0.06 * math.sin((os.clock() - t0) * 6) else 1
+		local v = camera.ViewportSize
+		baseScale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1)
+		if not busy then scale.Scale = baseScale * pulse end
+	end)
+	task.spawn(function()
+		while true do
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			local snap = ClientData.Get()
+			btn.Visible = root ~= nil and not Notify.Held() and Move.NearPond(root.Position, myPond()) and improves(snap)
+			task.wait(0.3)
+		end
+	end)
+end

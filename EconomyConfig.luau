@@ -111,6 +111,17 @@ EconomyConfig.Evolutions = {
 
 ---------------------------------------------------------------- pond (Phase 5)
 EconomyConfig.INVENTORY_SLOTS = 100 -- critters you can keep out of the pond
+-- 2026-12-15: catches still land past INVENTORY_SLOTS (with an "Inventory full! Place or sell some" reminder); only
+-- this many refuses a catch, to keep the save small
+EconomyConfig.INVENTORY_HARD_CAP = 500
+-- 2026-12-15 (owner: "Remove the belly and have there just be an inventory ... you have to be in the first area and
+-- around your pond to put critters into your pond and equip the best loadout"): every catch goes to the Inventory;
+-- Place / Equip Best only work in the start area within PlaceRadius of YOUR pond's centre (MovementConfig.NearPond).
+EconomyConfig.PLACE_RIM = 19 -- the pond's curb radius at look scale 1 (PondLooks grows it up to x1.32)
+EconomyConfig.PLACE_MARGIN = 25 -- room round the rim where you can still place
+function EconomyConfig.PlaceRadius(lookScale: number?): number
+	return EconomyConfig.PLACE_RIM * (lookScale or 1) + EconomyConfig.PLACE_MARGIN
+end
 EconomyConfig.Pond = {
 	START_SLOTS = 6,
 	SLOTS_PER_UPGRADE = 2,
@@ -266,13 +277,12 @@ function EconomyConfig.Income(data): number
 	return sum * EconomyConfig.CoinMult(data.Evolution) * (1 + EconomyConfig.DecorBonus(data, "Coins")) * EconomyConfig.DexSetMult(data)
 		* (if hasPass(data, "x2Coins") then 2 else 1)
 end
--- critters you can carry: Belly Size stat + Big Belly pass (+3)
-function EconomyConfig.BellyOf(data): number
-	return EconomyConfig.StatValue(data, "BellySize") + (if hasPass(data, "BigBelly") then 3 else 0)
-end
--- pond slots you can fill: bought slots + VIP Pond pass (+10)
+-- pond slots you can fill: bought slots + VIP Pond pass (+10) + Big Belly pass (+3).
+-- 2026-12-15: the belly is gone (catches go to the Inventory), so the old Big Belly pass ("carry 3 more critters")
+-- now gives its owners +3 pond slots instead. It is no longer sold (ShopConfig.PassOrder).
 function EconomyConfig.PondSlots(data): number
 	return (data.Pond and data.Pond.Slots or 0) + (if hasPass(data, "VIPPond") then 10 else 0)
+		+ (if hasPass(data, "BigBelly") then 3 else 0)
 end
 function EconomyConfig.SlotUpgradeCost(slotsNow: number): number
 	local p = EconomyConfig.Pond
@@ -313,10 +323,17 @@ EconomyConfig.Stats = {
 	JumpPower = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 3.6, 7.5) end, Unit = "jump height" }, -- 2026-12-15 (owner: "1/2 the current jump height at max upgrade so that you can't jump up from part of the mountain to part of the mountain"): halved, was curve(l, 7.2, 15)
 	TongueSpeed = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 0.35, 0.19) end, Unit = "s cooldown" },
 	Stickiness = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 0, 8) end, Unit = "+ studs reach" }, -- was swing range (swing removed in Phase 6)
-	BellySize = { Base = 80, Growth = 2.6, MaxLevel = 12, Effect = function(l) return 4 + l end, Unit = "critters carried" }, -- +1 every level (4 -> 16)
+	-- 2026-12-15: BellySize removed with the belly (catches go to the Inventory). DataService refunds the coins old
+	-- saves spent on it (BellyRefund below).
 }
--- the order Coach Cricket's cards show them in (MenuCoachCricket Stat_1..5)
-EconomyConfig.STAT_ORDER = { "TongueSpeed", "Stickiness", "JumpPower", "HopSpeed", "BellySize" }
+-- the order Coach Cricket's cards show them in (MenuCoachCricket Stat_1..4; Stat_5 is hidden since the belly went)
+EconomyConfig.STAT_ORDER = { "TongueSpeed", "Stickiness", "JumpPower", "HopSpeed" }
+-- the old Belly Size stat's prices (level n cost 80 x 2.6^n): coins handed back to old saves that bought levels
+function EconomyConfig.BellyRefund(levelsBought: number): number
+	local sum = 0
+	for n = 0, math.clamp(math.floor(levelsBought), 0, 12) - 1 do sum += math.floor(80 * 2.6 ^ n) end
+	return sum
+end
 function EconomyConfig.StatCost(stat: string, level: number): number
 	local s = EconomyConfig.Stats[stat]
 	return math.floor(s.Base * s.Growth ^ level)

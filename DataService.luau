@@ -21,6 +21,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Template = require(script:WaitForChild("Template"))
+local Econ = require(game:GetService("ReplicatedStorage"):WaitForChild("EconomyConfig")) -- 2026-12-15: Belly Size refund
 
 local STORE_NAME = "PlayerData_v1"
 local AUTOSAVE_EVERY = 60 -- seconds; also refreshes the lock
@@ -106,6 +107,19 @@ local function loadKey(key)
 			if data.Gamepasses and data.Gamepasses.x2Strength then
 				data.Gamepasses.x2Training = true
 				data.Gamepasses.x2Strength = nil
+			end
+			-- 2026-12-15 (owner: "Remove the belly and have there just be an inventory"): critters still in your belly
+			-- move to the Inventory (all of them, even past INVENTORY_SLOTS: nothing is lost), and the coins spent on
+			-- the removed Belly Size stat come back.
+			if type(data.Carried) == "table" then
+				data.Inventory = data.Inventory or {}
+				for _, c in data.Carried do table.insert(data.Inventory, c) end
+			end
+			data.Carried = nil
+			if data.Stats and data.Stats.BellySize then
+				local refund = Econ.BellyRefund((tonumber(data.Stats.BellySize) or 1) - 1)
+				data.Stats.BellySize = nil
+				if refund > 0 then data.Coins = (data.Coins or 0) + refund end
 			end
 			return data
 		end

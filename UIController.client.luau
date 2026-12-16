@@ -392,15 +392,12 @@ local function refresh(snap)
 			TweenService:Create(bar, TweenInfo.new(0.25, Enum.EasingStyle.Quad), { Size = UDim2.new(math.max(done / step[2], 0.001), 0, bar.Size.Y.Scale, bar.Size.Y.Offset) }):Play()
 		end
 	end
-	-- hotbar: slot 1 = tongue, then carried critters
+	-- hotbar: slot 1 = tongue. 2026-12-15: slots 2-5 showed the critters in your belly; the belly is gone (catches go
+	-- to the 📦 Inventory, Critters menu), so they stay hidden
 	local hot = pg.Hotbar.Barre
 	for i = 2, 5 do
 		local slot = hot:FindFirstChild("Case_" .. i)
-		local c = snap.Carried[i - 1]
-		if slot then
-			slot.Visible = c ~= nil
-			if c then setText(slot:FindFirstChild("Nom"), c.Name) end
-		end
+		if slot then slot.Visible = false end
 	end
 	paintToggles(snap)
 end

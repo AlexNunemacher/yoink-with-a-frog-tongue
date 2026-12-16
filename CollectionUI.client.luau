@@ -1,8 +1,11 @@
 --[[
 	CollectionUI (StarterPlayer.StarterPlayerScripts, LocalScript)
 	Phase 6: fills two menus from real data (they held Phase 1 mock cards until now).
-	  MenuCritters: your belly + your pond. Tap a card, then To Pond / Sell / ♥ Favorite; SELL ALL sells
-	                your belly (favorites kept). The server checks everything (Remotes.CritterAction).
+	  MenuCritters: your 📦 Inventory + your pond. Tap a card, then Place / To Inventory / Sell / ✋ / ♥ Favorite;
+	                SELL ALL sells your Inventory (favorites kept). The server checks everything (Remotes.CritterAction).
+	                2026-12-15 (belly removed): catches go to the Inventory; Place and ⭐ BEST only work in the start
+	                area near YOUR pond (MovementConfig.NearPond): away from it they look greyed out with a hint, and
+	                the server answers "You must be near your pond!".
 	                Tags: ✓ = swimming in your pond, 🔒 = favorite (never sold or swapped out).
 	  MenuFrogedex: every critter per zone. Unknown ones show "???". Tap one for its details.
 	                Decor tab: every decoration (buff, odds); the ones you own are shown.
@@ -46,7 +49,7 @@ end
 -- A ViewportFrame "Vue3D" sits where the emoji was; decor you haven't found is a black silhouette.
 local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
 local modelCache = {}
--- v157: critters too (Critters menu: belly / pond / inventory), built WITH their mutation so you can see it
+-- v157: critters too (Critters menu: inventory / pond), built WITH their mutation so you can see it
 local function decorModel(name: string, critterMutation: string?): Model?
 	local key = if critterMutation ~= nil then "C:" .. name .. ":" .. tostring(critterMutation) else name
 	local m = modelCache[key]
@@ -121,7 +124,7 @@ do
 	local infoValue = actions.Info:FindFirstChild("Valeur")
 	local sellAll = fen.Entete:FindFirstChild("ToutVendre")
 	local capacity = fen.Capacite:FindFirstChild("Texte")
-	-- the dark stats bar: almost as wide as the window so Belly · Pond · Inventory · Decor all fit with room
+	-- the dark stats bar: almost as wide as the window so Pond · Inventory · Decor all fit with room
 	do
 		local pill = fen.Capacite
 		pill.AnchorPoint = Vector2.new(0.5, pill.AnchorPoint.Y)
@@ -147,9 +150,9 @@ do
 	local lastSig = ""
 	local cards = {}
 	local byId = {}
-	local whereOf = {} -- id -> "Belly" | "Pond" | "Inventory"
+	local whereOf = {} -- id -> "Pond" | "Inventory"
 	local flashUntil = 0
-	local tab = "Belly" -- Belly | Pond | Inventory: only that group's critters show
+	local tab = "Inventory" -- Inventory | Pond: only that group's critters show (2026-12-15: the Belly tab is gone)
 	local lastSnap = nil
 
 	-- action row: [emoji + selected critter] then only the buttons that critter's group can use
@@ -178,7 +181,7 @@ do
 	toInvBtn.Parent = actions
 	UI.SetButtonText(toInvBtn, "To Inventory")
 	paintBtn(toInvBtn, "purple")
-	UI.SetButtonText(actions.Placer, "To Pond")
+	UI.SetButtonText(actions.Placer, "Place")
 	paintBtn(actions.Placer, "blue")
 	for _, b in { actions.Placer, toInvBtn, actions.Vendre, holdBtn, actions.Favori } do
 		b.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -203,7 +206,6 @@ do
 	actions.Info.Size = UDim2.fromOffset(128, 20)
 	local BTN_W = { [actions.Placer] = 100, [toInvBtn] = 118, [actions.Vendre] = 76, [holdBtn] = 52, [actions.Favori] = 52 }
 	local ACTIONS = {
-		Belly = { actions.Placer, toInvBtn, actions.Vendre, holdBtn, actions.Favori },
 		Pond = { toInvBtn, actions.Vendre, holdBtn, actions.Favori },
 		Inventory = { actions.Placer, actions.Vendre, holdBtn, actions.Favori },
 	}
@@ -221,7 +223,7 @@ do
 	end
 	layoutActions(nil)
 
-	-- tabs over the grid: Belly · Pond · 📦 Inventory
+	-- tabs over the grid: 📦 Inventory · 💧 Pond (2026-12-15: the Belly tab is gone) + the "go to your pond" hint
 	-- (session 30b: everything starts 12 px lower so the stats bar never covers the tabs)
 	grid.Position = UDim2.fromOffset(grid.Position.X.Offset, 72)
 	grid.Size = UDim2.fromOffset(grid.Size.X.Offset, 236)
@@ -238,10 +240,10 @@ do
 	tl.VerticalAlignment = Enum.VerticalAlignment.Center
 	tl.Parent = tabBar
 	local tabBtns = {}
-	local TAB_COLORS = { Belly = "yellow", Pond = "blue", Inventory = "purple" }
-	local TAB_W = { Belly = 190, Pond = 190, Inventory = 236 }
+	local TAB_COLORS = { Pond = "blue", Inventory = "purple" }
+	local TAB_W = { Pond = 200, Inventory = 236 }
 	local rebuild -- forward
-	for i, name in { "Belly", "Pond", "Inventory" } do
+	for i, name in { "Inventory", "Pond" } do
 		local b = actions.Vendre:Clone()
 		b.Name = "Onglet_" .. name
 		b.Visible = true -- cloned from Sell, which is hidden until a critter is picked
@@ -261,7 +263,7 @@ do
 	end
 	local function paintTabs(counts)
 		for name, b in tabBtns do
-			local label = (if name == "Inventory" then "📦 Inventory" elseif name == "Pond" then "💧 Pond" else "🐸 Belly") .. (if counts[name] then " (" .. counts[name] .. ")" else "")
+			local label = (if name == "Inventory" then "📦 Inventory" else "💧 Pond") .. (if counts[name] then " (" .. counts[name] .. ")" else "")
 			UI.SetButtonText(b, label)
 			for _, n in { "Texte", "Ombre" } do
 				local t = b:FindFirstChild(n)
@@ -281,7 +283,30 @@ do
 		end
 	end
 
-	local WHERE_TEXT = { Belly = "in your belly", Pond = "in your pond", Inventory = "in your inventory" }
+	-- 2026-12-15: away from your pond, Place and ⭐ BEST are greyed out and this hint sits right of the tabs
+	local hint = Instance.new("TextLabel")
+	hint.Name = "IndicePond"
+	hint.BackgroundTransparency = 1
+	hint.LayoutOrder = 9
+	hint.Size = UDim2.fromOffset(632 - TAB_W.Inventory - TAB_W.Pond - 2 * tl.Padding.Offset, 34)
+	hint.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+	hint.TextScaled = true
+	hint.TextWrapped = true
+	hint.TextXAlignment = Enum.TextXAlignment.Center
+	hint.TextColor3 = Color3.fromRGB(255, 200, 90)
+	hint.Text = "🏠 Go to your pond to place critters"
+	hint.Visible = false
+	local hs = Instance.new("UIStroke"); hs.Thickness = 2; hs.Color = Color3.fromRGB(60, 30, 0); hs.Parent = hint
+	local hc = Instance.new("UITextSizeConstraint"); hc.MaxTextSize = 18; hc.Parent = hint
+	hint.Parent = tabBar
+	local nearPond = false -- updated by the loop below
+	local placeButtons = { actions.Placer } -- + ⭐ BEST (made further down)
+	local function paintNear()
+		hint.Visible = not nearPond and tab == "Inventory"
+		for _, b in placeButtons do pcall(UI.SetDisabled, b, not nearPond) end
+	end
+
+	local WHERE_TEXT = { Pond = "in your pond", Inventory = "in your inventory" }
 	local function describe(c)
 		local tag = (if c.Mutation then c.Mutation .. " " else "") .. c.Name
 		return '<font color="' .. (c.MutationColor or hex(rarityColor(c.Rarity))) .. '">' .. tag .. "</font>\n"
@@ -353,11 +378,9 @@ do
 	function rebuild(snap)
 		if not snap then return end
 		lastSnap = snap
-		local carried, pond = snap.Carried or {}, (snap.Pond and snap.Pond.Critters) or {}
+		local pond = (snap.Pond and snap.Pond.Critters) or {}
 		local inv = snap.Inventory or {}
 		local sig = {}
-		for _, c in carried do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
-		table.insert(sig, "|")
 		for _, c in pond do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
 		table.insert(sig, "|")
 		for _, c in inv do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
@@ -474,26 +497,29 @@ do
 			table.sort(t, function(a, b) return (tonumber(a.Rate) or 0) > (tonumber(b.Rate) or 0) end)
 			return t
 		end
-		for _, c in byRate(carried) do addCard(c, "Belly") end
-		for _, c in byRate(pond) do addCard(c, "Pond") end
 		for _, c in byRate(inv) do addCard(c, "Inventory") end
+		for _, c in byRate(pond) do addCard(c, "Pond") end
 		if selected and not byId[selected] then selected = nil end
-		paintTabs({ Belly = #carried, Pond = #pond, Inventory = #inv })
+		paintTabs({ Pond = #pond, Inventory = #inv })
 
 		local sellable = 0
-		for _, c in carried do if not c.Favorite then sellable += 1 end end
+		for _, c in inv do if not c.Favorite then sellable += 1 end end
 		if sellAll then
 			UI.SetButtonText(sellAll, "SELL " .. sellable)
-			sellAll.Visible = sellable > 0 -- v163i (owner: "remove the sell 0 button it does nothing"): only when your belly has critters to sell
+			-- v163i (owner: "remove the sell 0 button it does nothing"): only when your Inventory has critters to sell
+			-- (2026-12-15: was your belly)
+			sellAll.Visible = sellable > 0
 		end
 		if capacity then
 			capacity.RichText = true
 			local decor = (snap.Pond and snap.Pond.Decor) or {}
-			capacity.Text = ('Belly <font color="#FFD23F">%d / %d</font>   ·   Pond <font color="#7CFF6B">%d / %d</font>   ·   Inventory <font color="#C99BFF">%d / %d</font>   ·   Decor <font color="#FF9BD0">%d / %d</font>')
-				:format(#carried, Econ.BellyOf(snap), #pond, snap.Pond and Econ.PondSlots(snap) or 0, #inv, Econ.INVENTORY_SLOTS or 100,
+			local invMax = Econ.INVENTORY_SLOTS or 100
+			capacity.Text = ('Pond <font color="#7CFF6B">%d / %d</font>   ·   Inventory <font color="%s">%d / %d</font>   ·   Decor <font color="#FF9BD0">%d / %d</font>')
+				:format(#pond, snap.Pond and Econ.PondSlots(snap) or 0, if #inv >= invMax then "#FF8C8C" else "#C99BFF", #inv, invMax,
 					math.min(#decor, snap.Pond and Econ.DecorSlots(snap) or 0), snap.Pond and Econ.DecorSlots(snap) or 0)
 		end
 		showSelection()
+		paintNear()
 	end
 
 	local function act(action)
@@ -510,11 +536,11 @@ do
 		elseif action == "SellAll" then
 			local snap = ClientData.Get()
 			local n, coins = 0, 0
-			for _, c in (snap and snap.Carried) or {} do
+			for _, c in (snap and snap.Inventory) or {} do
 				if not c.Favorite then n += 1; coins += sellValue(c) end
 			end
 			if n > 0 and not ConfirmBox.Ask({ Title = "SELL ALL?",
-				Text = "Sell " .. n .. " critter" .. (if n > 1 then "s" else "") .. ' in your belly for <font color="#FFD23F">' .. Econ.Short(coins) .. " coins</font>?\n(♥ favorites are kept)",
+				Text = "Sell " .. n .. " critter" .. (if n > 1 then "s" else "") .. ' in your Inventory for <font color="#FFD23F">' .. Econ.Short(coins) .. " coins</font>?\n(♥ favorites are kept)",
 				Yes = "SELL", No = "KEEP", Color = Color3.fromRGB(255, 120, 80) }) then return false end
 		end
 		local ok, msg = CritterAction:InvokeServer(action, selected)
@@ -527,7 +553,7 @@ do
 	actions.Vendre.Activated:Connect(function() if act("Sell") then selected = nil end end)
 	actions.Favori.Activated:Connect(function() act("Favorite") end)
 	if sellAll then sellAll.Activated:Connect(function() act("SellAll") end) end
-	-- EQUIP BEST (green, left of Sell All): fills the pond with your top earners from belly + pond + inventory
+	-- EQUIP BEST (green, left of Sell All): fills the pond with your top earners from pond + inventory (near your pond)
 	if sellAll then
 		paintBtn(sellAll, "orange") -- no red buttons in this menu
 		local eq = sellAll:Clone()
@@ -546,7 +572,25 @@ do
 			local ok, msg = CritterAction:InvokeServer("EquipBest")
 			flash(msg)
 		end)
+		table.insert(placeButtons, eq)
 	end
+
+	-- 2026-12-15: are you in the start area near YOUR pond? (the server checks again: this only greys the buttons)
+	local Move = require(ReplicatedStorage:WaitForChild("MovementConfig"))
+	local pondsFolder = workspace:WaitForChild("Map"):WaitForChild("PlayerPonds")
+	task.spawn(function()
+		while true do
+			local i = player:GetAttribute("Pond")
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			local now = root ~= nil and Move.NearPond(root.Position, i and pondsFolder:FindFirstChild("Pond_" .. i))
+			if now ~= nearPond then
+				nearPond = now
+				paintNear()
+			end
+			task.wait(0.4)
+		end
+	end)
+	paintNear()
 
 	ClientData.Changed:Connect(rebuild)
 	task.spawn(function() rebuild(ClientData.Get()) end)

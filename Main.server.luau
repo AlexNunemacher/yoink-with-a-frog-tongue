@@ -83,8 +83,7 @@ local function snapshot(data)
 		Lollipops = data.Lollipops,
 		Evolution = data.Evolution,
 		Stats = data.Stats,
-		Carried = data.Carried,
-		Inventory = data.Inventory,
+		Inventory = data.Inventory, -- 2026-12-15: every catch lands here (the belly / Carried is gone)
 		Held = data.Held,
 		FreeChestClaimed = data.FreeChestClaimed,
 		Pond = data.Pond,

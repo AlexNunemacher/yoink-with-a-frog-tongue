@@ -2,7 +2,8 @@
 	TutorialService (ServerScriptService.Services.TutorialService, ModuleScript)
 	Phase 8: runs the 8 tutorial steps on real events and logs the onboarding funnel.
 	data.Tutorial = number of finished steps (0..8). The steps themselves are finished where they happen:
-	  1-3 YoinkService (bugs, critter) · 4 PondService (deposit) · 5-6 TrainingService (lollipop, lick)
+	  1-3 YoinkService (bugs, critter) · 4 PondService (Place / Equip Best near your pond; 2026-12-15: was the
+	  walk-in deposit) · 5-6 TrainingService (lollipop, lick)
 	  7 here: talk to Grandpa Toad (his F prompt) -> gift of +25 👅 (TutorialFx "Gift"; the client
 	    shows confetti, then the Starter Pack)
 	  8 here: tongue reaches 100 (TutorialProgress follows the tongue so the banner fills up)
