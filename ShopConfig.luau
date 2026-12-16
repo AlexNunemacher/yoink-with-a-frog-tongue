@@ -314,4 +314,10 @@ function ShopConfig.OwnsFrogSkin(d, name: string): boolean
 	return false
 end
 
+-- 2026-12-16: the Rainbow Tongue pass card says what the skin gives (SkinBuffs)
+do
+	local SkinBuffs = require(script.Parent:WaitForChild("SkinBuffs"))
+	ShopConfig.Passes.RainbowTongue.Blurb = "A shiny rainbow tongue skin: " .. SkinBuffs.Short(SkinBuffs.Tongue.Rainbow) .. "."
+end
+
 return ShopConfig

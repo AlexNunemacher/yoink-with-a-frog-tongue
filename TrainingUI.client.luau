@@ -18,6 +18,7 @@ local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
+local SkinBuffs = require(ReplicatedStorage:WaitForChild("SkinBuffs")) -- 2026-12-16: tongue skins = more tongue per lick, wider ring
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -258,8 +259,8 @@ local function refreshGym(snap)
 		setText(rar, lolly.Rarity)
 		if rar then rar.TextColor3 = rarityColor(lolly.Rarity) end
 		local tip = if i == owned then "\nGo stand on the lick pad!" else "\n" .. lolly.Blurb
-		-- what one lick gives YOU (your evolution's tongue multiplier and the x2 Tongue Training pass included)
-		local perLick = Econ.LickTongue({ Lollipops = i, Evolution = snap.Evolution, Gamepasses = snap.Gamepasses })
+		-- what one lick gives YOU (your evolution's tongue multiplier, the x2 Tongue Training pass and your tongue skin included)
+		local perLick = Econ.LickTongue({ Lollipops = i, Evolution = snap.Evolution, Gamepasses = snap.Gamepasses, Skin = snap.Skin, FrogSkin = snap.FrogSkin })
 		setText(card:FindFirstChild("Description"), "Every lick = +" .. short(perLick) .. " 👅 and +" .. short(Econ.LollipopCoins(i)) .. " coins" .. tip)
 		local state = if i == owned then "Licking ✓" elseif i < owned then "Owned" elseif i == owned + 1 then "Available" else "Locked"
 		setText(card:FindFirstChild("Stock"), state)
@@ -309,6 +310,9 @@ local function refreshGym(snap)
 		label.RichText = true
 		label.Text = '👅 <font color="#FFD23F">' .. short(math.floor(snap.Tongue or 0)) .. ' studs</font>  ·  Tongue = LUCK <font color="#7CFF6B">x'
 			.. string.format("%.2f", Econ.TongueAmountLuck(snap.Tongue)) .. "</font>"
+		-- 2026-12-16: your tongue skin's gym buff (SkinBuffs), already inside the per-lick numbers on the cards
+		local gymPct = math.floor((SkinBuffs.Gym(snap) - 1) * 100 + 0.5)
+		if gymPct > 0 then label.Text ..= '  ·  Skin <font color="#7CFF6B">+' .. gymPct .. "% lick</font>" end
 	end
 end
 
@@ -617,6 +621,13 @@ local lastLick = 0
 -- Every root is offsets for a 1050x620 screen + one WindowScale (clamp(min(vx/1050, vy/620), 0.52, 1.18)).
 local UserInputService = game:GetService("UserInputService")
 local RING = Econ.LickRing
+-- 2026-12-16: the green window for YOUR save (tongue skins widen it: SkinBuffs Ring, EconomyConfig.LickRingWindow)
+local ringSnap = nil
+ClientData.Changed:Connect(function(s) ringSnap = s end)
+task.spawn(function() ringSnap = ClientData.Get() end)
+local function ringWindow(): (number, number)
+	return Econ.LickRingWindow(ringSnap)
+end
 local GREEN = Color3.fromRGB(124, 255, 107)
 local GOLD = Color3.fromRGB(255, 210, 63)
 local MISS_RED = Color3.fromRGB(255, 110, 110)
@@ -1486,7 +1497,8 @@ local function release()
 	r.sent = true
 	local stamp = workspace:GetServerTimeNow()
 	local phase = (stamp - r.begin) / RING.Time
-	local good = phase >= RING.From and phase <= RING.To
+	local from, to = ringWindow()
+	local good = phase >= from and phase <= to
 	ringStroke.Color = if good then GREEN else MISS_RED
 	catcher.Visible = false
 	ringPop.Scale = if good then 1.25 else 0.9
@@ -1497,7 +1509,7 @@ local function release()
 		if ok and okServer and type(res) == "table" and res.hit then
 			onPerfect(tonumber(res.combo) or 1, tonumber(res.boost) or RING.Boost)
 		else
-			onMiss(if phase < RING.From then "TOO EARLY" else "TOO LATE")
+			onMiss(if phase < from then "TOO EARLY" else "TOO LATE")
 		end
 	end)
 end
@@ -1530,7 +1542,8 @@ RunService.RenderStepped:Connect(function()
 		local phase = (workspace:GetServerTimeNow() - r.begin) / RING.Time
 		local k = math.clamp(1.8 - 0.9 * math.max(phase, 0), 0.6, 1.8)
 		ringShrink.Size = UDim2.fromScale(k, k)
-		local good = phase >= RING.From and phase <= RING.To
+		local from, to = ringWindow()
+		local good = phase >= from and phase <= to
 		ringStroke.Color = if good then GREEN else WHITE
 		targetStroke.Color = if good then GREEN else GOLD
 		if phase > 1 + RING.Overrun then

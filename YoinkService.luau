@@ -36,6 +36,7 @@ local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Climb = require(ReplicatedStorage:WaitForChild("ClimbConfig")) -- 2026-12-15: Garden grapple climb (ledge spawns + coin bonus)
 local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
+local SkinBuffs = require(ReplicatedStorage:WaitForChild("SkinBuffs")) -- 2026-12-16: skins give luck
 -- v167 weather events (WeatherService sets workspace.Weather / WeatherUntil; numbers in WeatherConfig)
 local Weather = require(ReplicatedStorage:WaitForChild("WeatherConfig"))
 local function weatherNow(): string?
@@ -806,13 +807,14 @@ local function jumpFor(player): number
 	local d = DataService.Get(player)
 	return if d then Econ.StatValue(d, "JumpPower") else 3.6 -- 2026-12-15: jump halved (was 7.2)
 end
--- mutation luck: tongue, evolution, Lucky Clover, passes
+-- mutation luck: tongue, evolution, Lucky Clover, passes, worn skins
 local function luckMult(player, d): number
 	return Econ.TongueLuck(d.TongueLevel) * Econ.EvolutionLuck(d.Evolution) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
 		* Econ.TongueAmountLuck(d.Tongue) -- 2026-12-15: your tongue = luck (replaced the old Strength luck)
 		* (if Econ.HasPass(d, "x2Luck") then 2 else 1) -- v163b: x2 Luck pass (ShopConfig.LUCK_PASS_MULT)
 		* Econ.DexSetMult(d) -- v163h: +5% per finished Frogedex island set
 		* Weather.LuckMult(weatherNow()) -- v167: Rain / Snow x1.5
+		* SkinBuffs.Luck(d) -- 2026-12-16: worn frog + tongue skin (1 + frog + tongue)
 end
 
 -- Pity (EconomyConfig.Pity): after N catches without a Rare (or better), the next catch is upgraded to a

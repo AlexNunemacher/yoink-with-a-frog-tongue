@@ -22,6 +22,7 @@
     replaced the old Strength luck.
 ]]
 local EconomyConfig = {}
+local SkinBuffs = require(script.Parent:WaitForChild("SkinBuffs")) -- 2026-12-16: the worn frog / tongue skin's buffs
 
 ---------------------------------------------------------------- zones
 -- Gate = tongue needed. BugGain = tongue per normal bug there (Golden x5).
@@ -240,6 +241,7 @@ function EconomyConfig.Income(data): number
 	for _, c in data.Pond.Critters do sum += (tonumber(c.Rate) or 0) end
 	return sum * EconomyConfig.CoinMult(data.Evolution) * EconomyConfig.DexSetMult(data)
 		* (if hasPass(data, "x2Coins") then 2 else 1)
+		* SkinBuffs.Coins(data) -- 2026-12-16: the worn frog skin's +Coins/s (offline earnings use this too)
 end
 -- pond slots you can fill: bought slots + VIP Pond pass (+10) + Big Belly pass (+3).
 -- 2026-12-15: the belly is gone (catches go to the Inventory), so the old Big Belly pass ("carry 3 more critters")
@@ -368,11 +370,12 @@ function EconomyConfig.LollipopTongue(index: number?): number
 	return if l then l.Power else 0
 end
 -- tongue one lick gives THIS player right now: lollipop x evolution tongue multiplier x2 Tongue Training pass
--- (TrainingService adds the x2 bubble on top)
+-- x the worn tongue skin's +Gym (2026-12-16, SkinBuffs). TrainingService adds the x2 perfect-ring boost on top.
 function EconomyConfig.LickTongue(data): number
 	if not data then return 0 end
 	return EconomyConfig.LollipopTongue(data.Lollipops) * EconomyConfig.TongueMult(data.Evolution)
 		* (if data.Gamepasses and data.Gamepasses.x2Training then 2 else 1)
+		* SkinBuffs.Gym(data)
 end
 -- v161b (owner: "fix all the [lollipops] having 1 texture"): each lollipop's own look, drawn as a little 3D lollipop on
 -- its Lollipop Gym card (TrainingUI) and on the big pad lollipop. Shape: Disc (flat swirl), Ball (gobstopper), Halo (ring).
@@ -420,6 +423,13 @@ EconomyConfig.LickRing = {
 function EconomyConfig.LickRingBoost(combo: number): number
 	local r = EconomyConfig.LickRing
 	return r.Boost + math.min(math.max(combo - 1, 0) * r.ComboStep, r.ComboMax)
+end
+-- 2026-12-16: the perfect window (phase From..To) for this save: the worn tongue skin's Ring share makes it wider
+-- (60% of the extra before From, 40% after To). TrainingService checks clicks with it, TrainingUI colours the ring.
+function EconomyConfig.LickRingWindow(data): (number, number)
+	local r = EconomyConfig.LickRing
+	local extra = (r.To - r.From) * SkinBuffs.Ring(data)
+	return r.From - extra * 0.6, math.min(r.To + extra * 0.4, 1)
 end
 EconomyConfig.HOLD_TAP_RATE = 6 -- the comfy tapping speed the Common tug is tuned for; the server caps taps at 14/s
 -- Phase 10 tugs: every catch is a fight of about `seconds` (YoinkConfig Tug / TugByRarity), shortened only by

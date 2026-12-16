@@ -5,6 +5,8 @@
 	                            🦟 Fly Swarm (whole server). From player attributes LuckUntil / SpeedUntil /
 	                            MagnetUntil and workspace SwarmUntil (server time).
 	  Lasting: tongue luck, Sticky Honey and Lucky Yoinks (2026-12-16: the pond-buff pills are gone).
+	  2026-12-16: the worn skins' buffs (SkinBuffs): SKINS +x% LUCK (frog + tongue), SKIN +x% COINS/S (frog),
+	  SKIN +x% GYM, +y% RING (tongue). They change as soon as you equip another skin.
 	A pill pops (grows, then settles) when a buff starts or gets bigger.
 ]]
 local Players = game:GetService("Players")
@@ -14,6 +16,7 @@ local TweenService = game:GetService("TweenService")
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Weather = require(ReplicatedStorage:WaitForChild("WeatherConfig")) -- v167: weather buff pill
+local SkinBuffs = require(ReplicatedStorage:WaitForChild("SkinBuffs")) -- 2026-12-16: skin buff pills
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -57,6 +60,10 @@ local KINDS = {
 	Luck = { 11, "🍀", Color3.fromRGB(110, 235, 80) },
 	Size = { 12, "🍄", Color3.fromRGB(255, 140, 110) },
 	Offline = { 13, "🌙", Color3.fromRGB(140, 190, 255) },
+	-- 2026-12-16: worn skins (pictures: star, coin, tongue)
+	skinLuck = { 14, "IMG", Color3.fromRGB(110, 235, 80), "rbxassetid://105103627769338" },
+	skinCoins = { 15, "COIN", Color3.fromRGB(255, 210, 60) },
+	skinGym = { 16, "IMG", Color3.fromRGB(255, 120, 170), "rbxassetid://85629782587939" },
 }
 -- v167: the active weather (WeatherConfig), its icon as a picture ("IMG", 4th field); the text is WeatherConfig.EffectText
 for _, k in Weather.ORDER do
@@ -195,6 +202,12 @@ while true do
 		set("tongue", if sl > 1.005 then ("x%.2f LUCK"):format(sl) else nil, math.floor(sl * 100))
 		set("honey", if (items.StickyHoney or 0) > 0 then "STICKY x" .. items.StickyHoney else nil, items.StickyHoney)
 		set("lucky", if (items.LuckyYoinks or 0) > 0 then "LUCKY YOINK x" .. items.LuckyYoinks else nil, items.LuckyYoinks)
+		-- 2026-12-16: the worn skins
+		local skL, skC, skG, skR = SkinBuffs.Luck(snap) - 1, SkinBuffs.Coins(snap) - 1, SkinBuffs.Gym(snap) - 1, SkinBuffs.Ring(snap)
+		set("skinLuck", if skL > 0.001 then "SKINS " .. pct(skL) .. " LUCK" else nil, skL)
+		set("skinCoins", if skC > 0.001 then "SKIN " .. pct(skC) .. " COINS/S" else nil, skC)
+		set("skinGym", if skG > 0.001 or skR > 0.001 then "SKIN " .. (if skG > 0.001 then pct(skG) .. " GYM" else "")
+			.. (if skG > 0.001 and skR > 0.001 then ", " else "") .. (if skR > 0.001 then pct(skR) .. " RING" else "") else nil, skG + skR)
 	end
 	task.wait(0.25)
 end

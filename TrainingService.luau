@@ -219,7 +219,8 @@ function TrainingService.Start(services, remotes)
 			and now - stamp <= RING.LagSlack + player:GetNetworkPing() * 2
 		if not ok then stamp = now end
 		local phase = (stamp - r.begin) / RING.Time
-		local hit = phase >= RING.From and phase <= RING.To and onPad(player)
+		local from, to = Econ.LickRingWindow(DataService.Get(player)) -- 2026-12-16: tongue skins widen it (SkinBuffs Ring)
+		local hit = phase >= from and phase <= to and onPad(player)
 		if hit then
 			combo[player] = (combo[player] or 0) + 1
 			local secs = Econ.LickRingBoost(combo[player])
@@ -246,7 +247,7 @@ function TrainingService.Start(services, remotes)
 				local lolly = d and Econ.Lollipops[d.Lollipops or 0]
 				if lolly and onPad(plr) then
 					local boosted = (boostUntil[plr] or 0) > os.clock()
-					local power = Econ.LickTongue(d) -- lollipop x evolution x2 Tongue Training pass
+					local power = Econ.LickTongue(d) -- lollipop x evolution x2 Tongue Training pass x tongue skin Gym
 						* (if boosted then 2 else 1) -- a perfect hit on the lick ring
 					local coins = Econ.LollipopCoins(d.Lollipops)
 					DataService.Update(plr, function(dd)

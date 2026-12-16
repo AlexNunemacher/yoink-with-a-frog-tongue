@@ -9,6 +9,9 @@
 	through Remotes.FrogSkin. ShopService puts a frog hood + eyes on your character (your colours and clothes stay).
 	Session 35: a third tab, ⬆ UPGRADE: the 50 tongue levels (EconomyConfig tongue levels) bought in order with
 	Remotes.TongueUpgrade. Each level = shorter tugs, more reach, more mutation luck.
+	2026-12-16 (owner: skins "have a use and are not just cosmetic"): every tongue / frog card shows its buff from
+	SkinBuffs in green under the picture ("+15% Luck", "+10% Coins/s", "+20% Gym tongue", "+20% Easier ring"), one per line;
+	the picture sits a little higher to make room.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +25,7 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
 local Yoink = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+local SkinBuffs = require(ReplicatedStorage:WaitForChild("SkinBuffs")) -- 2026-12-16: what each skin gives
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local SkinRemote = remotes:WaitForChild("TongueSkin", 30)
 
@@ -120,6 +124,32 @@ local function setIcon(btn, image)
 	end
 end
 
+-- 2026-12-16: the green buff lines on a card (Stud UI text: Montserrat Heavy, green, dark green tinted outline).
+-- Between the picture and the rarity; nothing for the free Classic / Your Avatar.
+local BUFF_FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
+local function buffLines(case: GuiObject?, b)
+	if not case then return end
+	local old = case:FindFirstChild("Buff")
+	if old then old:Destroy() end
+	local parts = SkinBuffs.Parts(b)
+	if #parts == 0 then return end
+	local t = Instance.new("TextLabel")
+	t.Name = "Buff"
+	t.BackgroundTransparency = 1
+	t.AnchorPoint = Vector2.new(0.5, 1)
+	t.Position = UDim2.new(0.5, 0, 1, -20) -- just above the rarity line
+	t.Size = UDim2.new(1, -24, 0, 13 * #parts)
+	t.FontFace = BUFF_FONT
+	t.Text = table.concat(parts, "\n")
+	t.TextScaled = true
+	t.TextColor3 = Color3.fromRGB(124, 255, 107)
+	t.ZIndex = 8
+	local cap = Instance.new("UITextSizeConstraint"); cap.MaxTextSize = 13; cap.Parent = t
+	local st = Instance.new("UIStroke"); st.Thickness = 2; st.Color = Color3.fromRGB(26, 36, 2); st.Parent = t
+	t.Parent = case
+	return t
+end
+
 local cards = {}
 for i, skin in Shop.TongueSkins do
 	local card = grid:WaitForChild("Carte_" .. i, 10)
@@ -131,8 +161,8 @@ for i, skin in Shop.TongueSkins do
 	local sw = (case and case:FindFirstChild("Swatch")) or Instance.new("Frame")
 	sw.Name = "Swatch"
 	sw.AnchorPoint = Vector2.new(0.5, 0.5)
-	sw.Position = UDim2.fromScale(0.5, 0.52) -- v163i: lower, the rarity sits under it now
-	sw.Size = UDim2.fromScale(0.36, 0.46)
+	sw.Position = UDim2.fromScale(0.5, 0.42) -- v163i: lower, the rarity sits under it now (2026-12-16: higher + smaller, buff lines under it)
+	sw.Size = UDim2.fromScale(0.3, 0.36)
 	sw.BackgroundColor3 = skin.Color
 	sw.ZIndex = (icon and icon.ZIndex or 3) + 1
 	local c = sw:FindFirstChildOfClass("UICorner") or Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = sw
@@ -168,6 +198,7 @@ for i, skin in Shop.TongueSkins do
 			et.TextColor3 = (Yoink.RARITY_COLORS and Yoink.RARITY_COLORS[skin.Rarity]) or et.TextColor3
 		end
 	end
+	buffLines(case, SkinBuffs.OfTongue(skin.Name))
 	-- the mock-up cards each have one button with a different name (Equipe / Equiper / AchatArgent / AchatRobux)
 	local btn
 	for _, ch in card:GetChildren() do if ch:IsA("GuiButton") and ch ~= case then btn = ch end end
@@ -244,8 +275,8 @@ local function frogFace(parent, skin, z)
 	local face = Instance.new("Frame")
 	face.Name = "FrogFace"
 	face.AnchorPoint = Vector2.new(0.5, 0.5)
-	face.Position = UDim2.fromScale(0.5, 0.55) -- v163i: a bit lower, the rarity sits under it now
-	face.Size = UDim2.fromScale(0.56, 0.36)
+	face.Position = UDim2.fromScale(0.5, 0.49) -- v163i: a bit lower, the rarity sits under it now (2026-12-16: higher + smaller, buff lines under it)
+	face.Size = UDim2.fromScale(0.48, 0.3)
 	face.BackgroundColor3 = skin.Color
 	face.ZIndex = z
 	round(face, 0.45); stroke(face)
@@ -345,6 +376,7 @@ for i, skin in Shop.FrogSkins do
 			et.TextColor3 = (Yoink.RARITY_COLORS and Yoink.RARITY_COLORS[skin.Rarity]) or et.TextColor3
 		end
 	end
+	buffLines(case, SkinBuffs.OfFrog(skin.Name))
 	local btn
 	for _, ch in card:GetChildren() do if ch:IsA("GuiButton") and ch ~= case then btn = ch end end
 	frogCards[i] = { card = card, case = case, skin = skin, btn = btn }
