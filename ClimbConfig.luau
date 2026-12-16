@@ -21,10 +21,48 @@ local YoinkConfig = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 
 local ClimbConfig = {}
 
--- where the hills live (one per island eventually; only the Garden for now)
-ClimbConfig.Hills = {
-	{ Zone = 2, Path = { "Map", "Zone2_Garden", "ClimbHill" } },
-}
+-- where the hills live: one data module per island in ReplicatedStorage.ClimbHills (2026-12-16, owner: "Adjust each
+-- island to follow the pathing in the garden ... have the same number of hills as the garden, the same rarity").
+-- A module returns { Name, Zone, Enabled, Art = path of the hill folder from workspace, JumpGuard = path of its invisible
+-- guard walls, FootLabel?, Odds?, TopOdds?, Layout, Grapples, Tiers, SpawnAreas } (schema + island-agent brief: vault
+-- note Systems/Island Climb Hills). The game still reads each hill from the MAP (Art: Grapples / Tiers / SpawnAreas /
+-- Colliders / HillMesh) exactly as before; ServerStorage.ClimbHillTools.Build writes those markers from the module and
+-- ClimbHillTools.Validate checks them. The module adds the island, the foot sign text, the guard walls (sight rule) and
+-- odds overrides. Enabled = false (or no Grapples in its Art folder yet) = skipped. No folder = the Garden only.
+ClimbConfig.HILLS_FOLDER = "ClimbHills"
+local GARDEN_DEF = { Name = "Garden", Zone = 2, Path = { "Map", "Zone2_Garden", "ClimbHill" },
+	JumpGuard = { "Map", "Zone2_Garden", "ClimbHillJumpGuard" } }
+local defCache, defCount = nil, -1
+-- every enabled hill module, by zone: { Name, Zone, Path, JumpGuard, FootLabel, Odds, TopOdds, Module = the raw table }
+function ClimbConfig.HillDefs(): { any }
+	local folder = ReplicatedStorage:FindFirstChild(ClimbConfig.HILLS_FOLDER)
+	local mods = if folder then folder:GetChildren() else {}
+	if defCache and #mods == defCount then return defCache end
+	local list = {}
+	if not (folder and folder:FindFirstChild("Garden")) then list = { GARDEN_DEF } end -- (no Garden module = the Garden as before)
+	for _, m in mods do
+		if not m:IsA("ModuleScript") then continue end
+		local ok, d = pcall(require, m)
+		if not ok then
+			warn("[ClimbConfig] ClimbHills." .. m.Name .. ": " .. tostring(d))
+		elseif type(d) == "table" and d.Enabled ~= false and type(d.Zone) == "number" and type(d.Art) == "table" then
+			table.insert(list, { Name = d.Name or m.Name, Zone = d.Zone, Path = d.Art, JumpGuard = d.JumpGuard,
+				FootLabel = d.FootLabel, Odds = d.Odds, TopOdds = d.TopOdds, Module = d })
+		end
+	end
+	table.sort(list, function(a, b) return a.Zone < b.Zone end)
+	defCache, defCount = list, #mods
+	ClimbConfig.Hills = list
+	return list
+end
+-- the hill module of island `zone` (nil if it has none or it is off)
+function ClimbConfig.HillDef(zone: number): any
+	for _, d in ClimbConfig.HillDefs() do
+		if d.Zone == zone then return d end
+	end
+	return nil
+end
+ClimbConfig.Hills = {} -- = HillDefs() once it has run (kept for old callers)
 -- 2026-12-15 islet routes: every Model in Workspace.Map.IsletRoutes is a route "hill" too (Route_<from>_<to>, built
 -- by ServerStorage.IsletRouteBuilder; attributes Kind = "Route", FromZone, ToZone, FromName, ToName). Same parts as a
 -- hill: Grapples.Grapple_1..3 (Start on the island / islet before, Anchor on the next islet's lip, Landing on it),
@@ -161,12 +199,34 @@ ClimbConfig.Camera = {
 	OUT = 0.6, -- seconds to ease back to your own camera
 }
 
+-- 2026-12-16 the island curve (owner: "adjust the mobs that spawn as rare mobs become more common on higher islands"):
+-- a ledge's odds row (Odds[k] / TopOdds above) is shifted up on higher islands: each rarity step above the row's
+-- lowest rarity is x YoinkConfig.HillShift(zone) likelier (Garden x1 = the rows above exactly; Celestial x1.78), then
+-- the row is scaled back to 100. An island module's own Odds / TopOdds are used as they are (no shift).
+function ClimbConfig.OddsRow(zone: number, tier: number, top: number): { [string]: number }
+	local def = ClimbConfig.HillDef(zone)
+	local own = def and (if tier >= top then def.TopOdds else (def.Odds and def.Odds[tier]))
+	local src = own or (if tier >= top then ClimbConfig.TopOdds else (ClimbConfig.Odds[tier] or ClimbConfig.TopOdds))
+	local shift = if own then 1 else YoinkConfig.HillShift(zone)
+	if shift == 1 then return table.clone(src) end
+	local order = YoinkConfig.RARITY_ORDER
+	local low = math.huge
+	for rarity in src do low = math.min(low, table.find(order, rarity) or 1) end
+	local out, total = {}, 0
+	for rarity, w in src do
+		out[rarity] = w * shift ^ ((table.find(order, rarity) or 1) - low)
+		total += out[rarity]
+	end
+	for rarity, w in out do out[rarity] = w / total * 100 end
+	return out
+end
+
 -- rarity -> weight for ledge `tier` of a hill with `top` ledges on island `zone`, only rarities the island has
 local cache = {}
 function ClimbConfig.RarityOdds(zone: number, tier: number, top: number)
 	local key = zone .. ":" .. tier .. ":" .. top
 	if cache[key] then return cache[key] end
-	local src = if tier >= top then ClimbConfig.TopOdds else (ClimbConfig.Odds[tier] or ClimbConfig.TopOdds)
+	local src = ClimbConfig.OddsRow(zone, tier, top)
 	local order = YoinkConfig.RARITY_ORDER
 	local has = {}
 	for _, c in YoinkConfig.Critters do
@@ -267,6 +327,7 @@ local function read(def): any
 	if not grapplesF then return nil end
 	local kind = model:GetAttribute("Kind") or "Hill"
 	local hill = { model = model, id = model:GetFullName(), kind = kind, zone = model:GetAttribute("Zone") or def.Zone,
+		name = def.Name, footLabel = def.FootLabel, def = def, -- 2026-12-16: island hills (ClimbHills.<Island>)
 		fromZone = model:GetAttribute("FromZone"), toZone = model:GetAttribute("ToZone"),
 		fromName = model:GetAttribute("FromName"), toName = model:GetAttribute("ToName"),
 		grapples = {}, tiers = {}, spawns = {}, top = 0 }
@@ -299,6 +360,8 @@ local function read(def): any
 	hill.radius = if size then size.Magnitude / 2 + 20 else 200
 	return hill
 end
+-- one hill from a def ({ Zone, Path, Name? } or { Model }), straight from the map (ClimbHillTools.Validate uses it)
+ClimbConfig.ReadHill = read
 
 local hills, readAt = {}, -math.huge
 -- every climb hill in the world right now (re-read every 2 s, so a hill model dropped in later just works)
@@ -311,7 +374,7 @@ function ClimbConfig.GetHills(): { any }
 	end
 	readAt = now
 	hills = {}
-	for _, def in ClimbConfig.Hills do
+	for _, def in ClimbConfig.HillDefs() do -- 2026-12-16: every island's hill module (was the Garden only)
 		local h = read(def)
 		if h then table.insert(hills, h) end
 	end
@@ -465,18 +528,36 @@ ClimbConfig.BLOCKER_PATHS = {
 	{ "StartAreaBorder" }, -- the start area's outer walls
 	{ "Border" }, -- the map edge
 	{ "IslandWalls" }, -- every island's and route's walls
-	{ "Zone2_Garden", "ClimbHillJumpGuard" }, -- the Garden hill guard walls
+	-- (2026-12-16: every hill's guard walls come from its module's JumpGuard path, the Garden's included; it was
+	-- { "Zone2_Garden", "ClimbHillJumpGuard" } here)
 }
 local CELL = 64
 local wallGrid, wallBuilt, wallDirty = nil, 0, true
 local watched = {}
+-- which hills' guard walls are in the map right now (a locked island's are moved out on its client; 2026-12-16)
+local function guardKey(): string
+	local k = ""
+	for _, def in ClimbConfig.HillDefs() do
+		if type(def.JumpGuard) == "table" and walk(def.JumpGuard) then k ..= def.Name .. ";" end
+	end
+	return k
+end
+local wallKey, keyAt = "", 0
 local function buildWalls()
 	wallGrid, wallBuilt, wallDirty = {}, os.clock(), false
+	wallKey, keyAt = guardKey(), os.clock()
 	local map = workspace:FindFirstChild("Map")
+	local roots = {}
 	for _, path in ClimbConfig.BLOCKER_PATHS do
 		local f: Instance? = map
 		for _, n in path do f = f and f:FindFirstChild(n) end
-		if not f then continue end
+		if f then table.insert(roots, f) end
+	end
+	for _, def in ClimbConfig.HillDefs() do -- 2026-12-16: each hill's guard walls (module JumpGuard, from workspace)
+		local f = if type(def.JumpGuard) == "table" then walk(def.JumpGuard) else nil
+		if f and not table.find(roots, f) then table.insert(roots, f) end
+	end
+	for _, f in roots do
 		if not watched[f] then
 			watched[f] = true
 			f.DescendantAdded:Connect(function() wallDirty = true end)
@@ -517,6 +598,10 @@ local function segHitsBox(p: BasePart, a: Vector3, b: Vector3): boolean
 end
 -- true if an invisible wall (BLOCKER_PATHS) is between a and b
 function ClimbConfig.WallBetween(a: Vector3, b: Vector3): boolean
+	if os.clock() - keyAt > 2 then
+		keyAt = os.clock()
+		if guardKey() ~= wallKey then wallDirty = true end
+	end
 	if not wallGrid or (wallDirty and os.clock() - wallBuilt > 1) then buildWalls() end
 	local seen = {}
 	for gx = math.floor(math.min(a.X, b.X) / CELL), math.floor(math.max(a.X, b.X) / CELL) do

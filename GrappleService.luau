@@ -304,7 +304,8 @@ local function prepHills()
 			sign(f, "Foot", g1.base + Vector3.new(0, 7, 0), Climb.ROUTE_FOOT_LABEL:format(h.toName or "next island"), Color3.fromRGB(255, 240, 120), 10)
 			-- 2026-12-16 (owner: "dont make the islet text be there"): no "Islet N / 3" signs on the route islets
 		else
-			sign(f, "Foot", g1.base + Vector3.new(0, 7, 0), Climb.FOOT_LABEL, Color3.fromRGB(255, 240, 120), 10)
+			-- (2026-12-16: an island hill's module can set its own FootLabel)
+			sign(f, "Foot", g1.base + Vector3.new(0, 7, 0), h.footLabel or Climb.FOOT_LABEL, Color3.fromRGB(255, 240, 120), 10)
 			-- 2026-12-16 (owner: "dont have the ledge 1 text visible"): no "Ledge N" / "Summit" signs on the ledges
 		end
 	end

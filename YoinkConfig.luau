@@ -221,10 +221,35 @@ YoinkConfig.Critters = {
 	["Rainbow Dragon"] = { Emoji = "🌟", Rarity = "Mythic", Zone = 15, Weight = 0.12 },
 	["Heavenly Hydra"] = { Emoji = "🔆", Rarity = "Mythic", Zone = 15, Weight = 0.03 },
 }
-do -- v158: the higher the island, the likelier its Rare / Epic / Legendary / Mythic (+30% per island past the Arctic)
-	local RISE = { Rare = true, Epic = true, Legendary = true, Mythic = true }
+-- 2026-12-16 the island rarity curve (owner: "adjust the mobs that spawn as rare mobs become more common on higher
+-- islands"). One smooth curve over every island, i = the island's index after the Garden (Garden 0, Farm 1, Jungle 2
+-- ... Celestial 13; the Lily Marsh counts as 0 too):
+--   ground floor: Rare / Epic / Legendary / Mythic weights x GroundRise = 1 + GROUND_K * i^2 (Farm x1.02, Arctic x1.30,
+--     Desert x1.48, Dino x2.22, Celestial x4.21). It replaces v158's +30% per island past the Arctic (zones 7-15 only:
+--     x1.3 ... x3.7): never lower than that on any island, plus a gentle start on Farm..Arctic (they had none).
+--   climb hills (ClimbConfig.OddsRow): in each ledge's odds row every rarity step up is x HillShift = 1 + HILL_K * i
+--     likelier (Garden x1 = the Garden odds exactly, Celestial x1.78).
+-- CritterOneIn (the "1 in N" in the catch scene and the Frogdex) is worked out from these final weights.
+YoinkConfig.RarityCurve = {
+	FIRST_ZONE = 2, -- the Garden: i = zone - FIRST_ZONE (never below 0)
+	GROUND_K = 0.019,
+	HILL_K = 0.06,
+	RISE = { Rare = true, Epic = true, Legendary = true, Mythic = true }, -- the rarities the ground curve lifts
+}
+function YoinkConfig.IslandIndex(zone: number?): number
+	return math.max((zone or 1) - YoinkConfig.RarityCurve.FIRST_ZONE, 0)
+end
+function YoinkConfig.GroundRise(zone: number?): number
+	local i = YoinkConfig.IslandIndex(zone)
+	return 1 + YoinkConfig.RarityCurve.GROUND_K * i * i
+end
+function YoinkConfig.HillShift(zone: number?): number
+	return 1 + YoinkConfig.RarityCurve.HILL_K * YoinkConfig.IslandIndex(zone)
+end
+do
+	local RISE = YoinkConfig.RarityCurve.RISE
 	for _, c in YoinkConfig.Critters do
-		if (c.Zone or 1) > 6 and RISE[c.Rarity] then c.Weight *= 1 + 0.3 * (c.Zone - 6) end
+		if RISE[c.Rarity] then c.Weight *= YoinkConfig.GroundRise(c.Zone) end
 	end
 end
 do -- session 30: rare critters a bit easier to find (same boost as the bugs)

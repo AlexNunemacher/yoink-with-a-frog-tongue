@@ -197,6 +197,25 @@ for _, isl in ISLANDS do
 		isl.Portal = Vector3.new(isl.Hub.X, isl.Center.Y, isl.Hub.Z) + dir * 72
 	end
 end
+-- 2026-12-16 island climb hills (owner: "On the island have a ground floor with some decor, the shop then the portal,
+-- then make the hilly area take up about 50 percent of the island"): an island's module in ReplicatedStorage.ClimbHills
+-- can move its portal with Layout.Portal = { Compass = degrees round the hub (0 = +Z, 90 = +X), Dist = studs out }.
+-- The portal models are moved in the map by ServerStorage.ClimbHillTools.MovePortal; the travel spot below follows.
+do
+	local folder = script.Parent:WaitForChild("ClimbHills", 5)
+	for _, isl in ISLANDS do
+		local m = folder and folder:FindFirstChild(isl.Name)
+		if not (m and m:IsA("ModuleScript") and isl.Hub) then continue end
+		local ok, d = pcall(require, m)
+		local p = ok and type(d) == "table" and type(d.Layout) == "table" and d.Layout.Portal
+		if type(p) == "table" and type(p.Compass) == "number" then
+			local a, r = math.rad(p.Compass), p.Dist or 72
+			isl.Portal = Vector3.new(isl.Hub.X + math.sin(a) * r, isl.Center.Y, isl.Hub.Z + math.cos(a) * r)
+		end
+	end
+end
+-- (2026-12-16) how high over an island's floor still counts as on it: the climb hills' summits are ~124 up (was 60)
+MovementConfig.ISLAND_CEILING = 200
 for _, isl in ISLANDS do
 	local c = isl.Center
 	table.insert(MovementConfig.Zones, {
@@ -209,7 +228,7 @@ for _, isl in ISLANDS do
 		R = isl.R or 30,
 		Contains = function(p: Vector3): boolean
 			local h = isl.Hub or c
-			return Vector3.new(p.X - h.X, 0, p.Z - h.Z).Magnitude < (isl.R or 30) + 1 and p.Y > c.Y - 4 and p.Y < c.Y + 60
+			return Vector3.new(p.X - h.X, 0, p.Z - h.Z).Magnitude < (isl.R or 30) + 1 and p.Y > c.Y - 4 and p.Y < c.Y + MovementConfig.ISLAND_CEILING
 		end,
 	})
 end

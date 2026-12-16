@@ -937,8 +937,10 @@ do
 		local r = detail:FindFirstChild("Rarete")
 		if r then
 			r.RichText = true
+			-- 2026-12-16: the real odds on its island (YoinkConfig.CritterOneIn: weight out of the island's total, the
+			-- same number as the catch scene); was 100 / Weight, which drifted once rare weights were boosted
 			r.Text = '<font color="' .. hex(rarityColor(c.Rarity)) .. '">' .. c.Rarity .. "</font>  ·  1 in "
-				.. math.max(1, math.floor(100 / c.Weight + 0.5))
+				.. Econ.Short(Config.CritterOneIn(name))
 		end
 		local infos = detail:FindFirstChild("Infos")
 		setText(infos and infos:FindFirstChild("Trouve"), "Found: " .. (Config.ZONE_NAMES[c.Zone] or "?")
