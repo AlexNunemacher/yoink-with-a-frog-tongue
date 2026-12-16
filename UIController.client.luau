@@ -16,6 +16,7 @@ local TweenService = game:GetService("TweenService")
 local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
 local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Hud = require(ReplicatedStorage:WaitForChild("HudButtons")) -- 2026-12-16: one feel for every HUD button
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -54,6 +55,16 @@ end
 local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 local TOUCH_BOOST = 1.3
 local camera = workspace.CurrentCamera
+-- 2026-12-16: the HUD button guis keep clear of the Roblox top bar and notches (CoreUISafeInsets, was DeviceSafeInsets)
+for _, n in { "HudLeft", "HudRight", "HudEvent" } do
+	local g = pg:FindFirstChild(n)
+	if g and g:IsA("ScreenGui") then g.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets end
+end
+-- phones: the weather button a little bigger (0.65 -> 0.72) so it is at least 44 px tall to tap (POND matches its height)
+if TOUCH then
+	local ws = pg.HudEvent:FindFirstChild("WindowScale", true)
+	if ws then ws:SetAttribute("HudSize", 0.72) end
+end
 for _, gui in pg:GetChildren() do
 	if gui:IsA("ScreenGui") and not gui.Name:match("^Menu") then
 		for _, d in gui:GetDescendants() do
@@ -115,9 +126,10 @@ do
 	local sons = pg.HudLeft:FindFirstChild("Sons")
 	hudSounds = sons and Motion.CreateSounds(sons)
 end
+-- 2026-12-16: HudButtons.Bind = hover grow + icon tilt + face light, lip press on pointer-down, Back-Out bounce
 local function bindHud(btn: Instance?, menuName: string)
 	if btn and btn:IsA("GuiButton") then
-		Motion.BindButton(btn, 1.06, hudSounds, function() open(menuName) end)
+		Hud.Bind(btn, { sounds = hudSounds, onActivated = function() open(menuName) end })
 	end
 end
 local left = pg.HudLeft.Panneau
@@ -138,12 +150,17 @@ do
 		for _, t in quests:GetDescendants() do
 			if t:IsA("TextLabel") and t.Text == "Frogedex" then t.Text = "Quests" end
 			if t:IsA("ImageLabel") and t.Name == "Icone" then
-				t.ImageTransparency = 1
-				local e = t:FindFirstChild("Emoji") or Instance.new("TextLabel")
-				e.Name = "Emoji"; e.BackgroundTransparency = 1; e.Size = UDim2.fromScale(1, 1); e.TextScaled = true; e.Text = "📜"
-				e.Parent = t
+				-- 2026-12-16: a real sticker icon (Scroll 1st Outline), not an emoji label on a hidden image
+				t.Image = "rbxassetid://75827005467818"
+				t.ImageTransparency = 0
+				local e = t:FindFirstChild("Emoji")
+				if e then e:Destroy() end
 			end
 		end
+		-- 2026-12-16 bug: the clone copied the Frogedex set badge ("!" that nothing ever updated, so it was always on).
+		-- Quests gets its own badge below (QuestBadge, on while a quest reward can be claimed).
+		local stale = quests:FindFirstChild("SetBadge")
+		if stale then stale:Destroy() end
 		quests.Parent = left
 		bindHud(quests, "MenuQuests")
 		-- session 35: the panel now holds both button rows (the buff pills go under it instead of over Frogedex/Quests),
@@ -152,7 +169,91 @@ do
 		left.Position = UDim2.new(left.Position.X.Scale, left.Position.X.Offset, 0.5, -40)
 	end
 end
+-- 2026-12-16 (owner: "improve upon those buttons, make the best buttons possible", [[2026-12-16 HUD Buttons]]):
+-- Daily Rewards was a text-only bar 64 px tall (28 px on a phone, under the 44 px tap minimum): it gets the calendar
+-- sticker icon like the tiles, and is 20 px taller; the four tiles under it move down by the same 20 px.
+do
+	local daily = left:FindFirstChild("DailyStreak")
+	if daily and daily:IsA("GuiObject") and not left:GetAttribute("Restyled") then
+		left:SetAttribute("Restyled", true)
+		local GROW = 20
+		daily.Size += UDim2.fromOffset(0, GROW)
+		daily.Position += UDim2.fromOffset(0, GROW / 2)
+		local w = daily.Size.X.Offset
+		local h = daily.Size.Y.Offset
+		if not daily:FindFirstChild("Icone") then
+			UI.Image(daily, "rbxassetid://133003669234880", { Name = "Icone", Size = UDim2.fromOffset(h - 6, h - 6), -- Calendar 1st Outline
+				Position = UDim2.new(0, math.floor(h * 0.5), 0.5, -2), Rotation = -8, ZIndex = daily.ZIndex + 7 })
+		end
+		local x0 = math.floor(h * 0.98)
+		for _, n in { "Texte", "Ombre" } do
+			local t = daily:FindFirstChild(n)
+			if t and t:IsA("GuiObject") then
+				t.Size = UDim2.fromOffset(w - 10 - x0, 44)
+				t.Position = UDim2.new(0, (x0 + w - 10) / 2, 0.5, if n == "Texte" then -3 else -1)
+			end
+		end
+		for _, n in { "Shop", "Evolve", "Frogedex", "Quests" } do
+			local b = left:FindFirstChild(n)
+			if b and b:IsA("GuiObject") then b.Position += UDim2.fromOffset(0, GROW) end
+		end
+		left.Size += UDim2.fromOffset(0, GROW)
+	end
+end
+-- the red "!" badges: one polished look (HudButtons.PolishBadge), also on the ones other scripts add later
+Hud.WatchBadges(pg.HudLeft)
+Hud.WatchBadges(pg.HudRight)
+local questBadge = left:FindFirstChild("Quests") and Hud.Badge(left.Quests, "QuestBadge", UDim2.new(1, -10, 0, 10))
+if questBadge then questBadge.Visible = false end
+-- phones: the Tongue / Coins rows sit top-left, so the menu buttons start right under them (they were centred and
+-- covered the Coins row on short screens)
+if TOUCH then
+	task.spawn(function()
+		while true do
+			local coins = pg.HudStats:FindFirstChild("Coins", true)
+			if coins and coins:IsA("GuiObject") and coins.AbsoluteSize.Y > 0 then
+				local gp = pg.HudLeft.AbsolutePosition
+				left.AnchorPoint = Vector2.new(0, 0)
+				left.Position = UDim2.fromOffset(left.Position.X.Offset, coins.AbsolutePosition.Y + coins.AbsoluteSize.Y + 8 - gp.Y)
+			end
+			task.wait(1)
+		end
+	end)
+end
 local right = pg.HudRight.Panneau
+-- 2026-12-16: the settings gear 70 -> 84 px (it was 40 px on a phone, under the 44 px tap minimum)
+do
+	local gear = right:FindFirstChild("Settings")
+	if gear and gear:IsA("GuiObject") and gear.Size.Y.Offset < 84 then
+		gear.Size = UDim2.fromOffset(84, 84)
+		local ic = gear:FindFirstChild("Icone")
+		if ic and ic:IsA("GuiObject") then
+			ic.Size = UDim2.fromOffset(68, 68)
+			ic.Position = UDim2.new(0.5, 0, 0.5, -3)
+		end
+	end
+end
+-- phones: the right column starts just under the weather / POND row (top-right) and the gear sits left of Critters,
+-- so nothing reaches down to Roblox's Jump button (bottom-right; the column was centred and the gear landed on it)
+if TOUCH then
+	local gear = right:FindFirstChild("Settings")
+	local critters = right:FindFirstChild("Critters")
+	if gear and critters and gear:IsA("GuiObject") and critters:IsA("GuiObject") then
+		gear.Position = UDim2.fromOffset(critters.Position.X.Offset - critters.Size.X.Offset / 2 - 12 - gear.Size.X.Offset / 2,
+			critters.Position.Y.Offset)
+	end
+	task.spawn(function()
+		while true do
+			local ev = pg.HudEvent:FindFirstChild("Evenement")
+			if ev and ev:IsA("GuiObject") and ev.AbsoluteSize.Y > 0 then
+				local gp = pg.HudRight.AbsolutePosition
+				right.AnchorPoint = Vector2.new(1, 0)
+				right.Position = UDim2.new(1, right.Position.X.Offset, 0, ev.AbsolutePosition.Y + ev.AbsoluteSize.Y + 6 - gp.Y)
+			end
+			task.wait(1)
+		end
+	end)
+end
 bindHud(right:FindFirstChild("Critters"), "MenuCritters")
 bindHud(right:FindFirstChild("StarterPack"), "MenuStarterPack")
 bindHud(right:FindFirstChild("Settings"), "MenuSettings")
@@ -178,7 +279,7 @@ end
 local shop = pg.MenuShop.Fenetre
 local gift = shop.Entete:FindFirstChild("Gift")
 if gift then gift.Activated:Connect(function() open("MenuGift") end) end
-for _, n in { "BugJar", "DecorCrate" } do
+for _, n in { "BugJar" } do
 	local card = shop.Corps.Liste:FindFirstChild(n)
 	local odds = card and card:FindFirstChild("Odds")
 	if odds then odds.Activated:Connect(function() open("MenuOdds") end) end
@@ -431,6 +532,22 @@ task.spawn(function()
 			'Ends in <font color="#FFD23F">' .. Motion.Duration(packLeft) .. "</font>")
 		local dailyLeft = (snap.Daily.LastClaim or 0) + DAILY_COOLDOWN - now
 		if dailyBadge then dailyBadge.Visible = dailyLeft <= 0 end
+		-- 2026-12-16: Quests "!" only while a quest reward can be claimed (same rule as QuestsClient's CLAIM! cards)
+		if questBadge then
+			local qs = snap.Quests
+			local ready = false
+			if qs and qs.List and qs.Day == math.floor(now / 86400) then
+				local done = 0
+				for _, q in qs.List do
+					if (q.Have or 0) >= (q.Goal or math.huge) then done += 1 end
+				end
+				local claimed = qs.Claimed or {}
+				for i = 1, done do
+					if not claimed[tostring(i)] then ready = true end
+				end
+			end
+			questBadge.Visible = ready
+		end
 		pillText(pg.MenuDaily.Fenetre:FindFirstChild("Minuteur"), if dailyLeft <= 0
 			then '<font color="#7CFF6B">A new reward is ready!</font>' -- v163i (owner: "change the lily pad to say reward")
 			else 'Next reward in <font color="#FFD23F">' .. Motion.Duration(dailyLeft) .. "</font>")

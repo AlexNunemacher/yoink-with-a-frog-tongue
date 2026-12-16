@@ -33,14 +33,14 @@ W.Events = {
 		Color = RGB(90, 170, 255), Dark = RGB(6, 26, 52),
 		Buff = "Mutations x1.5 (Bubbly, Ocean, Electric x3)", Short = "x1.5 MUTATIONS",
 		Ended = "The rain stopped.",
-		LuckMult = 1.5, Favour = { Bubbly = true, Ocean = true, Electric = true }, FavourMult = 2,
+		LuckMult = 1.5, Favour = { Bubbly = true, Ocean = true, Electric = true }, FavourMult = 2, Family = "WATER",
 	},
 	Snow = {
 		Name = "SNOW", Title = "IT'S SNOWING!", Icon = "rbxassetid://73950144165024", -- Crystal Blue Outline
 		Color = RGB(190, 235, 255), Dark = RGB(14, 40, 60),
 		Buff = "Mutations x1.5 (Frosty, Crystal, Diamond x3)", Short = "x1.5 MUTATIONS",
 		Ended = "The snow stopped.",
-		LuckMult = 1.5, Favour = { Frosty = true, Crystal = true, Diamond = true, Aurora = true, Lunar = true }, FavourMult = 2,
+		LuckMult = 1.5, Favour = { Frosty = true, Crystal = true, Diamond = true, Aurora = true, Lunar = true }, FavourMult = 2, Family = "ICE",
 	},
 	Sandstorm = {
 		Name = "SANDSTORM", Title = "SANDSTORM!", Icon = "rbxassetid://75478230197254", -- Aura 1st Outline (swirl)
@@ -114,6 +114,26 @@ end
 function W.TongueMult(kind: string?): number
 	local e = kind and W.Events[kind]
 	return (e and e.TongueMult) or 1
+end
+
+-- 2026-12-16: the effect in short HUD words, worked out from the numbers above (HUD weather button while the event
+-- runs, BuffHud pill, EventBoard): Rain "x1.5 MUTATIONS, x3 WATER MUTATIONS", Snow "x1.5 MUTATIONS, x3 ICE MUTATIONS",
+-- Sandstorm "x2 HUGE+ SIZES", Fly Storm "x2 BUG TONGUE, x2 BUGS". Change a number above and the text follows.
+local function num(x: number): string
+	return if x % 1 == 0 then tostring(math.floor(x)) else (string.format("%.2f", x):gsub("0+$", ""))
+end
+function W.EffectText(kind: string?): string
+	local e = kind and W.Events[kind]
+	if not e then return "" end
+	local parts = {}
+	if e.LuckMult and e.LuckMult ~= 1 then table.insert(parts, "x" .. num(e.LuckMult) .. " MUTATIONS") end
+	if e.Favour and e.FavourMult then
+		table.insert(parts, "x" .. num((e.LuckMult or 1) * e.FavourMult) .. " " .. (e.Family or "SPECIAL") .. " MUTATIONS")
+	end
+	if e.BigSizeMult and e.BigSizeMult ~= 1 then table.insert(parts, "x" .. num(e.BigSizeMult) .. " HUGE+ SIZES") end
+	if e.TongueMult and e.TongueMult ~= 1 then table.insert(parts, "x" .. num(e.TongueMult) .. " BUG TONGUE") end
+	if e.ExtraBugs and e.ExtraBugs > 0 then table.insert(parts, "x" .. num(1 + e.ExtraBugs) .. " BUGS") end
+	return table.concat(parts, ", ")
 end
 
 function W.Clock(sec: number): string

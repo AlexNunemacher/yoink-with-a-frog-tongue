@@ -2,9 +2,10 @@
 	WeatherClient (StarterPlayer.StarterPlayerScripts, LocalScript) - v167, 2026-12-15
 	Draws the weather events (WeatherConfig / WeatherService). The server owns the schedule and the buffs; this only
 	reads the workspace attributes Weather, WeatherUntil, WeatherNext, WeatherNextAt.
-	  - bottom-right HUD pill (pg.HudEvent, was the 4 h FLY STORM countdown): during an event "RAIN  3:21" + its buff,
-	    otherwise "NEXT: SNOW" + "in 9:42", with the event's icon and colour. Tap it: a small card with the 4 events.
-	  - the world EventBoard (Map.Shops.EventBoard) shows the same
+	  - bottom-right HUD stud button (pg.HudEvent.Evenement.Meteo, 2026-12-16; was a flat pill): during an event
+	    "RAIN  3:21" + its effect (WeatherConfig.EffectText) in the event's colour, otherwise only "NEXT: SNOW" +
+	    "in 9:42" (indigo, no effect text). Tap it: a small card with the 4 events.
+	  - the world EventBoard (Map.Shops.EventBoard) shows the same (the effect only while the event runs)
 	  - a top banner when an event starts (Notify, priority: waits for catch / gym / unlock scenes) and a plain one
 	    when it ends; a chat system line
 	  - light effects around the camera only (a few particles, a faint tint and haze, a soft loop sound): rain streaks,
@@ -24,6 +25,7 @@ local W = require(ReplicatedStorage:WaitForChild("WeatherConfig"))
 local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
 local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
 local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
+local Hud = require(ReplicatedStorage:WaitForChild("HudButtons")) -- 2026-12-16: the shared HUD button feel
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -312,16 +314,41 @@ local function showBanner(kind: string)
 	return STAY + 0.25
 end
 
----------------------------------------------------------------- HUD pill + world board
+---------------------------------------------------------------- HUD weather button + world board
+-- 2026-12-16 (owner: "make the pond and the next weather thing be the same style as all the other buttons ... have
+-- the next weather thing also show what is the effect of the weather, and when the weather is ongoing, have it show
+-- the effect of the weather, not before it happens"): the old flat pill (HudEvent.Evenement.Panneau, kept hidden) is
+-- now a StudUI stud button with the HudButtons feel (hover, lip press, bounce).
+--   before an event: indigo sky theme, the next event's icon, "NEXT: RAIN" + "in 9:46" (no effect text)
+--   during an event: the event's colour, "RAIN  4:58" + its effect (WeatherConfig.EffectText: "x1.5 MUTATIONS, x3 WATER
+--   MUTATIONS"), a spinning sunburst behind the icon and a LIVE! sticker
+-- Tap: the Weather card. The world EventBoard follows the same rule (effect only while it runs).
 local hud = pg:WaitForChild("HudEvent")
-local panel = hud:FindFirstChild("Panneau", true)
-local titre = panel and panel:FindFirstChild("Titre")
-local temps = panel and panel:FindFirstChild("Temps")
-local icone = panel and panel:FindFirstChild("Icone")
-local degrade = panel and panel:FindFirstChild("Degrade")
-local degrade0 = degrade and degrade.Color
-local stroke = panel and panel:FindFirstChildOfClass("UIStroke")
-local stroke0 = stroke and stroke.Color
+hud.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets -- clear of the Roblox top bar and notches (UIController moves it top-right on phones)
+local holder = hud:WaitForChild("Evenement")
+local oldPanel = holder:FindFirstChild("Panneau")
+if oldPanel then oldPanel.Visible = false end
+local BTN_W, BTN_H = 270, 84
+holder.Size = UDim2.fromOffset(BTN_W, BTN_H)
+local meteo = UI.Button(holder, { Name = "Meteo", Theme = Hud.Themes.sky, Size = Vector2.new(BTN_W, BTN_H),
+	Position = UDim2.fromScale(0.5, 0.5), Icon = W.Events.Rain.Icon, IconSize = 0.86, ZIndex = 2 })
+local icone = meteo:FindFirstChild("Icone") :: ImageLabel
+local sun = UI.Sunburst(meteo, 118, { Position = icone.Position, Transparency = 1, ZIndex = 3 })
+Motion.Spin(sun, 30)
+-- text column right of the icon (StudUI "Left" layout: text from 1.05 x height to the right edge)
+local TX = math.floor(BTN_H * 1.05)
+local TW = BTN_W - 10 - TX
+local titre = UI.ShadowText(meteo, "", { Font = "Gotham", Size = UDim2.fromOffset(TW, 30), Position = UDim2.fromOffset(TX + TW / 2, 24),
+	Max = 26, Rich = true, Stroke = Hud.Themes.sky.texte, Thickness = 3, ZIndex = 10 })
+local sous = UI.Text(meteo, "", { Name = "Sous", Font = "Gotham", Size = UDim2.fromOffset(TW, 34), Position = UDim2.fromOffset(TX + TW / 2, 56),
+	Max = 19, Rich = true, Stroke = Hud.Themes.sky.texte, Thickness = 2.4, ZIndex = 10 })
+sous.TextWrapped = true
+local live = UI.StudPanel(meteo, { Name = "EnDirect", Size = UDim2.fromOffset(64, 26), AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(1, -18, 0, 2), Gradient = ColorSequence.new(RGB(255, 236, 120), RGB(255, 170, 30)), ZIndex = 14 })
+live.Rotation = 8
+live.Visible = false
+UI.ShadowText(live, "LIVE!", { Font = "Gotham", Size = UDim2.fromScale(1, 1), TextSize = 17, Stroke = RGB(70, 34, 0), Thickness = 2.4, ZIndex = 16 })
+local ombre = meteo:FindFirstChild("Ombre")
 
 local faces = {}
 task.spawn(function()
@@ -345,28 +372,34 @@ local function paintHud()
 	local t, s, board1, board2, board3
 	if k then
 		local left = (workspace:GetAttribute("WeatherUntil") or 0) - now()
-		t = W.Events[k].Name .. "  " .. W.Clock(left)
-		s = W.Events[k].Short
-		board1, board2, board3 = W.Events[k].Name .. " NOW!", W.Events[k].Buff, W.Clock(left) .. " left"
+		t = W.Events[k].Name .. '  <font color="#FFE14A">' .. W.Clock(left) .. "</font>"
+		s = W.EffectText(k)
+		board1, board2, board3 = W.Events[k].Name .. " NOW!", W.EffectText(k), W.Clock(left) .. " left"
 	elseif ne then
 		local at = (workspace:GetAttribute("WeatherNextAt") or 0) - now()
 		t = "NEXT: " .. ne.Name
-		s = "in " .. W.Clock(at)
-		board1, board2, board3 = "NEXT: " .. ne.Name, ne.Buff, "in " .. W.Clock(at)
+		s = 'in <font color="#FFE14A">' .. W.Clock(at) .. "</font>"
+		board1, board2, board3 = "NEXT: " .. ne.Name, "Weather coming soon!", "in " .. W.Clock(at)
 	else
 		return
 	end
 	setLabel(titre, t)
-	setLabel(temps, s)
+	setLabel(ombre, (t:gsub("<[^>]+>", "")))
+	setLabel(sous, s)
 	local look = (k or "") .. "|" .. (if e then e.Icon else "")
 	if look ~= lastLook then
 		lastLook = look
-		if icone and e then icone.Image = e.Icon end
-		if degrade and e then
-			-- during an event the pill takes the event's colour; between events it keeps its normal look
-			degrade.Color = if k then ColorSequence.new(e.Color:Lerp(RGB(255, 255, 255), 0.25), e.Color:Lerp(RGB(0, 0, 0), 0.25)) else degrade0
-		end
-		if stroke and e then stroke.Color = if k then e.Dark else stroke0 end
+		if e then icone.Image = e.Icon end
+		local th = if k and e then Hud.EventTheme(e.Color, e.Dark) else Hud.Themes.sky
+		UI.Recolor(meteo, th)
+		local ss = sous:FindFirstChildOfClass("UIStroke")
+		if ss then ss.Color = th.texte end
+		sous.TextSize = if k then 16 else 20
+		local c = sous:FindFirstChildOfClass("UITextSizeConstraint")
+		if c then c.MaxTextSize = if k then 17 else 21 end
+		live.Visible = k ~= nil
+		sun.ImageTransparency = if k then 0.45 else 1
+		if k and e then sun.ImageColor3 = e.Color:Lerp(Color3.new(1, 1, 1), 0.5) end
 	end
 	for _, f in faces do
 		local ft = f:FindFirstChild("Titre")
@@ -406,19 +439,10 @@ local function paintCard()
 	end
 end
 
-if panel then
-	local btn = Instance.new("TextButton")
-	btn.Name = "Bouton"
-	btn.BackgroundTransparency = 1
-	btn.Text = ""
-	btn.Size = UDim2.fromScale(1, 1)
-	btn.ZIndex = 20
-	btn.Parent = panel
-	btn.Activated:Connect(function()
-		paintCard()
-		menu.Toggle()
-	end)
-end
+Hud.Bind(meteo, { sounds = infoGui:FindFirstChild("Sons"), onActivated = function()
+	paintCard()
+	menu.Toggle()
+end })
 
 ---------------------------------------------------------------- start / end
 local shown = nil -- the kind we last announced

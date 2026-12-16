@@ -1,10 +1,10 @@
 --[[
 	BuffHud (StarterPlayer.StarterPlayerScripts, LocalScript)
-	Phase 10: every buff you have, big and on screen (left side), so you SEE what your decor and items give.
+	Phase 10: every buff you have, big and on screen (left side), so you SEE what your items and boosts give.
 	  Timed (with a countdown): 🍀 x2 Luck (Lucky Clover / x2 Luck product), ⚡ Speed, 🧲 Auto-Tug (Magnet Moth),
 	                            🦟 Fly Swarm (whole server). From player attributes LuckUntil / SpeedUntil /
 	                            MagnetUntil and workspace SwarmUntil (server time).
-	  Lasting: decor totals (EconomyConfig.DecorBonus: Coins, Luck, Size, Offline), Sticky Honey and Lucky Yoinks.
+	  Lasting: tongue luck, Sticky Honey and Lucky Yoinks (2026-12-16: the pond-buff pills are gone).
 	A pill pops (grows, then settles) when a buff starts or gets bigger.
 ]]
 local Players = game:GetService("Players")
@@ -58,7 +58,7 @@ local KINDS = {
 	Size = { 12, "🍄", Color3.fromRGB(255, 140, 110) },
 	Offline = { 13, "🌙", Color3.fromRGB(140, 190, 255) },
 }
--- v167: the active weather (WeatherConfig), its icon as a picture ("IMG", 4th field)
+-- v167: the active weather (WeatherConfig), its icon as a picture ("IMG", 4th field); the text is WeatherConfig.EffectText
 for _, k in Weather.ORDER do
 	local e = Weather.Events[k]
 	KINDS["w" .. k] = { 0, "IMG", e.Color, e.Icon }
@@ -183,7 +183,8 @@ while true do
 	timed("swarm", workspace:GetAttribute("SwarmUntil"), "x2 TONGUE")
 	local wk = workspace:GetAttribute("Weather")
 	for _, k in Weather.ORDER do
-		timed("w" .. k, if wk == k then workspace:GetAttribute("WeatherUntil") else nil, Weather.Events[k].Short)
+		-- 2026-12-16: the same effect words as the HUD weather button (WeatherConfig.EffectText), only while it runs
+		timed("w" .. k, if wk == k then workspace:GetAttribute("WeatherUntil") else nil, Weather.EffectText(k))
 	end
 	timed("speed", player:GetAttribute("SpeedUntil"), "SPEED")
 	timed("magnet", player:GetAttribute("MagnetUntil"), "AUTO-TUG")
@@ -194,14 +195,6 @@ while true do
 		set("tongue", if sl > 1.005 then ("x%.2f LUCK"):format(sl) else nil, math.floor(sl * 100))
 		set("honey", if (items.StickyHoney or 0) > 0 then "STICKY x" .. items.StickyHoney else nil, items.StickyHoney)
 		set("lucky", if (items.LuckyYoinks or 0) > 0 then "LUCKY YOINK x" .. items.LuckyYoinks else nil, items.LuckyYoinks)
-		if snap.Pond and snap.Pond.Decor then
-			local words = { Coins = "COINS", Luck = "LUCK", Size = "BIG CRITTERS", Offline = "OFFLINE" }
-			for _, b in { "Coins", "Luck", "Size", "Offline" } do
-				local ok, val = pcall(Econ.DecorBonus, snap, b)
-				val = if ok then val else 0
-				set(b, if val > 0 then pct(val) .. " " .. words[b] else nil, val)
-			end
-		end
 	end
 	task.wait(0.25)
 end

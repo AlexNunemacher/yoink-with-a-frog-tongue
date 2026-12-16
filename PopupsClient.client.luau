@@ -6,7 +6,7 @@
 	  - "YOU CAN NOW BUY" drop-down at the top when a big upgrade becomes affordable (next pond size, pond slots,
 	    next evolution): icon tile, name, price, green BUY, a timer bar that runs out
 	  - message banners: Remotes.Notice now also shows a bold banner at the top of the screen (not just over your head)
-	  - 🏠 POND button (bottom right): teleports you to your own pond
+	  - POND button (bottom right, above the weather button; top-right row on phones): teleports you to your own pond
 	  - money pill: shop menus show how many coins / 👅 you have while they are open
 ]]
 local Players = game:GetService("Players")
@@ -20,6 +20,8 @@ local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 -- 2026-12-15: banners and the "YOU CAN NOW BUY" drop-down wait their turn in Notify's queue (one at a time, held while
 -- a catch / hatch / gym camera owns the screen)
 local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
+-- 2026-12-16: the POND button is a StudUI stud button with the shared HUD feel
+local Hud = require(ReplicatedStorage:WaitForChild("HudButtons"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local P = Econ.Pond
 
@@ -477,13 +479,48 @@ task.spawn(function()
 	end
 end)
 
----------------------------------------------------------------- 🏠 POND teleport (bottom right)
-local home = button(gui, "🏠 POND", Color3.fromRGB(70, 170, 255), {
-	Name = "TeleportPond", Size = UDim2.fromOffset(130, 54), AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -16, 1, -96), TextSize = 26, -- above the ⚡ auto-tug button
-})
+---------------------------------------------------------------- POND teleport button
+-- 2026-12-16 (owner: "make the pond and the next weather thing be the same style as all the other buttons"): a StudUI
+-- stud button (blue = navigation, house icon) with the HudButtons feel, same size rule as the weather button
+-- (HudButtons.HudScale(POND_SIZE), set through the BaseScale attribute because this gui has its own UIScale).
+-- Desktop: right above the weather button, right edges lined up. Phones (weather moved to the top-right by
+-- UIController): left of the weather button on the same row, so the bottom-right stays free for Jump / YOINK.
+-- Still named TeleportPond, right under Popups (CatchCinema hides it by that name during catches).
+local POND_SIZE = 0.65 -- = HudEvent's HudSize, so POND and the weather button are the same height on screen
+local home = UI.Button(gui, { Name = "TeleportPond", Theme = "blue", Size = Vector2.new(170, 64), AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -16, 1, -110), Text = "POND", TextSize = 30, Icon = "rbxassetid://113557408634141", IconSize = 0.92 }) -- Green House 1st Outline
+local function placeHome()
+	local s = math.max(uiScale.Scale, 0.01)
+	local hudEvent = pg:FindFirstChild("HudEvent")
+	local ev = hudEvent and hudEvent:FindFirstChild("Evenement")
+	if not (ev and ev:IsA("GuiObject") and ev.AbsoluteSize.X > 0) then
+		home:SetAttribute("BaseScale", Hud.HudScale(POND_SIZE) / s)
+		return
+	end
+	local gp, gs = gui.AbsolutePosition, gui.AbsoluteSize
+	local ep, es = ev.AbsolutePosition, ev.AbsoluteSize
+	local gap = 10
+	if ev.AnchorPoint.Y < 0.5 then
+		-- phones: same row, to the left of the weather button, and just as tall (at least 44 px to tap)
+		home:SetAttribute("BaseScale", es.Y / 64 / s)
+		home.AnchorPoint = Vector2.new(1, 0.5)
+		home.Position = UDim2.new(1, -(gp.X + gs.X - ep.X + gap) / s, 0, (ep.Y + es.Y / 2 - gp.Y) / s)
+	else
+		-- desktop / tablet: on top of the weather button, right edges lined up
+		home:SetAttribute("BaseScale", Hud.HudScale(POND_SIZE) / s)
+		home.AnchorPoint = Vector2.new(1, 1)
+		home.Position = UDim2.new(1, -(gp.X + gs.X - ep.X - es.X) / s, 0, (ep.Y - gap - gp.Y) / s)
+	end
+end
+-- the button's own size is offset px x BaseScale x the gui UIScale: its anchor point stays on the spot placed above
+task.spawn(function()
+	while true do
+		pcall(placeHome)
+		task.wait(0.5)
+	end
+end)
 local lastTp = 0
-home.Activated:Connect(function()
+Hud.Bind(home, { onActivated = function()
 	if os.clock() - lastTp < 2 then return end
 	local i = player:GetAttribute("Pond")
 	local pond = i and workspace.Map:FindFirstChild("PlayerPonds") and workspace.Map.PlayerPonds:FindFirstChild("Pond_" .. i)
@@ -507,8 +544,7 @@ home.Activated:Connect(function()
 	root.AssemblyLinearVelocity = Vector3.zero
 	player.Character:PivotTo(CFrame.lookAt(Vector3.new(spot.X, y, spot.Z), Vector3.new(c.X, y, c.Z)))
 	sound(POP, 0.5)
-end)
--- the button hides while a menu is open (StudMotion hides other ScreenGuis, so this gui hides too)
+end })
 
 ---------------------------------------------------------------- money pill in shop menus
 local SHOPS = {

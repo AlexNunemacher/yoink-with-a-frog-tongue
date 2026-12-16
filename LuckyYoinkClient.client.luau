@@ -21,18 +21,22 @@ local useRemote = remotes:WaitForChild("UseLucky")
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
 
-local gui = UI.ScreenGui("LuckyYoink", 6, { Parent = pg, Menu = false })
+local Hud = require(ReplicatedStorage:WaitForChild("HudButtons"))
+-- 2026-12-16: CoreUISafeInsets (clear of the top bar / notch); the corner clovers still fill the screen
+local gui = UI.ScreenGui("LuckyYoink", 6, { Parent = pg, Menu = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets })
 
--- the button, to the right of the hotbar
-local btn = UI.Button(gui, { Name = "UseLucky", Theme = "green", Size = Vector2.new(150, 62), AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0.5, 50, 1, -10), Text = "USE LUCKY", TextSize = 22, Icon = "rbxassetid://83040598127035" })
+-- the button, right next to the hotbar's last slot (2026-12-16: one stud button family with the HUD; the screen size
+-- goes through the BaseScale attribute, so ButtonScale is its only UIScale; hover / lip press / bounce = HudButtons)
+local LUCKY_SIZE = 0.75 -- = the Hotbar's HudSize: the button is as tall as a hotbar slot
+local btn = UI.Button(gui, { Name = "UseLucky", Theme = "green", Size = Vector2.new(176, 80), AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0.5, 60, 1, -50), Text = "USE LUCKY", TextSize = 26, Icon = "rbxassetid://83040598127035", IconSize = 0.86 })
 btn.Visible = false
-local scale = Instance.new("UIScale") -- screen size (the corner clovers stay full-screen)
-scale.Parent = btn
-local baseScale = 1
-local count = UI.Text(btn, "x0", { Name = "Nombre", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 8, 0, -12),
-	Size = UDim2.fromOffset(52, 26), TextSize = 22, ZIndex = 20 })
-count.Rotation = 8
+-- the count: a small dark sticker on the top-right corner (like the hotbar's x1)
+local tag = UI.StudPanel(btn, { Name = "Etiquette", Size = UDim2.fromOffset(50, 28), AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(1, -10, 0, 0), Gradient = ColorSequence.new(Color3.fromRGB(255, 236, 120), Color3.fromRGB(255, 176, 34)), ZIndex = 18 })
+tag.Rotation = 8
+local count = UI.Text(tag, "x0", { Name = "Nombre", Size = UDim2.fromScale(1, 1), Position = UDim2.new(0.5, 0, 0.5, -1),
+	TextSize = 20, Stroke = Color3.fromRGB(70, 34, 0), Thickness = 2.4, ZIndex = 20 })
 
 -- corner glow + clover layer (under menus, over the world)
 local fx = Instance.new("Frame")
@@ -147,11 +151,9 @@ player:GetAttributeChangedSignal("LuckyArmed"):Connect(refresh)
 task.spawn(refresh)
 
 local function use()
-	scale.Scale = baseScale * 0.9
-	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = baseScale }):Play()
 	useRemote:FireServer(not armed)
 end
-btn.Activated:Connect(use)
+Hud.Bind(btn, { onActivated = use })
 -- the LUCKY YOINK pill in the buffs list (BuffHud) works as a button too
 task.spawn(function()
 	while true do
@@ -175,19 +177,24 @@ task.spawn(function()
 	end
 end)
 
--- keep it in proportion on small screens, and out of the way of the hotbar
+-- 2026-12-16: same size rule as the HUD (HudButtons.HudScale), and placed just right of the hotbar's last visible slot,
+-- centred on it (was: right of the whole 5-slot bar frame, far from the one Tongue slot)
 task.spawn(function()
-	local camera = workspace.CurrentCamera
 	while true do
-		local v = camera.ViewportSize
-		baseScale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1)
-		scale.Scale = baseScale
+		btn:SetAttribute("BaseScale", Hud.HudScale(LUCKY_SIZE))
 		local hot = pg:FindFirstChild("Hotbar")
 		local bar = hot and hot:FindFirstChild("Barre")
 		if bar and bar:IsA("GuiObject") and bar.AbsoluteSize.X > 0 then
-			local right = bar.AbsolutePosition.X + bar.AbsoluteSize.X
-			btn.Position = UDim2.new(0, right + 14, 1, -10)
+			local last
+			for _, c in bar:GetChildren() do
+				if c:IsA("GuiObject") and c.Visible and c.AbsoluteSize.X > 0
+					and (not last or c.AbsolutePosition.X > last.AbsolutePosition.X) then last = c end
+			end
+			local ref = last or bar
+			local gp = gui.AbsolutePosition
+			btn.Position = UDim2.fromOffset(ref.AbsolutePosition.X + ref.AbsoluteSize.X + 14 - gp.X,
+				ref.AbsolutePosition.Y + ref.AbsoluteSize.Y / 2 - gp.Y)
 		end
-		task.wait(1)
+		task.wait(0.5)
 	end
 end)
