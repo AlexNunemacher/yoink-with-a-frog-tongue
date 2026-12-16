@@ -16,7 +16,8 @@
 	  present  black shape, then the real animal in its real shading; the labels
 	LEVEL 0..10 decides how much of it you get (HatchShow.Level: rarity + mutation rank + total odds). ADDS lists what each
 	level brings in NEW; LEVELS holds the lengths.
-	The animal must always be readable: see `readable`, and everything in `present` stays behind it or beside it.
+	The animal must always be readable: its look is CritterModels.ApplyMutation, and everything in `present` stays behind
+	it or beside it.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
@@ -115,44 +116,8 @@ local function reducedMotion(): boolean
 	return ok and on == true
 end
 
----------------------------------------------------------------- the animal, readable
--- 2026-12-16: glow mutations are readable everywhere now (CritterModels, applyGlow). The other mutations still get this
--- on the reveal only: lit plastic instead of see-through glass, the animal's OWN light and dark parts, a weaker lamp.
-local function readable(prize: Model, kind: string)
-	local ok, plain = pcall(CritterModels.Build, kind, CFrame.new())
-	if not ok or not plain then return end
-	local was = {}
-	for _, p in plain:GetDescendants() do
-		if p:IsA("BasePart") then table.insert(was, { p.Color, p.Material, p.Transparency }) end
-	end
-	plain:Destroy()
-	local i = 0
-	for _, p in prize:GetDescendants() do
-		if p:IsA("BasePart") then
-			i += 1
-			local o = was[i]
-			if not o then continue end -- extra bits the mutation added
-			if p.Color == o[1] and p.Material == o[2] then continue end -- eyes and other parts the mutation left alone
-			local h, s, v = p.Color:ToHSV()
-			local l = lum(o[1])
-			v = math.clamp(v * (0.6 + 0.45 * l), 0.25 + 0.3 * l, 1) -- never so dark that the shape is lost
-			p.Color = Color3.fromHSV(h, math.clamp(s * (1.15 - 0.6 * l), 0, 1), v):Lerp(o[1], 0.25)
-			if p.Material == Enum.Material.Neon then
-				-- parts that glow on the plain animal too (a gem, a flame) keep glowing
-				if o[2] ~= Enum.Material.Neon then p.Material = Enum.Material.SmoothPlastic end
-			elseif p.Material == Enum.Material.Glass then
-				p.Material, p.Reflectance = Enum.Material.SmoothPlastic, 0.08
-			end
-			p.Reflectance = math.min(p.Reflectance, 0.1)
-			p.Transparency = math.max(o[3], math.min(p.Transparency, 0.12))
-		elseif p:IsA("PointLight") then
-			p.Brightness = math.min(p.Brightness, 0.35)
-		elseif p:IsA("ParticleEmitter") then
-			p.Rate *= 0.5
-		end
-	end
-end
-
+---------------------------------------------------------------- the animal
+-- it looks exactly like the one in your pond: every mutation's look is CritterModels.ApplyMutation
 local function buildPrize(catch, kind: string, cf: CFrame): Model?
 	local ok, m = pcall(function()
 		if catch.Type == "Critter" then
@@ -1337,7 +1302,6 @@ local function run(S)
 	arrive(S)
 	-- the animal is built now, in a calm moment, so the reveal itself doesn't hitch
 	S.built = buildPrize(S.catch, S.kind, S.base)
-	if S.built and S.typ == "Critter" and S.catch.Mutation and not CritterModels.IsGlow(S.catch.Mutation) then readable(S.built, S.kind) end
 	if not S.quick then grow(S) end
 	local taken = S.level >= 10 and toad(S)
 	if not taken then

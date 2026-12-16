@@ -482,6 +482,7 @@ local function lumOf(c: Color3) return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B e
 -- colour. Neon ignores light, so there was no shading, and the dark eyes and mouth were painted over too. Now the body
 -- keeps its own lit material in the mutation's hue, lighter and darker where the animal is, the face is left alone,
 -- and only a few small accents (horns, spikes, hooves, wing tips...) are Neon: at most about a tenth of the surface.
+-- The face (FACE) keeps its own colours for EVERY mutation: the brightness test in ApplyMutation missed most eyes.
 local FACE = {}
 for _, n in { "Eye", "Eye2", "LeftEye", "RightEye", "EyeBall", "BigEye", "RedEye", "GlowEye", "Carve", "Pupil", "EyeShine",
 	"LeftEyeShine", "RightEyeShine", "Mouth", "Smile", "Grin", "LeftCheek", "RightCheek" } do FACE[n] = true end
@@ -558,11 +559,6 @@ local function applyGlow(m: Model, tint: Color3)
 	end
 end
 
--- true for the mutations that glow (their look is applyGlow)
-function CritterModels.IsGlow(name: string?): boolean
-	return name ~= nil and MUT_FAMILY[name] == "glow"
-end
-
 function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
 	local tint = name and MUTATION_COLORS[name]
 	if not tint then return end
@@ -575,6 +571,7 @@ function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
 		local eye = (l < 0.1 or l > 0.92) and p.Size.Magnitude < 1.2 -- eyes, pupils, tiny highlights
 		if eye then continue end
 		i += 1
+		if FACE[p.Name] then continue end -- after the count, so the rainbow and Neon order of the body stays the same
 		local c = tint
 		if fam == "rainbow" then
 			c = Color3.fromHSV((i * 0.13) % 1, 0.7, 1)
