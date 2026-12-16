@@ -549,6 +549,9 @@ end)
 local RunService = game:GetService("RunService")
 local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema")) -- shared "clean screen" while locked in
 local ClearView = require(ReplicatedStorage:WaitForChild("ClearView")) -- v163k: blockers fade while the gym camera films
+-- 2026-12-16 (owner: "make other objects like decor and animals invisible while in the lollipop training"): critters,
+-- bugs, power-ups, pond critters/decor, world decor and rarity tags hide while you train (same module as the grapple)
+local SceneDeclutter = require(ReplicatedStorage:WaitForChild("SceneDeclutter"))
 local ShopConfig = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local INK = Color3.fromRGB(25, 15, 35)
@@ -1311,6 +1314,7 @@ local function enter()
 	paintTop(ClientData.Get())
 	gymGui.Enabled = true
 	Cinema.Focus(true) -- hide the HUD, buttons and the big floating labels
+	SceneDeclutter.Start("Gym") -- and the critters, bugs and decor (on your screen)
 	-- the pad's floating labels would cover the lollipop: hide them while training
 	for _, b in padModel.Parent:GetDescendants() do
 		if b:IsA("BillboardGui") and b.Enabled then b:SetAttribute("GymHid", true); b.Enabled = false end
@@ -1325,6 +1329,7 @@ local function leave()
 	mustStepOff = true
 	gymGui.Enabled = false
 	Cinema.Focus(false)
+	SceneDeclutter.Stop("Gym") -- they fade back in
 	lollyStop()
 	for _, b in padModel.Parent:GetDescendants() do
 		if b:IsA("BillboardGui") and b:GetAttribute("GymHid") then b:SetAttribute("GymHid", nil); b.Enabled = true end
@@ -1354,6 +1359,7 @@ player.CharacterAdded:Connect(function()
 	if training then training = false; gymGui.Enabled = false; camera.CameraType = Enum.CameraType.Custom; Cinema.Focus(false) end
 	hidePortal(false)
 	ClearView.Stop("gym")
+	SceneDeclutter.Stop("Gym", 0) -- reset / death while training: everything back at once
 	lollyStop()
 end)
 

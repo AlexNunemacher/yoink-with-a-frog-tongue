@@ -116,7 +116,8 @@ end
 -- session 30b: while you're locked in (catching, training) EVERYTHING else hides: the HUD buttons, the
 -- 🏠 POND button, buff pills, and the big floating labels in the world (FREE! chest, shop names...).
 local hidden = {}
-local KEEP = { CatchCinema = true, GymTraining = true, Popups = true, Freecam = true, PortalPicker = false }
+-- 2026-12-16: GrappleUI stays (SceneDeclutter hides the HUD through Focus during a grapple; the ring must show)
+local KEEP = { CatchCinema = true, GymTraining = true, Popups = true, Freecam = true, PortalPicker = false, GrappleUI = true }
 local function hideHud(keepTug: boolean)
 	if #hidden > 0 then
 		-- already hidden (training -> a catch): only the tug meter may need to go

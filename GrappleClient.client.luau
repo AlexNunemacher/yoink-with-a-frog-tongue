@@ -13,6 +13,15 @@
 	  - Miss: the tongue slaps the rock below the edge, droops and snaps back; "MISSED!" and a 1.5 s wait.
 	  - Other players' grapples draw their tongue too (GrappleFx).
 	While the ring or the climb runs the player attribute GrappleUI is set locally (YoinkClient doesn't yoink then).
+2026-12-16 (owner: "When grappling up the side of the mountain, make other parts of the UI disappear, such as other
+critters and bugs" + "While doing the grapple between islands, move the camera slightly to the right or the left ...
+make other objects like decor and critters invisible" + "When trying to grapple to an area that you don't have unlocked
+yet, it pushes your camera down. Just have your camera remain the same"):
+  - from the server's OK on the ring until you land (or the miss / rock slide is over) SceneDeclutter("Grapple") hides
+    the HUD, player list, world labels, every critter / bug / power-up / decor and their tags; they fade back after
+  - islet routes: the camera swings ~13 degrees + 3 studs to the clearer side (raycast) and never sits inside rock
+  - a locked island is refused BEFORE the camera, ring or clean screen start; other refusals put the camera back
+  - dying mid-grapple gives everything back at once
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,6 +38,9 @@ local FxLayers = require(ReplicatedStorage:WaitForChild("FxLayers"))
 local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
 local ReactiveBody = require(ReplicatedStorage:WaitForChild("ReactiveBody")) -- 2026-12-15: the body reacts (grapple + rock slide)
 local Notify = require(ReplicatedStorage:WaitForChild("Notify")) -- 2026-12-15: pop-ups wait for the grapple / rock slide
+local SceneDeclutter = require(ReplicatedStorage:WaitForChild("SceneDeclutter")) -- 2026-12-16: clean screen + world
+local ClientData = require(ReplicatedStorage:WaitForChild("ClientData")) -- 2026-12-16: locked-island check
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local POSE = ReactiveBody.Poses
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local GrappleRF = remotes:WaitForChild("Grapple")
@@ -327,6 +339,44 @@ local function camEnd(face: Vector3)
 	cam.on, cam.goal = false, nil
 	camera.CameraType = Enum.CameraType.Custom
 end
+-- 2026-12-16 islet routes: the camera swings a little to one side (the side with more open air, by raycast) so the
+-- frog, the tongue and the islet are seen side-on, and it is pulled in front of any rock between it and the frog
+local SIDE_ANGLE, SIDE_SHIFT = math.rad(13), 3
+local camRay = RaycastParams.new()
+camRay.FilterType = Enum.RaycastFilterType.Exclude
+local function camExclude()
+	local list = { tongueFolder }
+	if player.Character then table.insert(list, player.Character) end
+	local y = workspace:FindFirstChild("Yoinkables")
+	if y then table.insert(list, y) end
+	camRay.FilterDescendantsInstances = list
+end
+local function pickSide(from: Vector3, toward: Vector3): number
+	camExclude()
+	local side = flat(toward - from):Cross(UP).Unit
+	local best, bestFree = 1, -1
+	for _, s in { 1, -1 } do
+		local free = 0
+		for _, o in { from + UP * 2, from + UP * 7 } do
+			local hit = workspace:Raycast(o, side * s * 16, camRay)
+			free += if hit then hit.Distance else 16
+		end
+		if free > bestFree + 0.5 then best, bestFree = s, free end
+	end
+	return best
+end
+local function sideCam(c, pos: Vector3, pivot: Vector3): Vector3
+	if not (c and c.side) then return pos end
+	local off = pos - pivot
+	local flatOff = Vector3.new(off.X, 0, off.Z)
+	local m = flatOff.Magnitude
+	if m < 0.5 then return pos end
+	local sideDir = flat(-flatOff):Cross(UP).Unit * c.side
+	local want = pivot + Vector3.new(0, off.Y, 0) + flatOff * math.cos(SIDE_ANGLE) + sideDir * (m * math.sin(SIDE_ANGLE) + SIDE_SHIFT)
+	local hit = workspace:Raycast(pivot, want - pivot, camRay)
+	if hit then want = hit.Position + (pivot - want).Unit * 0.8 end
+	return want
+end
 
 ---------------------------------------------------------------- state
 local state = "idle" -- idle | ring | climb | miss | slide
@@ -344,15 +394,25 @@ local function lock(on: boolean)
 	Notify.SetHold("Grapple", on) -- ring, climb, miss and rock slide: no "YOU CAN NOW BUY" / banners on top
 end
 
-local function finish()
+-- restoreCam: a refused grapple puts the camera back exactly where it was when you clicked
+local function finish(restoreCam: boolean?)
 	state, cur = "idle", nil
 	ringFrame.Visible, catcher.Visible = false, false
 	local _, root, hum = charParts()
 	if hum then hum.PlatformStand = false end
 	lock(false)
+	SceneDeclutter.Stop("Grapple") -- HUD, critters, bugs, decor and tags come back (no-op if never hidden)
 	if cam.on then
 		cam.on, cam.goal = false, nil
 		camera.CameraType = Enum.CameraType.Custom
+	end
+	local sv = cam.saved
+	cam.saved = nil
+	if restoreCam and sv then
+		camera.CameraType = sv.type
+		if sv.subject and sv.subject.Parent then camera.CameraSubject = sv.subject end
+		camera.FieldOfView = sv.fov
+		camera.CFrame = sv.cf
 	end
 	if root then root.Anchored = false end
 	if activeBody then activeBody:Release(0.25) activeBody = nil end
@@ -418,7 +478,7 @@ local function climb(c)
 	cam.goal = function()
 		local p = root.Position
 		local look = p:Lerp(anchor, if state == "climb" and (p - land).Magnitude > 3 then 0.35 else 0.1)
-		return CFrame.lookAt(p + outward * cam.dist * 0.75 + UP * 3 + inward:Cross(UP) * 2, look)
+		return CFrame.lookAt(sideCam(c, p + outward * cam.dist * 0.75 + UP * 3 + inward:Cross(UP) * 2, p), look)
 	end
 	local dtNow = 1 / 60
 	local prevClock = os.clock()
@@ -670,7 +730,7 @@ local function slide(c, res)
 	cam.goal = function()
 		local p = root.Position
 		local j = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * shake
-		return CFrame.lookAt(p - face * cam.dist * 0.8 + UP * 4 + j, p:Lerp(anchor, 0.4) + j)
+		return CFrame.lookAt(sideCam(c, p - face * cam.dist * 0.8 + UP * 4, p) + j, p:Lerp(anchor, 0.4) + j)
 	end
 
 	-- 1) the tongue slaps the cliff, the cliff top rumbles, first pebbles
@@ -787,9 +847,24 @@ local function startRing()
 	if not g then return end
 	local char, root = charParts()
 	if not char then return end
+	-- 2026-12-16: a locked island is refused here, before the camera, the ring or the clean screen move anything (the
+	-- server's begin still runs so its "needs X tongue" notice shows; a stale OK is cancelled at once)
+	local okData, data = pcall(ClientData.Get)
+	if okData and type(data) == "table" and not Econ.ZoneOpen(data, hill.zone) then
+		cooldownUntil = os.clock() + 1.5
+		popResult("Unlock this island first!", WHITE)
+		Sfx.Play("Fail")
+		task.spawn(function()
+			local ok, res = pcall(GrappleRF.InvokeServer, GrappleRF, "begin", g.k, workspace:GetServerTimeNow())
+			if ok and type(res) == "table" and res.ok then pcall(GrappleRF.InvokeServer, GrappleRF, "cancel", g.k) end
+		end)
+		return
+	end
 	local c = { hill = hill, g = g, k = g.k, begin = workspace:GetServerTimeNow() }
+	if hill.kind == "Route" then c.side = pickSide(root.Position, g.anchor.Position) end -- islet routes: side-on camera
 	cur, state = c, "ring"
 	button.Visible = false
+	cam.saved = { cf = camera.CFrame, type = camera.CameraType, subject = camera.CameraSubject, fov = camera.FieldOfView }
 	lock(true)
 	-- turn to the cliff, camera looks up at the cliff top
 	local face = flat(g.anchor.Position - root.Position)
@@ -801,7 +876,7 @@ local function startRing()
 		if not r then return nil end
 		local out = flat(g.anchor.Position - g.landing.Position)
 		local p = r.Position
-		return CFrame.lookAt(p + out * cam.dist * 0.75 + UP * 1.5 + out:Cross(UP) * -2, p:Lerp(g.anchor.Position, 0.55))
+		return CFrame.lookAt(sideCam(c, p + out * cam.dist * 0.75 + UP * 1.5 + out:Cross(UP) * -2, p), p:Lerp(g.anchor.Position, 0.55))
 	end
 	ringStroke.Color = WHITE
 	ring.Size = UDim2.fromScale(1.8, 1.8)
@@ -813,12 +888,13 @@ local function startRing()
 		if cur ~= c then return end
 		if ok and type(res) == "table" and res.ok then
 			if type(res.begin) == "number" then c.begin = res.begin end
+			SceneDeclutter.Start("Grapple", { hud = true }) -- the grapple is on: everything else goes until finish()
 		elseif state == "ring" and not c.sent then
 			local reason = ok and type(res) == "table" and res.reason
 			if reason == "cooldown" then cooldownUntil = os.clock() + (res.wait or 1) end
 			popResult(if reason == "locked" then "Unlock this island first!" elseif reason == "far" then "Get closer to the cliff!" else "Not now!", WHITE)
 			pcall(GrappleRF.InvokeServer, GrappleRF, "cancel", c.k)
-			finish()
+			finish(true) -- refused: the camera goes back to exactly where it was
 		end
 	end)
 end
@@ -868,11 +944,33 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if processed or state ~= "idle" then return end
 	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonY then startRing() end
 end)
+-- 2026-12-16: Studio-only test hook (automated Play checks): GrappleUI.DevGrapple:Fire("start") / Fire("release")
+if RunService:IsStudio() then
+	local dev = Instance.new("BindableEvent")
+	dev.Name = "DevGrapple"
+	dev.Event:Connect(function(what)
+		if what == "start" then startRing() elseif what == "release" then release() end
+	end)
+	dev.Parent = gui
+end
 
-player.CharacterAdded:Connect(function()
+-- 2026-12-16: dying mid-grapple gives the HUD, critters and camera back at once (the respawn does it again)
+local function watchDeath(char: Model)
+	local hum = char:WaitForChild("Humanoid", 10)
+	if not (hum and hum:IsA("Humanoid")) then return end
+	hum.Died:Connect(function()
+		if state == "idle" and not SceneDeclutter.Active("Grapple") then return end
+		local c = cur
+		if c then task.spawn(pcall, GrappleRF.InvokeServer, GrappleRF, "cancel", c.k) end
+		finish()
+	end)
+end
+if player.Character then task.spawn(watchDeath, player.Character) end
+player.CharacterAdded:Connect(function(char)
 	if cur then pcall(GrappleRF.InvokeServer, GrappleRF, "cancel", cur.k) end
 	finish()
 	tongueFolder:ClearAllChildren()
+	task.spawn(watchDeath, char)
 end)
 
 ---------------------------------------------------------------- other players' grapples
