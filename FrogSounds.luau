@@ -40,6 +40,15 @@ FrogSounds.LIST = {
 	ChainRattle = { pitch = 1, takes = { { "rbxassetid://9113763639", 0.35 }, { "rbxassetid://9113763589", 0.35 } } }, -- the padlock shakes its chains
 	LockClank = { pitch = 1, takes = { { "rbxassetid://9114842503", 0.3 } } }, -- the shackle pops open
 	ChainDrop = { pitch = 0.95, takes = { { "rbxassetid://9113760351", 0.4 }, { "rbxassetid://9113760343", 0.4 } } }, -- chains slide off and fall
+	-- 2026-12-16 egg show (HatchShow, TitanToadScene), Pro Sound Effects + APM audio from the Creator Store. Volumes
+	-- set from PlaybackLoudness against Catch / Unlock / Pop, not by ear
+	Boom = { pitch = 1, takes = { { "rbxassetid://9125484367", 0.4 }, { "rbxassetid://9125484743", 0.3 } } }, -- deep hit: burst, heartbeats (pitched up)
+	Shatter = { pitch = 1, takes = { { "rbxassetid://9114031754", 0.6 } } }, -- the shell breaks, crystals, lightning
+	Rumble = { pitch = 1, takes = { { "rbxassetid://9113220677", 0.4 } } }, -- the ground shakes while it charges
+	Riser = { pitch = 1, takes = { { "rbxassetid://1837834257", 1 } } }, -- the climb right before the burst
+	Fanfare = { pitch = 1, duck = 4, takes = { { "rbxassetid://115889148511042", 0.16 } } }, -- level 5+ reveal
+	ToadRoar = { pitch = 0.72, takes = { { "rbxassetid://9113980319", 0.8 } } }, -- the titan toad
+	EggCrack = { pitch = 1.1, takes = { { "rbxassetid://9113734496", 0.5 } } }, -- it shakes the egg
 }
 
 local folder = Instance.new("Folder")
