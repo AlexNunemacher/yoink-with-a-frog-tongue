@@ -75,7 +75,14 @@ toastStroke.Transparency = 1
 toastStroke.Parent = toast
 toast.Parent = gui
 local toastToken = 0
+-- 2026-12-15: drawn directly (it answers your click), but never on top of a scene (tongue, catch, hatch, grapple,
+-- unlock show): then it waits its turn in Notify
+local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
 local function showToast(msg: string, color: Color3)
+	if Notify.Busy() then
+		Notify.PushShow(function() showToast(msg, color); return 2.8 end, "Toast:" .. msg)
+		return
+	end
 	toastToken += 1
 	local my = toastToken
 	gui.Enabled = true -- opening a menu hides other ScreenGuis (StudMotion)
@@ -97,7 +104,7 @@ end
 	It drops in with a bounce + cash sound, the slots pop in one by one, tap it to close, it shrinks away.
 	It waits its turn in Notify (one message at a time, held while a catch / hatch / gym camera owns the screen).
 	ScreenGui "Recompenses": StudMotion never hides it, so it also shows over the Daily / Free Chest menus. ]]
-local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
+-- (Notify is required above showToast)
 local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
 local rewardGui = Instance.new("ScreenGui")
 rewardGui.Name = "Recompenses"
@@ -457,16 +464,16 @@ for i, key in Shop.LuckyOrder do
 	end
 end
 local passRow = shopList:WaitForChild("Gamepasses")
--- v163b: an 8th pass (x2 Luck) in the empty slot beside Pass_7 (row 4, right), cloned from Pass_7
+-- v163b: an 8th pass (x2 Luck) in the empty slot beside Pass_7 (row 4, right), cloned from Pass_7.
+-- 2026-12-15 (belly removed): Big Belly isn't sold any more, so x2 Luck takes its card (Pass_6, clover icon) and there
+-- are 7 cards again (ShopConfig.PassOrder). Cards past PassOrder hide.
 do
-	local p7 = passRow:FindFirstChild("Pass_7")
-	if p7 and not passRow:FindFirstChild("Pass_8") then
-		local p8 = p7:Clone()
-		p8.Name = "Pass_8"
-		p8.Position = UDim2.new(p7.Position.X.Scale, p7.Position.X.Offset + 370, p7.Position.Y.Scale, p7.Position.Y.Offset)
-		local ic = p8:FindFirstChild("Icone")
-		if ic and ICON.Lucky then ic.Image = ICON.Lucky end
-		p8.Parent = passRow
+	local p6 = passRow:FindFirstChild("Pass_6")
+	local ic = p6 and p6:FindFirstChild("Icone")
+	if ic and ICON.Lucky and Shop.PassOrder[6] == "x2Luck" then ic.Image = ICON.Lucky end
+	for i = #Shop.PassOrder + 1, 8 do
+		local card = passRow:FindFirstChild("Pass_" .. i)
+		if card then card.Visible = false end
 	end
 end
 for i, key in Shop.PassOrder do

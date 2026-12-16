@@ -197,6 +197,7 @@ require(Services:WaitForChild("TutorialService")).Start({ DataService = DataServ
 require(Services:WaitForChild("ShopService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("GrappleService")).Start({ DataService = DataService }, remotes) -- 2026-12-15: Garden grapple climb
 require(Services:WaitForChild("LeaderboardService")).Start({ DataService = DataService, PondService = PondService })
+require(Services:WaitForChild("WeatherService")).Start({ YoinkService = require(Services:WaitForChild("YoinkService")) }) -- v167: weather events every 15 min
 require(Services:WaitForChild("RareCatchService")).Start(remotes) -- 2026-12-15: global rare-catch banner (MessagingService)
 
 -- pond income, deposits and offline earnings now live in PondService (Phase 5)

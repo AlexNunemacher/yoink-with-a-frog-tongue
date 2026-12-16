@@ -434,9 +434,7 @@ task.spawn(function()
 		pillText(pg.MenuDaily.Fenetre:FindFirstChild("Minuteur"), if dailyLeft <= 0
 			then '<font color="#7CFF6B">A new reward is ready!</font>' -- v163i (owner: "change the lily pad to say reward")
 			else 'Next reward in <font color="#FFD23F">' .. Motion.Duration(dailyLeft) .. "</font>")
-		local stormIn = "in " .. Motion.Duration(FLY_STORM_EVERY - now % FLY_STORM_EVERY)
-		if eventTime then eventTime.Text = stormIn end
-		for _, t in boardTimes do t.Text = stormIn end
+		-- v167: the bottom-right pill + EventBoard now show the weather (WeatherClient); the old 4 h Fly Storm countdown is gone
 		task.wait(1)
 	end
 end)

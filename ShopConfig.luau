@@ -290,7 +290,6 @@ function ShopConfig.OwnsSkin(d, name: string): boolean
 	return false
 end
 
-
 -- Frog skins (session 33): the second tab of the Tongue Tailor. They paint your avatar as a frog: body colour,
 -- clothes hidden, big frog eyes on top of the head (ShopService dresses the character, so everyone sees it).
 -- Name "None" = your own avatar (data.FrogSkin = ""). Golden comes with the Big Frog Bundle (with the Golden tongue).

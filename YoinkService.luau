@@ -33,6 +33,13 @@ local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Climb = require(ReplicatedStorage:WaitForChild("ClimbConfig")) -- 2026-12-15: Garden grapple climb (ledge spawns + coin bonus)
 local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
+-- v167 weather events (WeatherService sets workspace.Weather / WeatherUntil; numbers in WeatherConfig)
+local Weather = require(ReplicatedStorage:WaitForChild("WeatherConfig"))
+local function weatherNow(): string?
+	local w = workspace:GetAttribute("Weather")
+	if type(w) == "string" and w ~= "" and (workspace:GetAttribute("WeatherUntil") or 0) > workspace:GetServerTimeNow() then return w end
+	return nil
+end
 local CritterModels = require(game:GetService("ReplicatedStorage"):WaitForChild("CritterModels")) -- session 35b: shared with the client (3D menu icons)
 
 local YoinkService = {}
@@ -190,7 +197,7 @@ function Entry:Destroy()
 end
 local function packEntry(e)
 	local a = e.attrs
-	return { i = e.id, t = a.Type, k = a.Kind, cf = e.cf, z = a.Zone, s = e.scale, c = a.ClimbTier, b = a.Bloom, busy = a.Busy }
+	return { i = e.id, t = a.Type, k = a.Kind, cf = e.cf, z = a.Zone, s = e.scale, c = a.ClimbTier, h = a.ClimbHill, b = a.Bloom, busy = a.Busy }
 end
 local function myEntries(player)
 	local list = {}
@@ -246,6 +253,8 @@ local function register(player, area, typ, kind, cf, extra)
 		Type = typ, Kind = kind, Id = pool.nextId,
 		Zone = if area then (area.part:GetAttribute("Zone") or 1) else 1, -- sets bug value and critter strength
 	} }, Entry)
+	-- 2026-12-15 ledge catching: everything on a climb ledge (bugs and items too) knows its ledge + hill
+	if area and area.climbTier then e.attrs.ClimbTier, e.attrs.ClimbHill = area.climbTier, area.climbHill end
 	for k, v in (extra or {}) do
 		if k == "scale" then e.scale = v elseif k == "point" then e.point = v else e.attrs[k] = v end
 	end
@@ -258,8 +267,10 @@ local function register(player, area, typ, kind, cf, extra)
 	return e
 end
 
-function spawnOne(player, area, typ)
+local flyStorm = false -- v167: a Fly Storm is on (WeatherService -> YoinkService.SetFlyStorm)
+function spawnOne(player, area, typ, storm)
 	if not pools[player] then return end
+	if storm and not flyStorm then return end -- v167: a storm bug only (re)spawns while the Fly Storm lasts
 	if typ == "Bug" then
 		local kind = "Fly"
 		if rng:NextNumber() < area.settings.GoldenChance then
@@ -268,7 +279,8 @@ function spawnOne(player, area, typ)
 			kind = weightedPick(zoneBugLists[area.part:GetAttribute("Zone") or 1] or bugList).Name
 		end
 		local cf = spreadPointIn(area, 3, math.min(area.part.Size.Y - 1, 9), player)
-		register(player, area, "Bug", kind, CFrame.new(cf.Position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+		register(player, area, "Bug", kind, CFrame.new(cf.Position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
+			if storm then { StormBug = true } else nil)
 	elseif typ == "Item" then
 		local cf = spreadPointIn(area, 3, math.min(area.part.Size.Y - 1, 7), player)
 		local kind = weightedPick(itemList).Name
@@ -303,6 +315,7 @@ end
 local function removeAndRespawn(m)
 	if not m.Parent then return end -- already gone (and already respawning)
 	local player, area, typ, pt = m.owner, m.area, m:GetAttribute("Type"), points[m.point or 0]
+	local storm = m:GetAttribute("StormBug") == true -- v167: Fly Storm extra
 	local pool = pools[player]
 	m:Destroy()
 	if not pool then return end
@@ -314,8 +327,9 @@ local function removeAndRespawn(m)
 		local r = if pt.bloom then S.BLOOM_RESPAWN elseif pt.typ == "Item" then S.ITEM_RESPAWN else S.DECOR_RESPAWN
 		task.delay(rng:NextNumber(r[1], r[2]), again, spawnPoint, pt)
 	elseif area then
+		if storm and not flyStorm then return end -- v167: storm extras stop coming back when it ends
 		local r = if typ == "Item" then S.ITEM_RESPAWN else { S.RESPAWN_MIN, S.RESPAWN_MAX }
-		task.delay(rng:NextNumber(r[1], r[2]), again, spawnOne, area, typ)
+		task.delay(rng:NextNumber(r[1], r[2]), again, spawnOne, area, typ, storm or nil)
 	end
 end
 
@@ -336,7 +350,46 @@ local function fillPool(player)
 		for _ = 1, area.settings.Items or 0 do spawnOne(player, area, "Item"); if not step() then return end end
 	end
 	for _, pt in points do spawnPoint(player, pt); if not step() then return end end
+	if flyStorm then YoinkService.AddStormBugs(player) end -- v167: joined during a Fly Storm
 end
+
+-- v167 Fly Storm (WeatherConfig.Events.FlyStorm): ExtraBugs x each area's bug count more bugs in this player's pool
+function YoinkService.AddStormBugs(player)
+	local pool = pools[player]
+	if not pool then return end
+	local extra = Weather.Events.FlyStorm.ExtraBugs or 1
+	local n = 0
+	for _, area in areas do
+		for _ = 1, math.floor((area.settings.Bugs or 0) * extra) do
+			if not flyStorm or pools[player] ~= pool then return end
+			spawnOne(player, area, "Bug", true)
+			n += 1
+			if n % 25 == 0 then task.wait() end
+		end
+	end
+end
+-- WeatherService calls this when a Fly Storm starts (true) / ends (false): extras arrive / fly off (not ones mid-tug)
+function YoinkService.SetFlyStorm(on: boolean)
+	if flyStorm == on then return end
+	flyStorm = on
+	for player, pool in pools do
+		if on then
+			task.spawn(YoinkService.AddStormBugs, player)
+		else
+			local list = {}
+			for _, e in pool.byId do
+				if e.attrs.StormBug and not e.attrs.Busy then table.insert(list, e) end
+			end
+			task.spawn(function()
+				for i, e in list do
+					e:Destroy()
+					if i % 40 == 0 then task.wait() end
+				end
+			end)
+		end
+	end
+end
+function YoinkService.FlyStormOn(): boolean return flyStorm end
 
 ---------------------------------------------------------------- tutorial progress
 -- Tutorial = last finished step (see UIController OBJECTIVES). Phase 3 handles steps 1-3.
@@ -451,6 +504,7 @@ local function luckMult(player, d): number
 		* Econ.TongueAmountLuck(d.Tongue) -- 2026-12-15: your tongue = luck (replaced the old Strength luck)
 		* (if Econ.HasPass(d, "x2Luck") then 2 else 1) -- v163b: x2 Luck pass (ShopConfig.LUCK_PASS_MULT)
 		* Econ.DexSetMult(d) -- v163h: +5% per finished Frogedex island set
+		* Weather.LuckMult(weatherNow()) -- v167: Rain / Snow x1.5
 end
 
 -- Pity (EconomyConfig.Pity): after N catches without a Rare (or better), the next catch is upgraded to a
@@ -485,8 +539,9 @@ local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation, mi
 	local info = Config.Critters[kind]
 	local mutation
 	local totalLuck = (if perfect then Config.PERFECT_MUTATION_BOOST else 1) * (luck or 1)
+	local w = weatherNow() -- v167: Rain / Snow make their own mutations x2 more likely on top
 	for _, mu in Config.Mutations do
-		if rng:NextNumber() < totalLuck / mu.OneIn then mutation = mu; break end
+		if rng:NextNumber() < totalLuck * Weather.MutationMult(w, mu.Name) / mu.OneIn then mutation = mu; break end
 	end
 	-- first-minute luck: at least the most common mutation
 	if forceMutation and not mutation then mutation = Config.Mutations[#Config.Mutations] end
@@ -496,6 +551,14 @@ local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation, mi
 		sizes = {}
 		for _, s in Config.Sizes do
 			table.insert(sizes, { Name = s.Name, Mult = s.Mult, Weight = if s.Mult > 1 then s.Weight * (1 + sizeBonus) else s.Weight })
+		end
+	end
+	-- v167 Sandstorm: Huge-or-bigger sizes x2 as likely (WeatherConfig.Events.Sandstorm)
+	if w == "Sandstorm" then
+		local base = sizes
+		sizes = {}
+		for _, s in base do
+			table.insert(sizes, { Name = s.Name, Mult = s.Mult, Weight = s.Weight * Weather.SizeWeightMult(w, s.Mult) })
 		end
 	end
 	local size = weightedPick(sizes)
@@ -573,8 +636,11 @@ local function endTug(player, won)
 		local usedLucky
 		local firstLuck = false
 		local newKind -- v163h: first time this critter was caught (Frogedex island sets)
+		local invOver = false -- 2026-12-15: more than INVENTORY_SLOTS critters in the Inventory after this catch
 		DataService.Update(player, function(d)
-			if #d.Carried >= Econ.BellyOf(d) then full = true; return end
+			-- 2026-12-15: no belly; catches go to the Inventory. Past INVENTORY_SLOTS they still land (a reminder pops),
+			-- only the save-safety cap INVENTORY_HARD_CAP refuses them
+			if #(d.Inventory or {}) >= Econ.INVENTORY_HARD_CAP then full = true; return end
 			local kind
 			kind, lucky = applyPity(d, s.kind, zone)
 			-- first-minute luck: a new frog's first critter is an Epic Koi with a mutation
@@ -610,7 +676,9 @@ local function endTug(player, won)
 			end
 			catch.Kind = kind
 			catch.Lucky = lucky or nil
-			table.insert(d.Carried, catch)
+			d.Inventory = d.Inventory or {}
+			table.insert(d.Inventory, catch)
+			invOver = #d.Inventory > Econ.INVENTORY_SLOTS
 			if not d.Frogedex[kind] then newKind = kind end
 			d.Frogedex[kind] = true
 			-- Luckiest Catch leaderboard: the rarest thing you ever caught
@@ -631,6 +699,11 @@ local function endTug(player, won)
 			task.delay(1.2, luckyRain, player, "LUCKY! +" .. FIRST_LUCK_COINS .. " COINS")
 		end
 		if newKind and catch and not full then YoinkService.DexSetCheck(player, newKind, true) end
+		if invOver and not full then
+			task.delay(1.6, function()
+				if player.Parent then remotes.Notice:FireClient(player, "📦 Inventory full! Place or sell some") end
+			end)
+		end
 		if lucky and catch then
 			task.delay(1.5, function()
 				if player.Parent then remotes.Notice:FireClient(player, "LUCKY! A " .. catch.Rarity .. " " .. catch.Name .. " was hiding in there!") end
@@ -672,6 +745,7 @@ function catchBug(player, target, auto)
 		gain *= Econ.TongueMult(d0.Evolution) -- Bullfrog x1.5 ...
 		if Econ.HasPass(d0, "x2Tongue") then gain *= 2 end
 		if (workspace:GetAttribute("SwarmUntil") or 0) > workspace:GetServerTimeNow() then gain *= Shop.SWARM_MULT end -- Fly Swarm
+		gain *= Weather.TongueMult(weatherNow()) -- v167 Fly Storm x2 (x the Fly Swarm when both: x4)
 		if player:GetAttribute("FriendBoost") then gain *= 1.5 end -- a Roblox friend is in this server (session 36)
 		gain = math.floor(gain + 0.5)
 	end
@@ -847,6 +921,13 @@ local function onYoink(player, target, stamp)
 	if (pos - root.Position).Magnitude > reach then return { ok = false, reason = "far" } end
 	if not Econ.ZoneOpen(data, target:GetAttribute("Zone") or 1) then return { ok = false, reason = "locked" } end -- v163e
 	if target:GetAttribute("Busy") then return { ok = false, reason = "taken" } end
+	-- 2026-12-15 (owner: "you can catch critters on a higher ledge from below the ledge. Don't let people do that"):
+	-- only from the same climb ledge (where you stand now, by a ray down), and only with a clear line of sight
+	local standTier, standHill = Climb.StandLedge(root.Position)
+	if not Climb.LedgeOK(standTier, standHill, target:GetAttribute("ClimbTier"), target:GetAttribute("ClimbHill")) then
+		return { ok = false, reason = "ledge" }
+	end
+	if not Climb.ClearShot(Climb.EyeOf(root), pos + Vector3.new(0, 0.5, 0)) then return { ok = false, reason = "sight" } end
 	if target:GetAttribute("Type") == "Critter" and inGym(root.Position) then return { ok = false, reason = "gym" } end
 	lastYoink[player] = now
 	remotes.YoinkFx:FireAllClients(player, pos)
@@ -976,8 +1057,10 @@ function YoinkService.Start(services, remoteFolder)
 		if not (d and root and Econ.HasAbility(d, "Belly Flop")) then return end
 		lastFlop[plr] = now
 		local near = {}
+		local st, sh = Climb.StandLedge(root.Position) -- 2026-12-15: only bugs on your own ledge
 		for _, m in myEntries(plr) do
-			if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") then
+			if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy")
+				and Climb.LedgeOK(st, sh, m:GetAttribute("ClimbTier"), m:GetAttribute("ClimbHill")) then
 				local dist = (m:GetPivot().Position - root.Position).Magnitude
 				if dist <= 16 then table.insert(near, { m = m, d = dist }) end
 			end
@@ -1093,10 +1176,14 @@ function YoinkService.Start(services, remoteFolder)
 						-- reach + MAGNET_RANGE (was + 45, enough to empty the next island from its bridge), open islands only
 						local reach = Econ.ReachOf(pdata) + MAGNET_RANGE
 						local best, bd
+						local st, sh = Climb.StandLedge(root.Position) -- 2026-12-15: same ledge + line of sight only
+						local eye = Climb.EyeOf(root)
 						for _, m in myEntries(plr) do
 							if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") and Econ.ZoneOpen(pdata, m:GetAttribute("Zone") or 1) then
 								local dist = (m:GetPivot().Position - root.Position).Magnitude
-								if dist <= reach and (not bd or dist < bd) then best, bd = m, dist end
+								if dist <= reach and (not bd or dist < bd)
+									and Climb.LedgeOK(st, sh, m:GetAttribute("ClimbTier"), m:GetAttribute("ClimbHill"))
+									and Climb.ClearShot(eye, m:GetPivot().Position + Vector3.new(0, 0.5, 0)) then best, bd = m, dist end
 							end
 						end
 						if best then
@@ -1142,10 +1229,14 @@ function YoinkService.Start(services, remoteFolder)
 					-- the moth reaches much farther than your tongue
 					local reach = Econ.ReachOf(pdata) + (if magnet then 25 else 0)
 					local best, bd
+					local st, sh = Climb.StandLedge(root.Position) -- 2026-12-15: same ledge + line of sight only
+					local eye = Climb.EyeOf(root)
 					for _, m in myEntries(plr) do
 						if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") and Econ.ZoneOpen(pdata, m:GetAttribute("Zone") or 1) then -- v163e
 							local dist = (m:GetPivot().Position - root.Position).Magnitude
-							if dist <= reach and (not bd or dist < bd) then best, bd = m, dist end
+							if dist <= reach and (not bd or dist < bd)
+								and Climb.LedgeOK(st, sh, m:GetAttribute("ClimbTier"), m:GetAttribute("ClimbHill"))
+								and Climb.ClearShot(eye, m:GetPivot().Position + Vector3.new(0, 0.5, 0)) then best, bd = m, dist end
 						end
 					end
 					if best then
@@ -1199,7 +1290,7 @@ function YoinkService.Start(services, remoteFolder)
 		local d = sa.part
 		d.Transparency, d.CanCollide, d.CanQuery, d.CanTouch = 1, false, false, false
 		if not d:GetAttribute("Zone") then d:SetAttribute("Zone", sa.zone) end
-		local area = { part = d, settings = Climb.SpawnSettings(sa.tier, sa.top), climbTier = if sa.tier > 0 then sa.tier else nil, climbTop = sa.top }
+		local area = { part = d, settings = Climb.SpawnSettings(sa.tier, sa.top), climbTier = if sa.tier > 0 then sa.tier else nil, climbTop = sa.top, climbHill = sa.hill }
 		table.insert(areas, area)
 		-- 2026-12-15: spawned per player (fillPool uses area.settings)
 	end
@@ -1217,6 +1308,8 @@ function YoinkService.Start(services, remoteFolder)
 	local function addPoint(pos, typ, zone, bloom)
 		if inNoSpawn(pos) then return end
 		local pt = { index = #points + 1, pos = pos, typ = typ, zone = zone, bloom = bloom }
+		local lk, lh = Climb.StandLedge(pos) -- 2026-12-15: a decor / item point up on a climb ledge
+		if lk > 0 then pt.ledge, pt.hill = lk, lh end
 		points[pt.index] = pt -- spawned per player (fillPool)
 	end
 	for _, d in workspace.Map:GetDescendants() do

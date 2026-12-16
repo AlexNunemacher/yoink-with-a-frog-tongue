@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local Weather = require(ReplicatedStorage:WaitForChild("WeatherConfig")) -- v167: weather buff pill
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -57,6 +58,11 @@ local KINDS = {
 	Size = { 12, "🍄", Color3.fromRGB(255, 140, 110) },
 	Offline = { 13, "🌙", Color3.fromRGB(140, 190, 255) },
 }
+-- v167: the active weather (WeatherConfig), its icon as a picture ("IMG", 4th field)
+for _, k in Weather.ORDER do
+	local e = Weather.Events[k]
+	KINDS["w" .. k] = { 0, "IMG", e.Color, e.Icon }
+end
 
 local pills = {} -- key -> { frame, label, last text }
 local function pill(key: string)
@@ -87,10 +93,10 @@ local function pill(key: string)
 	row.Padding = UDim.new(0, 3)
 	row.SortOrder = Enum.SortOrder.LayoutOrder
 	row.Parent = f
-	if k[2] == "COIN" then
+	if k[2] == "COIN" or k[2] == "IMG" then
 		local img = Instance.new("ImageLabel")
 		img.BackgroundTransparency = 1
-		img.Image = "rbxassetid://81781760189273"
+		img.Image = k[4] or "rbxassetid://81781760189273"
 		img.Size = UDim2.fromOffset(19, 19)
 		img.LayoutOrder = 0
 		img.Parent = f
@@ -125,7 +131,7 @@ local function set(key: string, text: string?, value: number?)
 	local isNew = pills[key] == nil
 	local p = pill(key)
 	local e = KINDS[key][2]
-	p.label.Text = if e == "COIN" then text else e .. " " .. text
+	p.label.Text = if e == "COIN" or e == "IMG" then text else e .. " " .. text
 	-- pop when it starts or gets bigger
 	if isNew or (value and p.value and value > p.value + 1e-6) then
 		p.scale.Scale = 1.5
@@ -175,6 +181,10 @@ while true do
 	end
 	timed("luck", player:GetAttribute("LuckUntil"), "x2 LUCK")
 	timed("swarm", workspace:GetAttribute("SwarmUntil"), "x2 TONGUE")
+	local wk = workspace:GetAttribute("Weather")
+	for _, k in Weather.ORDER do
+		timed("w" .. k, if wk == k then workspace:GetAttribute("WeatherUntil") else nil, Weather.Events[k].Short)
+	end
 	timed("speed", player:GetAttribute("SpeedUntil"), "SPEED")
 	timed("magnet", player:GetAttribute("MagnetUntil"), "AUTO-TUG")
 	set("friend", if player:GetAttribute("FriendBoost") then "FRIEND x1.5" else nil, nil)

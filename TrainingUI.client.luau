@@ -62,7 +62,14 @@ toastStroke.Transparency = 1
 toastStroke.Parent = toast
 toast.Parent = toastGui
 local toastToken = 0
+-- 2026-12-15: drawn directly (it answers your click), but never on top of a scene (tongue, catch, hatch, grapple,
+-- unlock show): then it waits its turn in Notify. The gym camera doesn't count (you buy and train right there).
+local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
 local function showToast(msg: string, color: Color3)
+	if Notify.Busy({ Gym = true }) then
+		Notify.PushShow(function() showToast(msg, color); return 2.6 end, "Toast:" .. msg)
+		return
+	end
 	toastToken += 1
 	local my = toastToken
 	toastGui.Enabled = true -- opening a menu hides other ScreenGuis (StudMotion), this one included
@@ -307,15 +314,23 @@ end
 ---------------------------------------------------------------- Coach Cricket
 local cricket = pg:WaitForChild("MenuCoachCricket"):WaitForChild("Fenetre")
 local statCards = cricket.Corps.Stats
-local NAMES = { TongueSpeed = "Tongue Speed", Stickiness = "Stickiness", JumpPower = "Jump Power", HopSpeed = "Hop Speed", BellySize = "Belly Size" }
+local NAMES = { TongueSpeed = "Tongue Speed", Stickiness = "Stickiness", JumpPower = "Jump Power", HopSpeed = "Hop Speed" }
 -- what each stat does, under its name on the card
 local WHAT = {
 	TongueSpeed = "Less wait between yoinks",
 	Stickiness = "Your tongue reaches farther",
 	JumpPower = "Jump higher",
 	HopSpeed = "Walk and hop faster",
-	BellySize = "Carry more critters at once",
 }
+-- 2026-12-15 (belly removed): Belly Size is gone, so the cards past STAT_ORDER (Stat_5) hide and the row centres
+for i = #Econ.STAT_ORDER + 1, 8 do
+	local card = statCards:FindFirstChild("Stat_" .. i)
+	if card then card.Visible = false end
+end
+do
+	local list = statCards:FindFirstChildOfClass("UIListLayout")
+	if list then list.HorizontalAlignment = Enum.HorizontalAlignment.Center end
+end
 for i, stat in Econ.STAT_ORDER do
 	local card = statCards:FindFirstChild("Stat_" .. i)
 	if not card then continue end

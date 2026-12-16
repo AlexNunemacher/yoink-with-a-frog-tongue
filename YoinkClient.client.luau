@@ -35,6 +35,9 @@ local FxLayers = require(ReplicatedStorage:WaitForChild("FxLayers")) -- v161: la
 local Pool = require(ReplicatedStorage:WaitForChild("Pool")) -- v162t: reuse the tongue + pop text instead of new ones every yoink
 local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue")) -- 2026-12-15: the one tongue for everything
 local LocalHide = require(ReplicatedStorage:WaitForChild("LocalHide")) -- hides the real critter while its puppet is pulled
+-- 2026-12-15: pop-ups ("YOU CAN NOW BUY", banners) wait from the moment the tongue goes out, not only once the tug starts
+local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
+local Climb = require(ReplicatedStorage:WaitForChild("ClimbConfig")) -- 2026-12-15: ledge catching + line of sight
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local YoinkRemote = remotes:WaitForChild("Yoink")
 local TugTap = remotes:WaitForChild("TugTap")
@@ -268,8 +271,13 @@ local function pickTarget(root: BasePart, reach: number): Instance?
 	local best, bestScore = nil, math.huge
 	local pointer = if touchOnly then camera.ViewportSize / 2 else UserInputService:GetMouseLocation()
 	local snapNow = ClientData.Get()
+	-- 2026-12-15 ledge catching (same rule as YoinkService.onYoink): only things on the climb ledge you stand on,
+	-- and (below) only one with a clear line of sight; the others are simply not aimed at
+	local standTier, standHill = Climb.StandLedge(root.Position)
+	local ranked = {}
 	local function consider(m: Instance, reach: number, bonus: number)
 		if not Econ.ZoneOpen(snapNow, m:GetAttribute("Zone") or 1) then return end -- v163e: no aiming into locked islands
+		if not Climb.LedgeOK(standTier, standHill, m:GetAttribute("ClimbTier"), m:GetAttribute("ClimbHill")) then return end
 		local pos = basePos(m)
 		local dist = (pos - root.Position).Magnitude
 		if dist > reach then return end
@@ -278,10 +286,16 @@ local function pickTarget(root: BasePart, reach: number): Instance?
 		local px = (Vector2.new(screen.X, screen.Y) - pointer).Magnitude
 		-- mouse: must be near the cursor; touch: anything on screen, nearest wins
 		local score = (if touchOnly then dist + px * 0.02 else px) + bonus
-		if (touchOnly or px < 160) and score < bestScore then best, bestScore = m, score end
+		if touchOnly or px < 160 then table.insert(ranked, { m = m, score = score, pos = pos }) end
 	end
 	for m in bobbers do
 		if m.Parent and not m:GetAttribute("Busy") then consider(m, reach, 0) end
+	end
+	table.sort(ranked, function(a, b) return a.score < b.score end)
+	local eye = Climb.EyeOf(root)
+	for i = 1, math.min(#ranked, 6) do -- best first; skip ones behind a cliff / the hill
+		local c = ranked[i]
+		if Climb.ClearShot(eye, c.pos + Vector3.new(0, 0.5, 0)) then best, bestScore = c.m, c.score break end
 	end
 	return best
 end
@@ -499,6 +513,7 @@ local function fire()
 	activeTongue = handle
 	tugTarget = m
 	tugging = true
+	Notify.SetHold("Tongue", true)
 	anneau.Visible = false
 
 	task.spawn(function()
@@ -506,6 +521,7 @@ local function fire()
 		local ok, res = pcall(YoinkRemote.InvokeServer, YoinkRemote, m:GetAttribute("Id"), stamp)
 		if not ok or type(res) ~= "table" or not res.ok then
 			tugging = false
+			Notify.SetHold("Tongue", false)
 			handle.Release()
 			local reason = type(res) == "table" and res.reason
 			if reason == "far" then popText(lastPos, "Too far!", WHITE); Sfx.Play("Fail") end
@@ -571,7 +587,8 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 	end
 	tugging = false
 	tugTarget = nil
-	Cinema.EndTug(won, catch)
+	Cinema.EndTug(won, catch) -- (a win starts the hatch, which keeps the "Catch" hold on)
+	Notify.SetHold("Tongue", false)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local at = root and root.Position + Vector3.new(0, 3, 0)
 	if not at then return end
@@ -579,7 +596,7 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 		popText(at, "It got away!", WHITE)
 		Sfx.Play("Fail")
 	elseif catch and catch.Full then
-		popText(at, "Belly full! Visit your pond", Color3.fromRGB(255, 140, 140))
+		popText(at, "Inventory full! Place or sell some", Color3.fromRGB(255, 140, 140))
 		Sfx.Play("Fail")
 	elseif type(catch) == "table" and catch.Type == "Bug" then
 		-- quick catches in a row climb in pitch: slurp, slurp, SLURP
@@ -665,4 +682,5 @@ player.CharacterAdded:Connect(function()
 		LocalHide.Release("TugPuppet")
 	end
 	Cinema.EndTug(false, nil)
+	Notify.SetHold("Tongue", false)
 end)
