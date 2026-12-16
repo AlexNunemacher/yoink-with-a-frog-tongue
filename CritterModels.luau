@@ -456,7 +456,7 @@ local MeshCritters = require(game:GetService("ReplicatedStorage"):WaitForChild("
 -- v157 (owner: "have animals with mutations visibly resemble the mutation"): a mutated critter LOOKS like its
 -- mutation everywhere it's built (pond, hand, catch hatch, Critters menu): its whole body takes the colour
 -- (eyes and other near-black / near-white bits stay), a material for the family (Golden = shiny foil,
--- Crystal = glass, Lava = glowing neon, Ghostly = see-through, Leafy = grass, Fuzzy = fabric, Rainbow = a
+-- Crystal = glass, Lava = lit in its colour with glowing bits (see glowPlan), Ghostly = see-through, Leafy = grass, Fuzzy = fabric, Rainbow = a
 -- different colour per brick...), plus a glow and a trail of sparkles / flames / bubbles / snow in its colour.
 local MUT_FAMILY = {}
 for _, n in { "Golden", "Silver", "Royal", "Ancient", "Solar", "Shiny" } do MUT_FAMILY[n] = "metal" end
@@ -478,12 +478,98 @@ local FX = {
 local function hasFx(kind, name) return table.find(FX[kind], name) ~= nil end
 local function lumOf(c: Color3) return 0.299 * c.R + 0.587 * c.G + 0.114 * c.B end
 
+-- 2026-12-16 (owner: a glow mutation was "a solid yellow blob"): the glow family used to turn every part to Neon in one
+-- colour. Neon ignores light, so there was no shading, and the dark eyes and mouth were painted over too. Now the body
+-- keeps its own lit material in the mutation's hue, lighter and darker where the animal is, the face is left alone,
+-- and only a few small accents (horns, spikes, hooves, wing tips...) are Neon: at most about a tenth of the surface.
+local FACE = {}
+for _, n in { "Eye", "Eye2", "LeftEye", "RightEye", "EyeBall", "BigEye", "RedEye", "GlowEye", "Carve", "Pupil", "EyeShine",
+	"LeftEyeShine", "RightEyeShine", "Mouth", "Smile", "Grin", "LeftCheek", "RightCheek" } do FACE[n] = true end
+local NOT_ACCENT = { "^Body$", "^Head%d?$", "^Neck%d?$", "^Leg$", "Belly", "Snout", "Muzzle", "Beak", "Lip", "Nose", "Eye", "Face", "Black" }
+local ACCENT_EACH, ACCENT_ENOUGH, ACCENT_MAX = 0.07, 0.05, 0.1 -- shares of the surface
+-- left / right and front / back pieces count as one, so accents come in matching pairs
+local function pieceName(n: string): string
+	return (n:gsub("^Leg[FB][LR]", "Leg"):gsub("^(%a-)[LR]_", "%1_"):gsub("^Halo[BFLR]$", "Halo"):gsub("^Left", ""):gsub("^Right", ""))
+end
+local function baseColor(p: BasePart): Color3 return p:GetAttribute("Base") or p.Color end
+local glowPlans = {} -- [kind] = { mean = average brightness of the plain animal, accent = { [piece name] = true } }
+local function glowPlan(m: Model)
+	local plan = glowPlans[m.Name]
+	if plan then return plan end
+	local total, sum, groups, main = 0, 0, {}, nil
+	for _, p in m:GetDescendants() do
+		if not p:IsA("BasePart") or p.Transparency >= 1 then continue end
+		local s, c = p.Size, baseColor(p)
+		local area = 2 * (s.X * s.Y + s.Y * s.Z + s.X * s.Z)
+		total += area
+		sum += area * lumOf(c)
+		if not main or area > main.area then main = { area = area, color = c } end
+		if p:GetAttribute("Keep") or FACE[p.Name] then continue end
+		local n = pieceName(p.Name)
+		local g = groups[n] or { name = n, area = 0, color = c, lit = false }
+		g.area += area
+		g.lit = g.lit or p.Material == Enum.Material.Neon
+		groups[n] = g
+	end
+	plan = { mean = sum / math.max(total, 1e-3), accent = {} }
+	local list, dark, used, smallest = {}, {}, 0, nil
+	for _, g in groups do
+		if g.lit then used += g.area continue end -- glows on the plain animal too: it stays Neon
+		local ok = true
+		for _, pat in NOT_ACCENT do ok = ok and not g.name:find(pat) end
+		if not ok then continue end
+		if not smallest or g.area < smallest.area or (g.area == smallest.area and g.name < smallest.name) then smallest = g end
+		local isDark = lumOf(g.color) < 0.25 -- dark markings (stripes) stay dark, unless there's nothing else to light up
+		if g.area <= total * ACCENT_EACH then
+			g.off = (Vector3.new(g.color.R, g.color.G, g.color.B) - Vector3.new(main.color.R, main.color.G, main.color.B)).Magnitude
+			table.insert(if isDark then dark else list, g)
+		end
+	end
+	-- the pieces whose colour stands out most from the body first
+	local function pick(from, enough)
+		table.sort(from, function(a, b) return if a.off ~= b.off then a.off > b.off else a.name < b.name end)
+		for _, g in from do
+			if used >= total * enough then break end
+			if used + g.area <= total * ACCENT_MAX then
+				used += g.area
+				plan.accent[g.name] = true
+			end
+		end
+	end
+	pick(list, ACCENT_ENOUGH)
+	pick(dark, ACCENT_ENOUGH / 2)
+	if used == 0 and smallest and smallest.area < total * 0.2 then plan.accent[smallest.name] = true end
+	glowPlans[m.Name] = plan
+	return plan
+end
+local function applyGlow(m: Model, tint: Color3)
+	local plan = glowPlan(m)
+	local h, s, v = tint:ToHSV()
+	for _, p in m:GetDescendants() do
+		if not p:IsA("BasePart") or p.Transparency >= 1 or p:GetAttribute("Keep") or FACE[p.Name] then continue end
+		if p.Material == Enum.Material.Neon or plan.accent[pieceName(p.Name)] then
+			p.Color, p.Material = tint, Enum.Material.Neon
+			continue
+		end
+		local base = baseColor(p)
+		local d = lumOf(base) - plan.mean -- lighter or darker than the rest of this animal
+		local c = Color3.fromHSV(h, math.clamp(s * (1.05 - 0.6 * d), 0, 1), v * math.clamp(0.97 + 0.6 * d, 0.55, 1))
+		p.Color = c:Lerp(base, 0.06)
+	end
+end
+
+-- true for the mutations that glow (their look is applyGlow)
+function CritterModels.IsGlow(name: string?): boolean
+	return name ~= nil and MUT_FAMILY[name] == "glow"
+end
+
 function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
 	local tint = name and MUTATION_COLORS[name]
 	if not tint then return end
 	local fam = MUT_FAMILY[name] or "metal"
+	if fam == "glow" then applyGlow(m, tint) end
 	local i = 0
-	for _, p in m:GetDescendants() do
+	for _, p in if fam == "glow" then {} else m:GetDescendants() do
 		if not p:IsA("BasePart") or p.Transparency >= 1 or p:GetAttribute("Keep") then continue end -- v163l: Keep = eyes, mouth, blush
 		local l = lumOf(p.Color)
 		local eye = (l < 0.1 or l > 0.92) and p.Size.Magnitude < 1.2 -- eyes, pupils, tiny highlights
@@ -501,7 +587,6 @@ function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
 		p.Color = c
 		if fam == "metal" then p.Material = Enum.Material.Foil; p.Reflectance = 0.2
 		elseif fam == "gem" then p.Material = Enum.Material.Glass; p.Transparency = math.max(p.Transparency, 0.12)
-		elseif fam == "glow" then p.Material = Enum.Material.Neon
 		elseif fam == "ghost" then p.Material = Enum.Material.SmoothPlastic; p.Transparency = math.max(p.Transparency, 0.4)
 		elseif fam == "ice" then p.Material = Enum.Material.Ice
 		elseif fam == "leafy" then p.Material = Enum.Material.Grass
@@ -514,7 +599,7 @@ function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
 	local light = Instance.new("PointLight")
 	light.Color = tint
 	light.Range = 7
-	light.Brightness = if fam == "glow" or fam == "space" then 1.2 else 0.6
+	light.Brightness = if fam == "space" then 1.2 else 0.6 -- a brighter lamp would wash out a lit body
 	light.Parent = body
 	local pe = Instance.new("ParticleEmitter")
 	pe.Name = "MutationFx"

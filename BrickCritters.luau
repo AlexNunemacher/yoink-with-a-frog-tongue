@@ -1846,6 +1846,7 @@ function BrickCritters.Build(kind: string, add, tint: Color3?)
 		for _, f in { "FrontSurface", "BackSurface", "LeftSurface", "RightSurface", "BottomSurface" } do part[f] = Enum.SurfaceType.Smooth end
 		part.TopSurface = if d.size.X >= 0.25 and d.size.Z >= 0.25 then Enum.SurfaceType.Studs else Enum.SurfaceType.Smooth
 		part:SetAttribute("Rig", d.rig)
+		if color ~= d.color then part:SetAttribute("Base", d.color) end -- the plain colour: CritterModels' glow look shades with it
 		if d.name == "Body" then body = part end
 	end
 	-- upright pivot 0.95 above the feet, like every other critter

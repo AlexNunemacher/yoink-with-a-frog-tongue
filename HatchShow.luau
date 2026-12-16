@@ -116,10 +116,8 @@ local function reducedMotion(): boolean
 end
 
 ---------------------------------------------------------------- the animal, readable
--- 2026-12-16 (owner: a solid yellow blob, "you can actually see it"). In the pond a "glow" mutation turns every brick to
--- Neon in almost one colour. Neon ignores light, so there's no shading at all: no legs, no face, just a flat shape.
--- On the reveal only, the same animal gets: lit plastic instead of Neon / see-through glass, the mutation's hue with the
--- animal's OWN light and dark parts kept as brightness, and a weaker lamp. The pond look (CritterModels) is untouched.
+-- 2026-12-16: glow mutations are readable everywhere now (CritterModels, applyGlow). The other mutations still get this
+-- on the reveal only: lit plastic instead of see-through glass, the animal's OWN light and dark parts, a weaker lamp.
 local function readable(prize: Model, kind: string)
 	local ok, plain = pcall(CritterModels.Build, kind, CFrame.new())
 	if not ok or not plain then return end
@@ -1339,7 +1337,7 @@ local function run(S)
 	arrive(S)
 	-- the animal is built now, in a calm moment, so the reveal itself doesn't hitch
 	S.built = buildPrize(S.catch, S.kind, S.base)
-	if S.built and S.typ == "Critter" and S.catch.Mutation then readable(S.built, S.kind) end
+	if S.built and S.typ == "Critter" and S.catch.Mutation and not CritterModels.IsGlow(S.catch.Mutation) then readable(S.built, S.kind) end
 	if not S.quick then grow(S) end
 	local taken = S.level >= 10 and toad(S)
 	if not taken then
