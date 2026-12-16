@@ -212,6 +212,10 @@ local slotBtn = slotRow and slotRow:FindFirstChild("Acheter")
 local sizeBtn = sizeRow and sizeRow:FindFirstChild("Acheter")
 if slotBtn then slotBtn.Activated:Connect(function() lodgeBuy("Slots") end) end
 if sizeBtn then sizeBtn.Activated:Connect(function() lodgeBuy("Size") end) end
+-- 2026-12-16 (UI audit): the Buy buttons are 52 tall = ~31 px on a phone; touch gets 44 px+ tap zones
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
+Responsive.MinTap(slotBtn, function() lodgeBuy("Slots") end)
+Responsive.MinTap(sizeBtn, function() lodgeBuy("Size") end)
 
 ---------------------------------------------------------------- live data
 local function refresh(snap)

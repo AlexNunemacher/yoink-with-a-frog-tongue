@@ -38,7 +38,10 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "Popups" -- StudMotion.Window keeps this one when a menu opens? no: banners hide with the HUD, that's fine
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 40
-gui.IgnoreGuiInset = true
+-- 2026-12-16 (UI audit): clear of the Roblox top bar and notches (UIResponsive.MakeSafe; it ignored the top bar, so on
+-- phones the banners and the YOU CAN NOW BUY drop-down started in the top bar row, under the Roblox buttons)
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
+Responsive.MakeSafe(gui)
 gui.Parent = pg
 local uiScale = Instance.new("UIScale")
 uiScale.Parent = gui
@@ -134,6 +137,7 @@ end
 local function closeX(head, onClose)
 	local x = button(head, "X", Color3.fromRGB(235, 70, 70), { Size = UDim2.fromOffset(44, 44), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), TextSize = 26, ZIndex = 4 })
 	x.Activated:Connect(onClose)
+	Responsive.MinTap(x, onClose) -- 2026-12-16: 44 x 0.6 = 26 px on a phone; touch gets a 44 px+ tap zone
 	return x
 end
 local function popIn(f, goalPos)
@@ -148,7 +152,7 @@ local bannerList = Instance.new("Frame")
 bannerList.Name = "Banners"
 bannerList.BackgroundTransparency = 1
 bannerList.AnchorPoint = Vector2.new(0.5, 0)
-bannerList.Position = UDim2.new(0.5, 0, 0, 92)
+bannerList.Position = UDim2.new(0.5, 0, 0, 34) -- 2026-12-16: from under the top bar now (was 92 from the screen top)
 bannerList.Size = UDim2.fromOffset(620, 300)
 bannerList.Parent = gui
 local bl = Instance.new("UIListLayout")
@@ -338,6 +342,7 @@ local function welcomeBack(earned, away)
 	label(f, "Away for " .. clockText(away), 22, Color3.fromRGB(190, 180, 220), { Size = UDim2.new(1, -40, 0, 30), Position = UDim2.fromOffset(20, 200) })
 	close = button(f, "CLAIM", GREEN, { Size = UDim2.fromOffset(220, 58), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), TextSize = 32 })
 	close.Activated:Connect(function() sound(CASH, 0.6); shut() end)
+	Responsive.MinTap(close, function() sound(CASH, 0.6); shut() end)
 	f.Parent = gui
 	popIn(f, UDim2.fromScale(0.5, 0.5))
 	sound(POP, 0.6)
@@ -385,6 +390,7 @@ local function dropdown(icon, name, price, onBuy)
 	label(f, price, 22, GOLD, { Size = UDim2.fromOffset(120, 30), Position = UDim2.fromOffset(152, 136), TextXAlignment = Enum.TextXAlignment.Left })
 	local buy = button(f, "BUY", GREEN, { Size = UDim2.fromOffset(110, 46), Position = UDim2.fromOffset(276, 128), TextSize = 28 })
 	buy.Activated:Connect(function() onBuy(); shut() end)
+	Responsive.MinTap(buy, function() onBuy(); shut() end) -- 2026-12-16: 46 x 0.6 = 28 px on a phone
 	-- timer bar
 	local bar = Instance.new("Frame")
 	bar.Size = UDim2.new(1, -32, 0, 8)
@@ -489,12 +495,22 @@ end)
 local POND_SIZE = 0.65 -- = HudEvent's HudSize, so POND and the weather button are the same height on screen
 local home = UI.Button(gui, { Name = "TeleportPond", Theme = "blue", Size = Vector2.new(170, 64), AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.new(1, -16, 1, -110), Text = "POND", TextSize = 30, Icon = "rbxassetid://113557408634141", IconSize = 0.92 }) -- Green House 1st Outline
+-- 2026-12-16 (UI audit): on touch POND is at least 46 px tall and is lifted clear of Roblox's Jump button / the
+-- thumbstick if it would reach them (UIResponsive.KeepClear moves by offset, and this gui's UIScale multiplies offsets)
+local function touchFloor(baseScale: number, s: number): number
+	return if Responsive.IsTouch() then math.max(baseScale, 46 / 64 / s) else baseScale
+end
+local function keepHomeClear(s: number)
+	local lift = Responsive.KeepClear(home)
+	if lift > 0 then home.Position -= UDim2.fromOffset(0, math.round(lift / s - lift)) end
+end
 local function placeHome()
 	local s = math.max(uiScale.Scale, 0.01)
 	local hudEvent = pg:FindFirstChild("HudEvent")
 	local ev = hudEvent and hudEvent:FindFirstChild("Evenement")
 	if not (ev and ev:IsA("GuiObject") and ev.AbsoluteSize.X > 0) then
-		home:SetAttribute("BaseScale", Hud.HudScale(POND_SIZE) / s)
+		home:SetAttribute("BaseScale", touchFloor(Hud.HudScale(POND_SIZE) / s, s))
+		keepHomeClear(s)
 		return
 	end
 	local gp, gs = gui.AbsolutePosition, gui.AbsoluteSize
@@ -502,15 +518,16 @@ local function placeHome()
 	local gap = 10
 	if ev.AnchorPoint.Y < 0.5 then
 		-- phones: same row, to the left of the weather button, and just as tall (at least 44 px to tap)
-		home:SetAttribute("BaseScale", es.Y / 64 / s)
+		home:SetAttribute("BaseScale", touchFloor(es.Y / 64 / s, s))
 		home.AnchorPoint = Vector2.new(1, 0.5)
 		home.Position = UDim2.new(1, -(gp.X + gs.X - ep.X + gap) / s, 0, (ep.Y + es.Y / 2 - gp.Y) / s)
 	else
 		-- desktop / tablet: on top of the weather button, right edges lined up
-		home:SetAttribute("BaseScale", Hud.HudScale(POND_SIZE) / s)
+		home:SetAttribute("BaseScale", touchFloor(Hud.HudScale(POND_SIZE) / s, s))
 		home.AnchorPoint = Vector2.new(1, 1)
 		home.Position = UDim2.new(1, -(gp.X + gs.X - ep.X - es.X) / s, 0, (ep.Y - gap - gp.Y) / s)
 	end
+	keepHomeClear(s)
 end
 -- the button's own size is offset px x BaseScale x the gui UIScale: its anchor point stays on the spot placed above
 task.spawn(function()

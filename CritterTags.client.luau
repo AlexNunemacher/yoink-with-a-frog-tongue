@@ -18,9 +18,18 @@ local MAX_DISTANCE = 55
 local COIN = "rbxassetid://81781760189273"
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-local holder = Instance.new("Folder")
-holder.Name = "CritterTags"
-holder.Parent = pg
+-- 2026-12-16 bug: the holder was a Folder in PlayerGui, and Roblox clears PlayerGui on every respawn (only ScreenGuis
+-- with ResetOnSpawn = false stay), so every rarity tag vanished after a death. It is a ScreenGui that survives
+-- respawns now (BillboardGuis inside it still draw on their Adornee), and the 2 s loop below re-makes the holder and
+-- the tags if anything ever removes them anyway.
+local function makeHolder(): ScreenGui
+	local h = Instance.new("ScreenGui")
+	h.Name = "CritterTags"
+	h.ResetOnSpawn = false
+	h.Parent = pg
+	return h
+end
+local holder = makeHolder()
 
 local tags = {} -- model -> BillboardGui
 
@@ -158,8 +167,12 @@ for _, m in CollectionService:GetTagged("CritterTag") do task.spawn(build, m) en
 task.spawn(function()
 	while true do
 		task.wait(2)
+		if holder.Parent ~= pg then -- 2026-12-16: the holder went away (respawn): a new one, every tag rebuilt below
+			holder = makeHolder()
+			for m in tags do drop(m) end
+		end
 		for m, bb in tags do
-			if not m.Parent then drop(m) else place(m, bb) end -- 2026-12-15: follows growing / rescaled critters
+			if not m.Parent or bb.Parent ~= holder then drop(m) else place(m, bb) end -- 2026-12-15: follows growing / rescaled critters
 		end
 		-- session 32: critters whose parts hadn't streamed in yet get their tag now
 		for _, m in CollectionService:GetTagged("CritterTag") do

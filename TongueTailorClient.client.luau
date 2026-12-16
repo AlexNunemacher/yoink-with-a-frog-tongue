@@ -20,6 +20,7 @@ local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
 local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
 local Yoink = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local SkinRemote = remotes:WaitForChild("TongueSkin", 30)
@@ -552,6 +553,8 @@ if template and not corps:FindFirstChild("Onglet_Tongue") then
 		setIcon(b, nil)
 		setText(b, t[2])
 		b.Activated:Connect(function() showTab(t[1]) end)
+		-- 2026-12-16 (UI audit): the tabs are 46 tall = ~27 px on a phone; touch gets a 44 px+ tap zone
+		Responsive.MinTap(b, function() showTab(t[1]) end)
 		tabs[t[1]] = b
 	end
 	showTab("Tongue")

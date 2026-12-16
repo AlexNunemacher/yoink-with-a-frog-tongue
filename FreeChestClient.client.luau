@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -131,20 +132,22 @@ local function checkFavorite()
 	refresh()
 end
 
-stepFav.Etat.Activated:Connect(function()
+local function favorite()
 	if favorited or claimed then return end
 	pcall(AvatarEditorService.PromptSetFavorite, AvatarEditorService, game.PlaceId, Enum.AvatarItemType.Asset, true)
-end)
+end
+stepFav.Etat.Activated:Connect(favorite)
 AvatarEditorService.PromptSetFavoriteCompleted:Connect(function(result)
 	if result == Enum.AvatarPromptResult.Success then favorited = true end
 	task.delay(0.5, checkFavorite)
 end)
 
-stepLike.Etat.Activated:Connect(function()
+local function like()
 	help.Text = "Thanks! Tap 👍 under the game's name on Roblox 💚"
-end)
+end
+stepLike.Etat.Activated:Connect(like)
 
-claimBtn.Activated:Connect(function()
+local function claim()
 	if busy or claimed then return end
 	if not favorited then
 		help.Text = "Favorite the game first! ⭐"
@@ -160,7 +163,12 @@ claimBtn.Activated:Connect(function()
 		help.Text = tostring(msg or "Try again in a moment")
 	end
 	refresh()
-end)
+end
+claimBtn.Activated:Connect(claim)
+-- 2026-12-16 (UI audit): GO / the like step are 44 tall = ~26 px on a phone; touch gets 44 px+ tap zones
+Responsive.MinTap(stepFav.Etat, favorite)
+Responsive.MinTap(stepLike.Etat, like)
+Responsive.MinTap(claimBtn, claim)
 
 local function fromData(d)
 	if d and d.FreeChestClaimed then claimed = true end

@@ -29,6 +29,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
+local GuiService = game:GetService("GuiService")
 
 local Climb = require(ReplicatedStorage:WaitForChild("ClimbConfig"))
 local ShopConfig = require(ReplicatedStorage:WaitForChild("ShopConfig"))
@@ -914,7 +915,10 @@ RunService.Heartbeat:Connect(function()
 		local vs = camera.ViewportSize
 		local x = if onScreen then math.clamp(screen.X, 90, vs.X - 90) else vs.X / 2
 		local y = if onScreen then math.clamp(screen.Y, 90, vs.Y - 160) else vs.Y * 0.4
-		ringFrame.Position = UDim2.fromOffset(x, y)
+		-- 2026-12-16 (UI audit): viewport px -> this gui's own space. The gui ignores the top bar but keeps clear of a
+		-- notch (DeviceSafeInsets), so on a notched phone it starts 44 px in and the ring sat 44 px off the anchor.
+		local o = gui.AbsolutePosition + GuiService:GetGuiInset()
+		ringFrame.Position = UDim2.fromOffset(x - o.X, y - o.Y)
 		if not c.sent and phase > 1 + Climb.RING_OVERRUN then release() end -- too late = a miss
 		return
 	end

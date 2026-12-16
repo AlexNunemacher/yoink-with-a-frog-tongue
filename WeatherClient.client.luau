@@ -238,7 +238,10 @@ RunService.RenderStepped:Connect(function()
 end)
 
 ---------------------------------------------------------------- banner (start) + plain banner (end)
-local bannerGui = UI.ScreenGui("WeatherBanner", 44, { Parent = pg, Menu = false })
+-- 2026-12-16 (UI audit): like RareCatchClient, the gui keeps clear of the Roblox top bar and notches (it ignored the
+-- top bar, so at 1024x768, on tablets and phones the banner and its WEATHER! tag started in the top bar row)
+local bannerGui = UI.ScreenGui("WeatherBanner", 44, { Parent = pg, Menu = false, IgnoreGuiInset = false,
+	ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets })
 local bscale = Instance.new("UIScale")
 bscale.Name = "WindowScale"
 bscale.Parent = bannerGui
@@ -270,7 +273,7 @@ local function showBanner(kind: string)
 	root.Name = "Banner"
 	root.BackgroundTransparency = 1
 	root.AnchorPoint = Vector2.new(0.5, 0)
-	root.Position = UDim2.new(0.5, 0, 0, 70)
+	root.Position = UDim2.new(0.5, 0, 0, 24) -- under the top bar now (was 70 from the screen top): the WEATHER! tag pokes 18 above
 	root.Size = UDim2.fromOffset(BW, BH)
 	root.Parent = bannerGui
 	local pop = Instance.new("UIScale")

@@ -179,9 +179,14 @@ end)
 
 -- 2026-12-16: same size rule as the HUD (HudButtons.HudScale), and placed just right of the hotbar's last visible slot,
 -- centred on it (was: right of the whole 5-slot bar frame, far from the one Tongue slot)
+-- 2026-12-16 (UI audit): on touch at least 46 px tall (80 x scale), and lifted clear of Roblox's Jump button / the
+-- thumbstick if it would reach them (UIResponsive.KeepClear, after it is placed)
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
 task.spawn(function()
 	while true do
-		btn:SetAttribute("BaseScale", Hud.HudScale(LUCKY_SIZE))
+		local bs = Hud.HudScale(LUCKY_SIZE)
+		if Responsive.IsTouch() then bs = math.max(bs, 46 / 80) end
+		btn:SetAttribute("BaseScale", bs)
 		local hot = pg:FindFirstChild("Hotbar")
 		local bar = hot and hot:FindFirstChild("Barre")
 		if bar and bar:IsA("GuiObject") and bar.AbsoluteSize.X > 0 then
@@ -194,6 +199,7 @@ task.spawn(function()
 			local gp = gui.AbsolutePosition
 			btn.Position = UDim2.fromOffset(ref.AbsolutePosition.X + ref.AbsoluteSize.X + 14 - gp.X,
 				ref.AbsolutePosition.Y + ref.AbsoluteSize.Y / 2 - gp.Y)
+			if btn.Visible then Responsive.KeepClear(btn) end
 		end
 		task.wait(0.5)
 	end

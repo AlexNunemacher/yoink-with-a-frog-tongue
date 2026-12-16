@@ -17,6 +17,7 @@ local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -374,7 +375,10 @@ end
 for i, stat in Econ.STAT_ORDER do
 	local card = statCards:FindFirstChild("Stat_" .. i)
 	local btn = card and card:FindFirstChild("Ameliorer")
-	if btn then btn.Activated:Connect(function() ask(btn, "Stat", stat) end) end
+	if btn then
+		btn.Activated:Connect(function() ask(btn, "Stat", stat) end)
+		Responsive.MinTap(btn, function() ask(btn, "Stat", stat) end) -- 2026-12-16: 52 tall = ~31 px on a phone
+	end
 	local eff = card and card:FindFirstChild("Prochain") and card.Prochain:FindFirstChild("Effet")
 	if eff then eff.TextScaled = true end
 end
@@ -1355,6 +1359,8 @@ local function leave()
 	camera.CameraType = savedCamType or Enum.CameraType.Custom
 end
 leaveBtn.Activated:Connect(leave)
+-- 2026-12-16 (UI audit): LEAVE is 64 tall, ~38 px on a phone; touch gets a 44 px+ tap zone that also leaves
+Responsive.MinTap(leaveBtn, leave)
 player.CharacterAdded:Connect(function()
 	if training then training = false; gymGui.Enabled = false; camera.CameraType = Enum.CameraType.Custom; Cinema.Focus(false) end
 	hidePortal(false)

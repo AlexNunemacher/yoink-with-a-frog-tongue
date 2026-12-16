@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
 local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
@@ -251,12 +252,14 @@ do
 		b.LayoutOrder = i
 		b.Parent = tabBar
 		paintBtn(b, TAB_COLORS[name])
-		b.Activated:Connect(function()
+		local function pick()
 			tab = name
 			selected = nil
 			lastSig = ""
 			if lastSnap then rebuild(lastSnap) end
-		end)
+		end
+		b.Activated:Connect(pick)
+		Responsive.MinTap(b, pick) -- 2026-12-16 (UI audit): 38 tall = ~21 px on a phone; 44 px+ tap zone on touch
 		tabBtns[name] = b
 	end
 	local function paintTabs(counts)
@@ -1123,11 +1126,13 @@ do
 	for _, tab in body.Zones:GetChildren() do
 		local z = ZONE_TABS[tab:GetAttribute("Zone") or ""]
 		if tab:IsA("GuiButton") and z then
-			tab.Activated:Connect(function()
+			local function pick()
 				if #Config.CrittersInZone(z) == 0 then return end
 				zone = z
 				rebuild(ClientData.Get())
-			end)
+			end
+			tab.Activated:Connect(pick)
+			Responsive.MinTap(tab, pick) -- 2026-12-16 (UI audit): 44 px+ tap zone on touch
 		end
 	end
 	-- Critters | All Critters tabs in the header
@@ -1137,12 +1142,14 @@ do
 		if b:IsA("GuiButton") and b:GetAttribute("Categorie") then table.insert(catTabs, b); table.insert(catBase, b.Position) end
 	end
 	for _, b in catTabs do
-		b.Activated:Connect(function()
+		local function pick()
 			if Motion.SelectTab then pcall(Motion.SelectTab, catTabs, b, 6, catBase) end
 			category = b:GetAttribute("Categorie")
 			grid.CanvasPosition = Vector2.zero -- a new tab starts at the top
 			rebuild(ClientData.Get())
-		end)
+		end
+		b.Activated:Connect(pick)
+		Responsive.MinTap(b, pick) -- 2026-12-16 (UI audit): 44 px+ tap zone on touch
 	end
 	-- Studio tests: set the attribute DevCategory ("Critters" | "All") on MenuFrogedex.Fenetre to switch tabs
 	if game:GetService("RunService"):IsStudio() then
@@ -1162,10 +1169,12 @@ do
 	-- rarity tabs (UIController also highlights them; this keeps the filter after a rebuild)
 	for _, b in fen.Onglets:GetChildren() do
 		if b:IsA("GuiButton") and b:GetAttribute("Rarete") then
-			b.Activated:Connect(function()
+			local function pick()
 				rarityFilter = b:GetAttribute("Rarete")
 				applyFilter()
-			end)
+			end
+			b.Activated:Connect(pick)
+			Responsive.MinTap(b, pick) -- 2026-12-16 (UI audit): ~24 px on a phone; shares UIController's tap zone
 		end
 	end
 

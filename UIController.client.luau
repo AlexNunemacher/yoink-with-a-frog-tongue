@@ -17,6 +17,7 @@ local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
 local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Hud = require(ReplicatedStorage:WaitForChild("HudButtons")) -- 2026-12-16: one feel for every HUD button
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: safe areas, 44 px taps
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -55,11 +56,15 @@ end
 local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 local TOUCH_BOOST = 1.3
 local camera = workspace.CurrentCamera
--- 2026-12-16: the HUD button guis keep clear of the Roblox top bar and notches (CoreUISafeInsets, was DeviceSafeInsets)
-for _, n in { "HudLeft", "HudRight", "HudEvent" } do
+-- 2026-12-16: the HUD button guis keep clear of the Roblox top bar and notches (CoreUISafeInsets, was DeviceSafeInsets).
+-- 2026-12-16 (UI audit): Tongue / Coins (HudStats) too, and IgnoreGuiInset off (with it on, CoreUISafeInsets acts
+-- like DeviceSafeInsets and the touch layout's top rows sat in the top bar row, under the Roblox buttons)
+for _, n in { "HudLeft", "HudRight", "HudEvent", "HudStats" } do
 	local g = pg:FindFirstChild(n)
-	if g and g:IsA("ScreenGui") then g.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets end
+	if g and g:IsA("ScreenGui") then Responsive.MakeSafe(g) end
 end
+-- touch: the smallest scale at which a root's smallest button is still 46 px tall (tiny phones, short side < 330 px)
+local TOUCH_MIN = { ["HudEvent.Evenement"] = 46 / 84, ["HudLeft.Panneau"] = 46 / 106, ["HudRight.Panneau"] = 46 / 84 }
 -- phones: the weather button a little bigger (0.65 -> 0.72) so it is at least 44 px tall to tap (POND matches its height)
 if TOUCH then
 	local ws = pg.HudEvent:FindFirstChild("WindowScale", true)
@@ -74,6 +79,8 @@ for _, gui in pg:GetChildren() do
 					local screen = Motion.ScreenScale()
 					-- the boost is for phones only; tablets are already big enough
 					d.Scale = size * screen * (if TOUCH and screen < 0.8 then TOUCH_BOOST else 1)
+					local floor = TOUCH and d.Parent and d.Parent.Parent and TOUCH_MIN[d.Parent.Parent.Name .. "." .. d.Parent.Name]
+					if floor then d.Scale = math.max(d.Scale, floor) end
 				end
 				apply()
 				camera:GetPropertyChangedSignal("ViewportSize"):Connect(apply)
@@ -82,13 +89,9 @@ for _, gui in pg:GetChildren() do
 	end
 end
 if TOUCH then
-	-- Tongue / Coins: top-left under Roblox's buttons (the thumbstick owns bottom-left)
-	local statsHud = pg.HudStats:FindFirstChild("Hud")
-	if statsHud then
-		statsHud.AnchorPoint = Vector2.new(0, 0)
-		statsHud.Position = UDim2.new(0, 8, 0, 48)
-	end
-	-- Fly Storm timer: top-right (Jump owns bottom-right)
+	-- Tongue / Coins: at the top (the thumbstick owns bottom-left), placed with the left menu buttons below
+	-- (2026-12-16: in the safe area now, see "touch layout of the left side" further down)
+	-- Weather button: top-right (Jump owns bottom-right)
 	local event = pg.HudEvent:FindFirstChild("Evenement")
 	if event then
 		event.AnchorPoint = Vector2.new(1, 0)
@@ -205,20 +208,42 @@ Hud.WatchBadges(pg.HudLeft)
 Hud.WatchBadges(pg.HudRight)
 local questBadge = left:FindFirstChild("Quests") and Hud.Badge(left.Quests, "QuestBadge", UDim2.new(1, -10, 0, 10))
 if questBadge then questBadge.Visible = false end
--- phones: the Tongue / Coins rows sit top-left, so the menu buttons start right under them (they were centred and
--- covered the Coins row on short screens)
+-- touch layout of the left side (2026-12-16 UI audit, [[2026-12-16 Stretched Res and Mobile UI]]; the HudLeft /
+-- HudStats guis are in the core-UI safe area, so y 6 = 6 px under the Roblox top bar):
+--   phones (short side <= 500 px): the menu buttons (2 x 2 + Daily) in the top-left corner and Tongue / Coins to their
+--     right. Stacked (stats, then buttons) the left column ran ~40 px into the thumbstick corner of a 375 px phone.
+--   tablets: Tongue / Coins top-left and the menu buttons right under them (there is room above the thumbstick).
+-- Tongue / Coins: the hidden rows above Tongue (boosts, pickups) are skipped, the Tongue row starts at y 6.
 if TOUCH then
+	local statsHud = pg.HudStats:FindFirstChild("Hud")
+	local statsScale = statsHud and statsHud:FindFirstChild("WindowScale")
+	local tongue = statsHud and statsHud:FindFirstChild("Tongue")
+	local coins = statsHud and statsHud:FindFirstChild("Coins")
 	task.spawn(function()
 		while true do
-			local coins = pg.HudStats:FindFirstChild("Coins", true)
-			if coins and coins:IsA("GuiObject") and coins.AbsoluteSize.Y > 0 then
-				local gp = pg.HudLeft.AbsolutePosition
-				left.AnchorPoint = Vector2.new(0, 0)
-				left.Position = UDim2.fromOffset(left.Position.X.Offset, coins.AbsolutePosition.Y + coins.AbsoluteSize.Y + 8 - gp.Y)
+			if statsHud and statsScale and tongue and coins and left.AbsoluteSize.Y > 0 then
+				local s = statsScale.Scale
+				local skip = tongue.Position.Y.Offset * s
+				statsHud.AnchorPoint = Vector2.zero
+				left.AnchorPoint = Vector2.zero
+				if Responsive.IsPhone() then
+					left.Position = UDim2.fromOffset(left.Position.X.Offset, 6)
+					local x = left.AbsolutePosition.X + left.AbsoluteSize.X + 10 - pg.HudStats.AbsolutePosition.X
+					statsHud.Position = UDim2.fromOffset(math.round(x - tongue.Position.X.Offset * s), math.round(6 - skip))
+				else
+					statsHud.Position = UDim2.fromOffset(8, math.round(6 - skip))
+					local gp = pg.HudLeft.AbsolutePosition
+					left.Position = UDim2.fromOffset(left.Position.X.Offset, coins.AbsolutePosition.Y + coins.AbsoluteSize.Y + 8 - gp.Y)
+				end
 			end
 			task.wait(1)
 		end
 	end)
+end
+-- the Daily Rewards bar is 84 tall: ~37 px on a phone, so touch gets a 44 px+ tap zone that opens it too
+do
+	local daily = left:FindFirstChild("DailyStreak")
+	if daily and daily:IsA("GuiButton") then Responsive.MinTap(daily, function() open("MenuDaily") end) end
 end
 local right = pg.HudRight.Panneau
 -- 2026-12-16: the settings gear 70 -> 84 px (it was 40 px on a phone, under the 44 px tap minimum)
@@ -249,6 +274,22 @@ if TOUCH then
 				local gp = pg.HudRight.AbsolutePosition
 				right.AnchorPoint = Vector2.new(1, 0)
 				right.Position = UDim2.new(1, right.Position.X.Offset, 0, ev.AbsolutePosition.Y + ev.AbsoluteSize.Y + 6 - gp.Y)
+				-- 2026-12-16 (UI audit): if a visible button / pill of the column still reaches Roblox's Jump button (short
+				-- phones), the column goes up by the overlap + 8 px (the panel frame itself is taller than its buttons)
+				local lift = 0
+				for _, z in Responsive.Reserved() do
+					if z.Name == "Jump" or z.Name == "Thumbstick" then
+						for _, c in right:GetChildren() do
+							if c:IsA("GuiObject") and c.Visible and c.AbsoluteSize.Y > 0 then
+								local r = Responsive.RectOf(c)
+								if r.Min.X < z.Rect.Max.X and z.Rect.Min.X < r.Max.X and r.Min.Y < z.Rect.Max.Y and z.Rect.Min.Y < r.Max.Y then
+									lift = math.max(lift, r.Max.Y - z.Rect.Min.Y + 8)
+								end
+							end
+						end
+					end
+				end
+				if lift > 0 then right.Position -= UDim2.fromOffset(0, math.round(lift)) end
 			end
 			task.wait(1)
 		end
@@ -273,6 +314,8 @@ do
 		hit.Parent = plus
 		hit.Activated:Connect(function() open("MenuShop") end)
 	end
+	-- 2026-12-16 (UI audit): that area was still ~40 px on a phone; touch gets a 44 px+ tap zone over it
+	if plus and plus:IsA("GuiObject") then Responsive.MinTap(plus :: GuiButton, function() open("MenuShop") end) end
 end
 
 -- buttons inside menus that open other menus
@@ -285,7 +328,11 @@ for _, n in { "BugJar" } do
 	if odds then odds.Activated:Connect(function() open("MenuOdds") end) end
 end
 local later = pg.MenuStarterPack.Fenetre.Corps:FindFirstChild("PlusTardBouton")
-if later then later.Activated:Connect(function() menus.MenuStarterPack.Close() end) end
+if later then
+	later.Activated:Connect(function() menus.MenuStarterPack.Close() end)
+	-- 2026-12-16 (UI audit): "maybe later" is 28 tall, ~16 px on a phone: 44 px+ tap zone on touch
+	Responsive.MinTap(later, function() menus.MenuStarterPack.Close() end)
+end
 -- v162c (owner: "extend the menu so the black bar is in whitespace"): the dark pill under the header moves into the
 -- body; a UIPadding pushes the body's content down by the same amount and the window grows to fit
 for menuName, pillName in { MenuCritters = "Capacite", MenuStarterPack = "Minuteur", MenuCoachCricket = "Citation" } do
@@ -341,6 +388,11 @@ local function addTip(row: GuiObject, text: string)
 	tip.AnchorPoint = Vector2.new(0, 1)
 	tip.Position = UDim2.new(0, 0, 0, -4) -- just above the row (covers the row above only while shown)
 	tip.Size = UDim2.new(1, 0, 0, 52)
+	if TOUCH then
+		-- 2026-12-16: on touch the rows sit at the top of the screen, so the tip pops just BELOW the row instead
+		tip.AnchorPoint = Vector2.new(0, 0)
+		tip.Position = UDim2.new(0, 0, 1, 4)
+	end
 	tip.BackgroundColor3 = Color3.fromRGB(22, 28, 44)
 	tip.BackgroundTransparency = 0.1
 	tip.TextColor3 = Color3.new(1, 1, 1)
@@ -387,7 +439,7 @@ do
 		local ligne = row:FindFirstChild("Ligne")
 		if coinPlus and ligne and not ligne:FindFirstChild("BoutonPlus") then
 			local plus = coinPlus:Clone()
-			for _, d in plus:GetChildren() do if d.Name == "HitPlus" then d:Destroy() end end
+			for _, d in plus:GetChildren() do if d.Name == "HitPlus" or d.Name == "TapZone" then d:Destroy() end end
 			plus.Parent = ligne
 			-- above the row's tip zone (ZIndex 19)
 			for _, d in plus:GetDescendants() do if d:IsA("GuiObject") then d.ZIndex += 20 end end
@@ -410,6 +462,7 @@ do
 			end
 			hit.Activated:Connect(go)
 			if plus:IsA("GuiButton") then plus.Activated:Connect(go) end
+			Responsive.MinTap(plus :: GuiButton, go) -- 2026-12-16: 44 px+ tap zone on touch
 		end
 	end
 end
@@ -428,12 +481,14 @@ local function paintToggles(snap)
 	end
 end
 for _, t in toggles do
-	t.Activated:Connect(function()
+	local function flip()
 		local key = t:GetAttribute("Reglage")
 		local snap = ClientData.Get()
 		ClientData.SetSetting(key, not snap.Settings[key])
 		paintToggles(snap)
-	end)
+	end
+	t.Activated:Connect(flip)
+	Responsive.MinTap(t, flip) -- 2026-12-16 (UI audit): 46 tall = ~27 px on a phone; 44 px+ tap zone on touch
 end
 
 ---------------------------------------------------------------- frogedex rarity filter
@@ -452,7 +507,12 @@ do
 			end
 		end
 	end
-	for _, b in tabs do b.Activated:Connect(function() choose(b) end) end
+	for _, b in tabs do
+		b.Activated:Connect(function() choose(b) end)
+		-- 2026-12-16 (UI audit): the rarity tabs are ~24 px tall on a phone; touch gets a 44 px+ tap zone (CollectionUI
+		-- adds its own filter to the same zone)
+		Responsive.MinTap(b, function() choose(b) end)
+	end
 	if fen.Onglets:FindFirstChild("Onglet_All") then choose(fen.Onglets.Onglet_All) end
 end
 
