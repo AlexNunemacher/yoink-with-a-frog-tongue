@@ -3,17 +3,23 @@
 	The Celestial Kingdom's climb hill (Zone 15), the same climb as the Garden: 4 grapples, 4 ledges (the 4th is the summit),
 	3 critters per ledge. Brief: vault Systems/Island Climb Hills.md.
 	Note: the last island: no exit route, so the hill sits straight across from the arrival.
-	Island agent: fill Theme, Layout, Grapples, Tiers, SpawnAreas; then in Studio Edit run ServerStorage.ClimbHillTools
-	Build / MoveShop / MovePortal / Validate (see its header) and set Enabled = true once Validate ends with OK.
+	2026-12-16: a white-marble Dolomite massif at dawn (research: References/2026-12-16 Celestial Hill.md). Art built in
+	Blender (Art/IslandHills/Celestial/celestial_hill.py, asset 91301171278717): sheer pale marble walls with wavy plan
+	lines, vertical fluting and horizontal bedding (white / pearl / cream, blush and honey higher up = the dawn alpenglow,
+	thin gold veins), a scree apron at the foot, meadow ledges with white blossom trees, marble boulders and cloud puffs,
+	a faceted peak crown wrapping the summit, a gold-domed shrine on top; gilded pads and anchor posts at every grapple.
+	Colliders = the ledge prisms cut into ~10-stud cells (precise collision, look = hitbox where a frog can touch it);
+	ClimbHillJumpGuard = invisible walls round the hill side of the rim (floor - 2 .. floor + 230).
+	Layout: shop compass 194, portal 229, hill 254 -> 74; ground spawn boxes in the east of the ground half.
 ]]
 return {
 	Name = "Celestial",
 	Zone = 15,
-	Enabled = false, -- the game skips this hill until true
+	Enabled = true, -- the game skips this hill until true
 	Art = { "Map", "Future", "Zone15_Placeholder", "ClimbHill" }, -- HillMesh (look) + Colliders (invisible solids) + markers
 	JumpGuard = { "Map", "Future", "Zone15_Placeholder", "ClimbHillJumpGuard" }, -- invisible anti-jump walls, BESIDE Art
 	FootLabel = nil, -- the sign at the hill foot; nil = ClimbConfig.FOOT_LABEL ("What's up there? Grapple up!")
-	Theme = "", -- the biome hill you researched (island agent); island decor now: CelestialIsland + CelestialDecor
+	Theme = "white-marble Dolomite massif at dawn (References/2026-12-16 Celestial Hill.md)",
 	Odds = nil, -- nil = the Garden's ledge odds shifted by the island curve (ClimbConfig.OddsRow); set only to override
 	TopOdds = nil,
 
@@ -29,18 +35,31 @@ return {
 	-- where things go (compass degrees round the hub; Dist = studs out from the hub)
 	Layout = {
 		HillSector = { From = 254, To = 74 }, -- clockwise From -> To: the hill's half of the island
-		Shop = nil, -- suggested { Compass = 194, Dist = 62 } (now 323); move it with ClimbHillTools.MoveShop
-		Portal = nil, -- suggested { Compass = 229, Dist = 72 } (now 4); move it with ClimbHillTools.MovePortal
+		Shop = { Compass = 194, Dist = 62 },
+		Portal = { Compass = 229, Dist = 72 },
 	},
 	-- markers (ClimbHillTools.Build writes them into Art; positions are part centres, like the Garden's)
 	Grapples = {
-		-- [k] = { Start = Vector3 (pad centre, 0.5 over the floor below the cliff), Anchor = Vector3 (the 2-stud lip /
-		-- branch the tongue latches), Landing = Vector3 (pad centre, 0.5 over ledge k) }, k = 1..4
+		-- [k] = { Start = pad centre 0.5 over the floor below the cliff, Anchor = the gilded post at the lip the tongue
+		-- latches, Landing = pad centre 0.5 over ledge k }
+		[1] = { Start = Vector3.new(403.665, 996.24, 287.79), Anchor = Vector3.new(402.149, 1027.74, 293.077), Landing = Vector3.new(398.704, 1027.24, 305.093) },
+		[2] = { Start = Vector3.new(457.601, 1027.24, 318.042), Anchor = Vector3.new(462.888, 1058.74, 319.558), Landing = Vector3.new(474.904, 1058.24, 323.004) },
+		[3] = { Start = Vector3.new(478.924, 1058.24, 337.337), Anchor = Vector3.new(477.408, 1089.74, 342.624), Landing = Vector3.new(473.962, 1089.24, 354.64) },
+		[4] = { Start = Vector3.new(458.106, 1089.24, 363.96), Anchor = Vector3.new(452.819, 1120.74, 362.444), Landing = Vector3.new(440.803, 1120.24, 358.999) },
 	},
 	Tiers = {
-		-- [k] = { CFrame = CFrame (ledge k floor + 4, turned with the ledge), Size = Vector3.new(width, 14, depth) }
+		-- [k] = { CFrame = ledge k floor + 4, turned with the massif, Size = width, 14, depth }
+		[1] = { CFrame = CFrame.new(421.248, 1030.74, 313.228) * CFrame.Angles(0, -0.27925, 0), Size = Vector3.new(87.401, 14, 29.931) },
+		[2] = { CFrame = CFrame.new(505.884, 1061.74, 337.277) * CFrame.Angles(0, -0.27925, 0), Size = Vector3.new(95.348, 14, 29.485) },
+		[3] = { CFrame = CFrame.new(492.183, 1092.74, 371.495) * CFrame.Angles(0, -0.27925, 0), Size = Vector3.new(87.432, 14, 53.9) },
+		[4] = { CFrame = CFrame.new(431.571, 1123.74, 346.75) * CFrame.Angles(0, -0.27925, 0), Size = Vector3.new(50.847, 14, 35.112) },
 	},
 	SpawnAreas = {
 		-- [0..4] = { CFrame, Size }: [0] the hill foot on the island floor (2 critters), [1..4] ledges + summit (3 each)
+		[0] = { CFrame = CFrame.new(457.73, 1002.74, 284.27) * CFrame.Angles(0, -0.27925, 0), Size = Vector3.new(26, 14, 13) }, -- the hill foot (island floor)
+		[1] = { CFrame = CFrame.new(425.698, 1033.74, 312.535) * CFrame.Angles(0, -0.27925, 0), Size = Vector3.new(40, 14, 17) },
+		[2] = { CFrame = CFrame.new(510.427, 1064.74, 336.311) * CFrame.Angles(0, -0.27925, 0), Size = Vector3.new(48, 14, 16) },
+		[3] = { CFrame = CFrame.new(495.422, 1095.74, 370.499) * CFrame.Angles(0, -0.27925, 0), Size = Vector3.new(42, 14, 28) },
+		[4] = { CFrame = CFrame.new(433.912, 1126.74, 341.938) * CFrame.Angles(0, -0.27925, 0), Size = Vector3.new(26, 14, 9) }, -- the summit
 	},
 }
