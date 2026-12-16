@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
 
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 local fen = pg:WaitForChild("MenuDaily"):WaitForChild("Fenetre")
@@ -193,7 +194,7 @@ for i in Shop.Daily do
 	local card = days:FindFirstChild("Jour_" .. i)
 	local btn = card and card:FindFirstChild("Bouton")
 	if btn then
-		btn.Activated:Connect(function()
+		local function claim()
 			local snap = ClientData.Get()
 			if busy or not snap then return end
 			local ready, today = state(snap)
@@ -201,17 +202,21 @@ for i in Shop.Daily do
 			busy = true
 			pcall(function() ClaimDaily:InvokeServer() end)
 			busy = false
-		end)
+		end
+		btn.Activated:Connect(claim)
+		Responsive.MinTap(btn, claim) -- 2026-12-16: the 32 px CLAIM button is ~19 px on a phone; 44 px tap zone on touch
 	end
 end
 local ClaimQuest = remotes:WaitForChild("ClaimQuest", 30)
 for i, card in playCards do
-	card.Bouton.Activated:Connect(function()
+	local function claim()
 		if busy or not ClaimQuest then return end
 		busy = true
 		pcall(function() ClaimQuest:InvokeServer("Play", i) end)
 		busy = false
-	end)
+	end
+	card.Bouton.Activated:Connect(claim)
+	Responsive.MinTap(card.Bouton, claim)
 end
 
 -- the new cards' sunbursts turn like the others

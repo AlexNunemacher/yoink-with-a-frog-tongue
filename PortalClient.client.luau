@@ -13,6 +13,7 @@ local pg = player:WaitForChild("PlayerGui")
 local MovementConfig = require(ReplicatedStorage:WaitForChild("MovementConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Travel = remotes:WaitForChild("Travel", 30)
 
@@ -50,23 +51,31 @@ gui.DisplayOrder = 40
 gui.Enabled = false
 gui.Parent = pg
 local scale = Instance.new("UIScale"); scale.Parent = gui
-local function rescale()
-	local v = workspace.CurrentCamera.ViewportSize
-	-- 2026-12-15: also fit the (up to 620 px) list window inside short phone screens (was cut off at 375 px tall)
-	scale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720, (v.Y - 80) / 620), 0.45, 1.2)
-end
-rescale()
-workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 
 local n = #MovementConfig.Travel
+local FULL_H = math.min(86 + n * 66, 620) -- v158: 15 places -> the list scrolls
 local win = Instance.new("Frame")
 win.AnchorPoint = Vector2.new(0.5, 0.5)
 win.Position = UDim2.fromScale(0.5, 0.5)
-win.Size = UDim2.fromOffset(440, math.min(86 + n * 66, 620)) -- v158: 15 places -> the list scrolls
+win.Size = UDim2.fromOffset(440, FULL_H)
 win.BackgroundColor3 = Color3.fromRGB(34, 30, 52)
 corner(win, 18)
 stroke(win, INK, 4, true)
 win.Parent = gui
+local function rescale()
+	local v = workspace.CurrentCamera.ViewportSize
+	-- 2026-12-15: also fit the (up to 620 px) list window inside short phone screens (was cut off at 375 px tall)
+	local s = math.clamp(math.min(v.X / 1280, v.Y / 720, (v.Y - 80) / 620), 0.45, 1.2)
+	-- 2026-12-16 (stretched res / mobile audit): on a phone that made the rows 27 px tall. On touch the rows stay
+	-- >= 44 px (0.78 x 58) and the window gets shorter instead (its list scrolls); it always fits the safe screen.
+	if Responsive.IsTouch() then s = math.max(s, 0.78) end
+	local safe = Responsive.SafeArea()
+	s = math.max(0.3, math.min(s, (safe.Width - 16) / 440))
+	scale.Scale = s
+	win.Size = UDim2.fromOffset(440, math.clamp(math.floor((safe.Height - 16) / s), 86 + 66, FULL_H))
+end
+rescale()
+Responsive.Changed(rescale)
 local head = Instance.new("Frame")
 head.Size = UDim2.new(1, 0, 0, 62)
 head.BackgroundColor3 = Color3.fromRGB(150, 90, 255)
@@ -150,6 +159,7 @@ end
 local busy = false
 local function close() gui.Enabled = false end
 x.Activated:Connect(close)
+Responsive.MinTap(x, close) -- touch: the 46 px X is ~36 px on a phone
 for key, r in rows do
 	r.button.Activated:Connect(function()
 		if busy then return end

@@ -181,6 +181,8 @@ do
 	scale.Parent = btn
 	local baseScale = 1
 	local camera = workspace.CurrentCamera
+	local UIS = game:GetService("UserInputService")
+	local touch = UIS.TouchEnabled and not UIS.KeyboardEnabled
 	-- would Equip Best put at least one Inventory critter in the pond? (same rule as PondService: top N by coins/s)
 	local function improves(snap): boolean
 		local inv = snap and snap.Inventory or {}
@@ -211,6 +213,8 @@ do
 		local pulse = if snap and snap.Tutorial == 3 then 1 + 0.06 * math.sin((os.clock() - t0) * 6) else 1
 		local v = camera.ViewportSize
 		baseScale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1)
+		-- 2026-12-16 (mobile audit): at least 45 px tall on touch (0.6 x 62 = 37 px on a phone)
+		if touch then baseScale = math.max(baseScale, 0.72) end
 		if not busy then scale.Scale = baseScale * pulse end
 	end)
 	task.spawn(function()

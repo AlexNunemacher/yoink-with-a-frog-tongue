@@ -18,6 +18,7 @@ local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
 
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 local gui = pg:WaitForChild("MenuQuests", 30)
@@ -130,12 +131,14 @@ for i, reward in Shop.QuestRewards do
 		e.Parent = icon
 	end
 	cards[i] = card
-	card.Bouton.Activated:Connect(function()
+	local function claim()
 		if busy or not ClaimQuest then return end
 		busy = true
 		pcall(function() ClaimQuest:InvokeServer("Quest", i) end)
 		busy = false
-	end)
+	end
+	card.Bouton.Activated:Connect(claim)
+	Responsive.MinTap(card.Bouton, claim) -- 2026-12-16: the 32 px CLAIM is ~19 px on a phone; 44 px tap zone on touch
 end
 corps.Size = UDim2.fromOffset(corps.Size.X.Offset, rTop + 34 + cardH + 12)
 local lisere = fen:FindFirstChild("LisereCorps")

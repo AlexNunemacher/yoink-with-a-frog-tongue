@@ -30,7 +30,10 @@ local SIZE_COLOR = RGB(130, 225, 255) -- the reveal's odds blue
 local ODDS_COLOR = RGB(255, 222, 80)
 local STAY = 6.5
 
-local gui = UI.ScreenGui("RareCatchGlobal", 45, { Parent = pg, Menu = false })
+-- 2026-12-16 (stretched res / mobile audit): the banner lives below the Roblox top bar and clear of notches. At 5:4,
+-- 1024x768 and on phones its star + GLOBAL tag used to start inside the top bar row, under the Roblox buttons.
+local gui = UI.ScreenGui("RareCatchGlobal", 45, { Parent = pg, Menu = false, IgnoreGuiInset = false,
+	ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets })
 local scale = Instance.new("UIScale")
 scale.Name = "WindowScale"
 scale.Parent = gui
@@ -123,7 +126,7 @@ local function show(p)
 	root.Name = "Banner"
 	root.BackgroundTransparency = 1
 	root.AnchorPoint = Vector2.new(0.5, 0)
-	root.Position = UDim2.new(0.5, 0, 0, 70)
+	root.Position = UDim2.new(0.5, 0, 0, 24) -- the GLOBAL tag pokes 16 above: 8 px under the top bar
 	root.Size = UDim2.fromOffset(W, H)
 	root.Parent = gui
 	local pop = Instance.new("UIScale")

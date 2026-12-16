@@ -252,6 +252,17 @@ do
 		local air = airborne(hum)
 		if air and not jumpHeld(hum) then releasedInAir = true end
 		btn.Visible = touch and air and not flopping and os.clock() - lastFlop >= 5 and has("Belly Flop")
+		if btn.Visible then
+			-- 2026-12-16 (mobile audit): FLOP used to sit on top of the YOINK button on phones and tablets; it now
+			-- sits just left of YOINK, at the same height (wherever the HUD scale puts YOINK)
+			local hm = gui.Parent and gui.Parent:FindFirstChild("HudMobile")
+			local yk = hm and hm:FindFirstChild("Yoink", true)
+			if yk and yk:IsA("GuiObject") and yk.AbsoluteSize.X > 0 then
+				local a, s, o = yk.AbsolutePosition, yk.AbsoluteSize, gui.AbsolutePosition
+				btn.AnchorPoint = Vector2.new(1, 0.5)
+				btn.Position = UDim2.fromOffset(a.X - 14 - o.X, a.Y + s.Y / 2 - o.Y)
+			end
+		end
 		if not air and hum:GetState() ~= Enum.HumanoidStateType.Physics then
 			if flopping then
 				flopping = false
