@@ -8,8 +8,8 @@
 	                the server answers "You must be near your pond!".
 	                Tags: ✓ = swimming in your pond, 🔒 = favorite (never sold or swapped out).
 	  MenuFrogedex: every critter per zone. Unknown ones show "???". Tap one for its details.
-	                2026-12-16: All Critters tab (where the old pond-buff tab was): every critter of every island in one
-	                scrolling grid, island order then rarity; caught = normal 3D icon, not caught = black silhouette.
+	                2026-12-16: Bugs tab (where the old pond-buff tab was, then All Critters): every bug and power-up
+	                pickup with its spinning 3D model, what it gives, where it spawns and its share of the pickups.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -610,7 +610,7 @@ do
 	local ZONE_TABS = { Pond = 1, Garden = 2, Farm = 3, Jungle = 4, Safari = 5, Arctic = 6, -- v158: + the 9 new islands (Zones is a scrolling list now)
 		Desert = 7, Haunted = 8, Reef = 9, Dino = 10, Circus = 11, Volcano = 12, Sakura = 13, Cosmic = 14, Celestial = 15 }
 	local zone = 1
-	local category = "Critters" -- or "All" (2026-12-16: every critter of every island)
+	local category = "Critters" -- or "Bugs" (2026-12-16: every bug and power-up pickup)
 	local recompense = detail:FindFirstChild("Recompense") -- 2026-12-15: now the "Frogedex 40 / 119 · Sets 2 / 15" line
 	if recompense then recompense.Visible = false end
 
@@ -846,13 +846,22 @@ do
 
 	local RANK = {}
 	for i, r in Config.RARITY_ORDER do RANK[r] = i end
-	-- 2026-12-16 (owner: "replace the decor tab with a critters tab that shows all of the critters"): the All Critters
-	-- tab lists every critter, island by island, in the same order as the island tabs (CrittersInZone)
-	local allNames, allZone = {}, {}
-	for z = 1, math.max(#Econ.Zones, #Config.ZONE_NAMES) do
-		for _, n in Config.CrittersInZone(z) do
-			if not allZone[n] then table.insert(allNames, n); allZone[n] = z end
-		end
+	-- 2026-12-16 (owner: "replace the All Critters menu with a menu that shows all of the bugs. All of the flies, the speed
+	-- flies, the magnet moths, the bugs"): the Bugs tab lists every bug (YoinkConfig.BUG_ORDER), then every power-up
+	-- (YoinkConfig.Items). Bug catches are not saved per kind, so every card shows as discovered.
+	local ITEM_ORDER = { "LuckyClover", "SpeedyFly", "MagnetMoth", "StickyHoney", "CoinBag" }
+	local bugEntries = {} -- { typ = "Bug" | "Item", kind }
+	for _, k in Config.BUG_ORDER or {} do
+		if Config.Bugs[k] then table.insert(bugEntries, { typ = "Bug", kind = k }) end
+	end
+	for k in Config.Bugs do
+		if not table.find(Config.BUG_ORDER or {}, k) then table.insert(bugEntries, { typ = "Bug", kind = k }) end
+	end
+	for _, k in ITEM_ORDER do
+		if Config.Items[k] then table.insert(bugEntries, { typ = "Item", kind = k }) end
+	end
+	for k in Config.Items do
+		if not table.find(ITEM_ORDER, k) then table.insert(bugEntries, { typ = "Item", kind = k }) end
 	end
 	local rarityFilter = "All"
 	local cards = {}
@@ -893,13 +902,13 @@ do
 			if tag then tag.Visible = on end
 		end
 	end
-	-- the "Earns ..." line: coins/s for critters (isBuff: a long buff text that shrinks to fit the panel)
-	local function setEarns(text: string, isBuff: boolean)
+	-- the "Earns ..." line: coins/s for critters (isBuff: a long text that shrinks to fit the panel; label: own word)
+	local function setEarns(text: string, isBuff: boolean, label: string?)
 		local infos = detail:FindFirstChild("Infos")
 		local rev = infos and infos:FindFirstChild("Revenu")
 		if not rev then return end
 		local avant, piece, val = rev:FindFirstChild("Avant"), rev:FindFirstChild("Piece"), rev:FindFirstChild("Valeur")
-		if avant then avant.Text = if isBuff then "Buff:" else "Earns" end
+		if avant then avant.Text = label or (if isBuff then "Buff:" else "Earns") end
 		if piece then piece.Visible = not isBuff end
 		if val and val:IsA("TextLabel") then
 			val.Text = text
@@ -937,44 +946,139 @@ do
 		setEarns(Econ.Short(Econ.CritterRate(c.Zone, c.Rarity)) .. "/s", false)
 	end
 
-	-- All Critters: ~120 cards, so a card only gets its emoji (= its spinning 3D icon, DuckAnimator) once it is near the
-	-- rows you can see; the rest wait in `pending` until you scroll to them. Rows come from the grid's fixed size.
-	local pending = {} -- card -> emoji text still to set
-	local CELL_H = 112 + 8
-	local COLS = math.max(1, math.floor((grid.Size.X.Offset - 4) / (104 + 8)))
-	local function revealNear()
-		if next(pending) == nil then return end
-		local viewH = math.max(grid.AbsoluteSize.Y, grid.Size.Y.Offset, 200)
-		local top, bottom = grid.CanvasPosition.Y - viewH, grid.CanvasPosition.Y + viewH * 2
-		local i = 0
-		for _, card in cards do
-			if card.Visible then
-				local y = (i // COLS) * CELL_H
-				i += 1
-				local txt = pending[card]
-				if txt and y + CELL_H >= top and y <= bottom then
-					pending[card] = nil
-					setText(card:FindFirstChild("Emoji"), txt)
-				end
-			end
-		end
-	end
-	grid:GetPropertyChangedSignal("CanvasPosition"):Connect(revealNear)
-
+	-- the rarity filter: bugs have rarities; power-ups (Rarete "Item") only show under All
 	local function applyFilter()
 		for _, card in cards do
 			card.Visible = rarityFilter == "All" or card:GetAttribute("Rarete") == rarityFilter
 		end
-		revealNear()
 	end
 
-	-- the rarity (left) and island (right) strip along the top of an All Critters card
-	local ISLAND_SHORT = {}
-	for nm, z in ZONE_TABS do ISLAND_SHORT[z] = nm end
-	local function islandName(z: number): string
-		local full = Config.ZONE_NAMES[z] or ""
-		return if #full <= 8 then full else (ISLAND_SHORT[z] or full)
+	---------------------------------------------------------------- Bugs tab: numbers from YoinkConfig
+	local SP = Config.Spawning or {}
+	local ITEM_SHARE = SP.ITEM_SHARE or 0
+	local GOLDEN = (SP.Default and SP.Default.GoldenChance) or 0
+	local PER = SP.PICKUPS_PER_CRITTER or 2
+	local function bugWeight(zoneOnly: number?): number -- the usual bugs + one island's themed bugs (YoinkService odds)
+		local w = 0
+		for _, b in Config.Bugs do
+			if b.Weight > 0 and (not b.Zone or b.Zone == zoneOnly) then w += b.Weight end
+		end
+		return math.max(w, 0.001)
 	end
+	local itemWeight = 0
+	for _, it in Config.Items do itemWeight += it.Weight or 0 end
+	local function secs(s: number): string
+		return if s >= 60 and s % 60 == 0 then (s // 60) .. " min" else s .. " s"
+	end
+	local function pct(x: number): string
+		local p = x * 100
+		return (if p >= 10 then tostring(math.floor(p + 0.5)) elseif p >= 1 then ("%.1f"):format(p) else ("%.2f"):format(p)) .. "%"
+	end
+	-- what one pickup gives: short (card) and long (detail panel)
+	local function bugGives(e): (string, string)
+		if e.typ == "Bug" then
+			local b = Config.Bugs[e.kind]
+			local n = math.floor(b.Gain * (if Econ.BugGain then Econ.BugGain(b.Zone or 1) else 1) + 0.5)
+			local t = "+" .. Econ.Short(n) .. " tongue"
+			return t, t .. (if b.Zone then "" else " (more on later islands)")
+		end
+		local it = Config.Items[e.kind]
+		local s = it.Seconds or 0
+		if e.kind == "LuckyClover" then
+			local m = Config.LUCKY_CLOVER_MULT or 2
+			return ("x%g luck %s"):format(m, secs(s)), ("Mutations x%g as likely for %s"):format(m, secs(s))
+		elseif e.kind == "SpeedyFly" then
+			local m = Config.SPEEDY_FLY_MULT or 1.6
+			return ("x%g speed %s"):format(m, secs(s)), ("Run x%g faster for %s"):format(m, secs(s))
+		elseif e.kind == "MagnetMoth" then
+			return "Auto-tug " .. secs(s), "Tugs nearby bugs in for you for " .. secs(s)
+		elseif e.kind == "StickyHoney" then
+			return "Free catch", "Your next catch wins itself, no pulling"
+		elseif e.kind == "CoinBag" then
+			return secs(s) .. " of coins", ("%s of your pond income (at least %d coins)"):format(secs(s), Config.COIN_BAG_MIN or 50)
+		end
+		return it.Display or e.kind, it.Display or e.kind
+	end
+	-- where it spawns, and its share of all the pickups there (YoinkService: ITEM_SHARE power-ups, GoldenChance, weights)
+	local function bugWhere(e): (string, string)
+		local everywhere = ("every island, %d round each critter"):format(PER)
+		if e.typ == "Item" then
+			return everywhere, pct(ITEM_SHARE * (Config.Items[e.kind].Weight or 0) / math.max(itemWeight, 0.001)) .. " of pickups"
+		end
+		local b = Config.Bugs[e.kind]
+		local bugs = 1 - ITEM_SHARE
+		if b.Weight <= 0 then -- the Golden Fly: its own roll (GoldenChance)
+			return everywhere, pct(bugs * GOLDEN) .. " of pickups"
+		end
+		if b.Zone then
+			return ("%s only, %d round each critter"):format(Config.ZONE_NAMES[b.Zone] or "?", PER),
+				pct(bugs * (1 - GOLDEN) * b.Weight / bugWeight(b.Zone)) .. " of pickups there"
+		end
+		return everywhere, pct(bugs * (1 - GOLDEN) * b.Weight / bugWeight(nil)) .. " of pickups (Lily Marsh)"
+	end
+
+	-- the real in-game model (YoinkableModels, the same builder as the world's bugs and power-ups), spinning: the model
+	-- stays still and the camera circles it, like DuckAnimator's critter icons (smooth, only while this tab is open)
+	local YoinkableModels = require(ReplicatedStorage:WaitForChild("YoinkableModels"))
+	local bugIcons = {} -- ViewportFrame -> { cam, base }
+	local function setBugIcon(holder: GuiObject, label: GuiObject?, e)
+		local old = holder:FindFirstChild("Vue3D")
+		if old then old:Destroy() end
+		local ok, m = pcall(YoinkableModels.Build, { t = e.typ, k = e.kind, cf = CFrame.new() })
+		if not ok or typeof(m) ~= "Instance" then m = nil end
+		if label and label:IsA("GuiObject") then
+			label.Visible = m == nil
+			if m == nil then
+				local info = if e.typ == "Bug" then Config.Bugs[e.kind] else Config.Items[e.kind]
+				setText(label, info and info.Emoji or "")
+			end
+		end
+		if not m then return end
+		for _, d in m:GetDescendants() do
+			if d:IsA("ParticleEmitter") or d:IsA("Light") or d:IsA("Sparkles") or d:IsA("Fire") or d:IsA("BillboardGui")
+				or d:IsA("Sound") or d:IsA("BaseScript") then d:Destroy() end
+		end
+		local cf, size = m:GetBoundingBox()
+		m:TranslateBy(-cf.Position) -- centred on the origin, so the orbit turns it in place
+		local vp = Instance.new("ViewportFrame")
+		vp.Name = "Vue3D"
+		vp.BackgroundTransparency = 1
+		vp.Ambient = Color3.fromRGB(200, 200, 200)
+		vp.LightColor = Color3.fromRGB(255, 250, 235)
+		vp.LightDirection = Vector3.new(-1, -1.4, -1.2)
+		if label and label:IsA("GuiObject") then
+			vp.AnchorPoint, vp.Position = label.AnchorPoint, label.Position
+			vp.Size = UDim2.new(label.Size.X.Scale, label.Size.X.Offset * 1.25, label.Size.Y.Scale, label.Size.Y.Offset * 1.25)
+			vp.ZIndex = label.ZIndex
+		end
+		local r = size.Magnitude / 2
+		local elev = math.rad(22)
+		local dist = r / math.tan(math.rad(15)) * 0.9
+		local cam = Instance.new("Camera")
+		cam.FieldOfView = 30
+		local base = CFrame.lookAt(Vector3.new(0, math.sin(elev), -math.cos(elev)) * dist, Vector3.zero)
+		cam.CFrame = base
+		cam.Parent = vp
+		vp.CurrentCamera = cam
+		local world = Instance.new("WorldModel")
+		world.Parent = vp
+		m.Parent = world
+		vp.Parent = holder
+		bugIcons[vp] = { cam = cam, base = base }
+	end
+	local menuGui = fen:FindFirstAncestorWhichIsA("ScreenGui")
+	local RunService = game:GetService("RunService");
+	(RunService.PreRender or RunService.RenderStepped):Connect(function()
+		if category ~= "Bugs" or not fen.Visible or (menuGui and not menuGui.Enabled) or next(bugIcons) == nil then return end
+		local t = os.clock()
+		local rig = CFrame.new(0, -math.sin(t * 3) * 0.08, 0) * CFrame.Angles(0, -t * 1.6, 0)
+		for vp, it in bugIcons do
+			if not vp.Parent then bugIcons[vp] = nil; continue end
+			it.cam.CFrame = rig * it.base
+		end
+	end)
+
+	-- the small rarity / "gives" strip along the top of a card
 	local TAG_FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 	local function cardTag(card, name: string, text: string, color: Color3, left: boolean)
 		local t = Instance.new("TextLabel")
@@ -986,6 +1090,27 @@ do
 		t.TextScaled = true
 		t.TextXAlignment = if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
 		t.TextColor3 = color
+		t.Text = text
+		t.ZIndex = 7
+		local st = Instance.new("UIStroke")
+		st.Thickness = 1.5
+		st.Color = Color3.fromRGB(20, 14, 4)
+		st.Parent = t
+		local sc = Instance.new("UITextSizeConstraint")
+		sc.MaxTextSize = 12
+		sc.Parent = t
+		t.Parent = card
+	end
+
+	local function giveTag(card, text: string)
+		local t = Instance.new("TextLabel")
+		t.Name = "TagDonne"
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.new(1, -12, 0, 14)
+		t.Position = UDim2.fromOffset(6, 6)
+		t.FontFace = TAG_FONT
+		t.TextScaled = true
+		t.TextColor3 = Color3.fromRGB(190, 255, 130)
 		t.Text = text
 		t.ZIndex = 7
 		local st = Instance.new("UIStroke")
@@ -1010,46 +1135,74 @@ do
 		if fill then fill.Size = UDim2.new(math.max(found / math.max(total, 1), 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
 	end
 
-	-- All Critters: the same cards as an island tab, for every critter in the game, + a rarity / island strip on top
-	local function rebuildAll(snap, keepScroll: Vector2)
-		local dex = snap.Frogedex or {}
-		local found = 0
-		table.clear(pending)
-		for i, name in allNames do
-			local c = Config.Critters[name]
-			local known = dex[name] == true
-			if known then found += 1 end
+	-- Bugs tab detail panel: the spinning model, what it gives, where it spawns and its share of the pickups
+	local function showBugDetail(e)
+		selectedName = e.kind
+		markSelected()
+		local info = if e.typ == "Bug" then Config.Bugs[e.kind] else Config.Items[e.kind]
+		local de = detail:FindFirstChild("Emoji")
+		if de then de:SetAttribute("Silhouette", false) end
+		setText(de, "")
+		setBugIcon(detail, de, e)
+		setText(detail:FindFirstChild("Nom"), string.upper(info.Display or e.kind))
+		local _, gives = bugGives(e)
+		local where, share = bugWhere(e)
+		local r = detail:FindFirstChild("Rarete")
+		if r then
+			r.RichText = true
+			r.Text = if e.typ == "Bug"
+				then '<font color="' .. hex(rarityColor(info.Rarity)) .. '">' .. info.Rarity .. "</font>  ·  " .. gives
+				else '<font color="' .. hex(info.Color or Color3.new(1, 1, 1)) .. '">Power-up</font>  ·  ' .. gives
+		end
+		local infos = detail:FindFirstChild("Infos")
+		setText(infos and infos:FindFirstChild("Trouve"), "Found: " .. where)
+		setEarns(share, true, "Spawn:")
+	end
+
+	-- the Bugs tab: one card per bug and power-up, same cards as the island tabs (all shown: catches aren't saved per kind)
+	local function rebuildBugs(snap, keepScroll: Vector2)
+		local nBugs, nItems = 0, 0
+		for i, e in bugEntries do
+			local info = if e.typ == "Bug" then Config.Bugs[e.kind] else Config.Items[e.kind]
+			if e.typ == "Bug" then nBugs += 1 else nItems += 1 end
 			local card = template:Clone()
 			card.Name = "Carte_" .. i
 			card.LayoutOrder = i
-			card:SetAttribute("Categorie", "All")
-			card:SetAttribute("Nom", name)
-			card:SetAttribute("Rarete", c.Rarity)
-			paintCard(card, c.Rarity)
-			-- not caught yet = its black 3D silhouette ("❓" if it has no 3D model), like the island tabs
-			local e = ensureEmoji(card, emojiTemplate)
-			local sil = not known and has3D(name)
-			if e then e:SetAttribute("Silhouette", sil) end
-			setText(e, "")
-			pending[card] = if known or sil then c.Emoji else "❓"
-			setText(card:FindFirstChild("Nom"), if known then name else "???")
-			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = not known end
-			cardTag(card, "TagRarete", c.Rarity, rarityColor(c.Rarity), true)
-			cardTag(card, "TagIle", islandName(allZone[name]), Color3.fromRGB(255, 240, 200), false)
-			card.Activated:Connect(function() showDetail(name, known) end)
+			card:SetAttribute("Categorie", "Bugs")
+			card:SetAttribute("Nom", e.kind)
+			card:SetAttribute("Rarete", if e.typ == "Bug" then info.Rarity else "Item")
+			paintCard(card, info.Rarity)
+			if e.typ == "Item" and info.Color then
+				local bord = card:FindFirstChild("Bord")
+				if bord and bord:IsA("UIStroke") then bord.Color = info.Color end
+			end
+			local em = ensureEmoji(card, emojiTemplate)
+			if em then em:SetAttribute("Silhouette", false) end
+			setText(em, "")
+			setText(card:FindFirstChild("Nom"), info.Display or e.kind)
+			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = false end
+			giveTag(card, (bugGives(e)))
+			setBugIcon(card, em, e)
+			card.Activated:Connect(function() showBugDetail(e) end)
 			card.Parent = grid
 			table.insert(cards, card)
 		end
 		applyFilter()
 		paintSet(snap) -- hides the set panel (sets belong to the island tabs)
-		countLine(snap, found, #allNames)
+		setText(progress:FindFirstChild("Valeur"), ("Bugs %d  ·  Power-ups %d  ·  %d round every critter"):format(nBugs, nItems, PER))
+		local fill = progress:FindFirstChild("Remplissage")
+		if fill then fill.Size = UDim2.new(1, 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
+		if recompense then
+			recompense.Visible = true
+			recompense.TextScaled = true
+			recompense.Text = ("Every critter has %d pickups round it"):format(PER)
+			recompense.TextColor3 = Color3.fromRGB(190, 255, 130)
+		end
 		grid.CanvasPosition = keepScroll
-		revealNear()
 		task.defer(function()
-			if category == "All" then grid.CanvasPosition = keepScroll; revealNear() end
+			if category == "Bugs" then grid.CanvasPosition = keepScroll end
 		end)
-		local first = allNames[1]
-		if first then showDetail(first, dex[first] == true) end
+		if bugEntries[1] then showBugDetail(bugEntries[1]) end
 	end
 
 	local function rebuild(snap)
@@ -1057,9 +1210,8 @@ do
 		local keepScroll = grid.CanvasPosition
 		for _, card in cards do card:Destroy() end
 		table.clear(cards)
-		table.clear(pending)
 		body.Zones.Visible = category == "Critters"
-		if category == "All" then return rebuildAll(snap, keepScroll) end
+		if category == "Bugs" then return rebuildBugs(snap, keepScroll) end
 		for i, name in Config.CrittersInZone(zone) do
 			local c = Config.Critters[name]
 			local known = dex[name] == true
@@ -1077,6 +1229,7 @@ do
 			setText(e, if known or sil then c.Emoji else "❓")
 			setText(card:FindFirstChild("Nom"), if known then name else "???")
 			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = not known end
+			cardTag(card, "TagRarete", c.Rarity, rarityColor(c.Rarity), true) -- 2026-12-16: the rarity tag (top left)
 			card.Activated:Connect(function() showDetail(name, known) end)
 			card.Parent = grid
 			table.insert(cards, card)
@@ -1135,7 +1288,7 @@ do
 			Responsive.MinTap(tab, pick) -- 2026-12-16 (UI audit): 44 px+ tap zone on touch
 		end
 	end
-	-- Critters | All Critters tabs in the header
+	-- Critters | Bugs tabs in the header
 	local catTabs, catBase = {}, {}
 	local categories = fen.Entete:FindFirstChild("Categories")
 	for _, b in (categories and categories:GetChildren() or {}) do
@@ -1151,7 +1304,7 @@ do
 		b.Activated:Connect(pick)
 		Responsive.MinTap(b, pick) -- 2026-12-16 (UI audit): 44 px+ tap zone on touch
 	end
-	-- Studio tests: set the attribute DevCategory ("Critters" | "All") on MenuFrogedex.Fenetre to switch tabs
+	-- Studio tests: set the attribute DevCategory ("Critters" | "Bugs") on MenuFrogedex.Fenetre to switch tabs
 	if game:GetService("RunService"):IsStudio() then
 		fen:GetAttributeChangedSignal("DevCategory"):Connect(function()
 			local want = fen:GetAttribute("DevCategory")
