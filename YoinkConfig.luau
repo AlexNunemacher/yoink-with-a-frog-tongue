@@ -393,6 +393,16 @@ YoinkConfig.Spawning = {
 	PORTAL_CLEAR = 25,
 	SHOP_CLEAR = 25,
 	OBJECT_CLEAR = 10,
+	-- 2026-12-16 (owner: "Don't let spawns happen too close to the area where you have to grapple or where you have to
+	-- get off the ledge"): no critter / bug / power-up within GRAPPLE_START_CLEAR studs (flat) of a grapple's Start pad
+	-- or GRAPPLE_LANDING_CLEAR of its Landing pad (Garden G1-G4 and every islet route; only at the pad's own height,
+	-- +-GRAPPLE_CLEAR_DY), nor within LEDGE_EDGE_CLEAR studs of a climb ledge's open edge (a drop of 4+ studs).
+	-- GRAPPLE_CLEAR_BY_TIER: smaller radii for one ledge's spawn area (key = ledge number) if it can't fit its critters.
+	GRAPPLE_START_CLEAR = 18,
+	GRAPPLE_LANDING_CLEAR = 12,
+	GRAPPLE_CLEAR_DY = 12,
+	LEDGE_EDGE_CLEAR = 8,
+	GRAPPLE_CLEAR_BY_TIER = {},
 	RESPAWN_MIN = 1,
 	RESPAWN_MAX = 3,
 	-- items come back slower (they're the rare finds)

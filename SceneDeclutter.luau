@@ -14,9 +14,12 @@
 	    hidden the moment its parts arrive. New roots (a pond's critters, a held critter) are picked up every 0.3 s.
 	  - opts.hud = true: the HUD as well, through CatchCinema.Focus (the same clean screen as a catch or the gym: every
 	    ScreenGui but the scene's own, the POND button, world labels), plus the Roblox player list (leaderboard).
+	  - opts.keepDecor = true (2026-12-16, owner: "while grappling up ledges in garden, don't make decor invisible"): the
+	    map decor folders, Map.Plants and pond decor stay on screen; only the critters, bugs, power-ups (Yoinkables), pond
+	    critters, held critters and the critter tags hide. GrappleClient uses it for the Garden ledges.
 	Pop-up messages are held by the scenes themselves (Notify.SetHold "Grapple" / "Gym").
 	API:
-	  SceneDeclutter.Start(key, opts?)   opts = { hud = boolean? }
+	  SceneDeclutter.Start(key, opts?)   opts = { hud = boolean?, keepDecor = boolean? }
 	  SceneDeclutter.Stop(key, fade?)    critters/decor fade back in over `fade` seconds (default 0.35), HUD comes back
 	  SceneDeclutter.Active(key?) -> bool
 	Start / Stop are idempotent per key (a Stop without a Start does nothing), so callers can Stop on every exit path
@@ -32,7 +35,7 @@ local SceneDeclutter = {}
 
 local player = Players.LocalPlayer
 local Cinema = nil -- CatchCinema, loaded on first HUD use
-local active = {} -- [key] = { gen = number, hud = boolean, playerList = boolean? }
+local active = {} -- [key] = { gen = number, hud = boolean, keepDecor = boolean, playerList = boolean? }
 local gens = {} -- [key] = number (bumped on every Start / Stop so old loops end)
 
 -- world decor folders (scanned once a minute at most; another agent may be removing decor)
@@ -62,7 +65,7 @@ local function decorRoots()
 	return list
 end
 
-local function roots(): { Instance }
+local function roots(keepDecor: boolean?): { Instance }
 	local list = {}
 	local function add(x: Instance?) if x then table.insert(list, x) end end
 	add(workspace:FindFirstChild("Yoinkables"))
@@ -71,15 +74,17 @@ local function roots(): { Instance }
 	if ponds then
 		for _, pond in ponds:GetChildren() do
 			add(pond:FindFirstChild("PondCritters"))
-			add(pond:FindFirstChild("PondDecor"))
+			if not keepDecor then add(pond:FindFirstChild("PondDecor")) end
 		end
 	end
 	for _, pl in Players:GetPlayers() do
 		if pl ~= player and pl.Character then add(pl.Character:FindFirstChild("HeldCritter")) end
 	end
 	add(player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("CritterTags"))
-	for _, r in decorRoots() do
-		if r.Parent then add(r) end
+	if not keepDecor then
+		for _, r in decorRoots() do
+			if r.Parent then add(r) end
+		end
 	end
 	return list
 end
@@ -100,7 +105,7 @@ function SceneDeclutter.Start(key: string, opts)
 	local reason = "Declutter:" .. key
 	gens[key] = (gens[key] or 0) + 1
 	local gen = gens[key]
-	local st = { gen = gen, hud = opts ~= nil and opts.hud == true }
+	local st = { gen = gen, hud = opts ~= nil and opts.hud == true, keepDecor = opts ~= nil and opts.keepDecor == true }
 	active[key] = st
 	-- a fade-back of an earlier run may still hold parts half-faded: start clean so the trees re-hide them fully
 	LocalHide.Release(reason)
@@ -109,12 +114,12 @@ function SceneDeclutter.Start(key: string, opts)
 		Cinema.Focus(true)
 		setPlayerList(st, true)
 	end
-	for _, r in roots() do LocalHide.HideTree(r, reason) end
+	for _, r in roots(st.keepDecor) do LocalHide.HideTree(r, reason) end
 	task.spawn(function()
 		while gens[key] == gen do
 			task.wait(0.3)
 			if gens[key] ~= gen then break end
-			for _, r in roots() do LocalHide.HideTree(r, reason) end -- no-op for roots already watched
+			for _, r in roots(st.keepDecor) do LocalHide.HideTree(r, reason) end -- no-op for roots already watched
 		end
 	end)
 end
@@ -138,7 +143,7 @@ function SceneDeclutter.Stop(key: string, fade: number?)
 	-- fade the critters / decor back in (parts this key hides), then let go of everything
 	task.spawn(function()
 		local parts = {}
-		for _, r in roots() do
+		for _, r in roots(st.keepDecor) do
 			if r.Parent then
 				for _, d in r:GetDescendants() do
 					if (d:IsA("BasePart") or d:IsA("Decal")) and LocalHide.Has(d, reason) then table.insert(parts, d) end

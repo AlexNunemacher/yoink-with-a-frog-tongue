@@ -22,6 +22,14 @@ yet, it pushes your camera down. Just have your camera remain the same"):
   - islet routes: the camera swings ~13 degrees + 3 studs to the clearer side (raycast) and never sits inside rock
   - a locked island is refused BEFORE the camera, ring or clean screen start; other refusals put the camera back
   - dying mid-grapple gives everything back at once
+2026-12-16b (owner: "move the camera to an angle like this during grappling so the rock slide is visible. same for
+grappling up ledges in the garden. also while grappling up ledges in garden, don't make decor invisible"):
+  - the 13 degree side swing is replaced by one wide shot for the whole grapple (ring, flight, landing, miss, rock
+    slide), islet routes and Garden ledges alike: behind the frog, swung ~50 degrees to the open side, a bit above,
+    fitted so the frog, the lip, the landing, the rock face and the air under it are all in frame (ClimbConfig.Camera).
+    It eases out at the start and back to your own camera (same angle + zoom) at the end; never inside rock
+    (ClearView.SafeCamera), small blockers in front of the frog fade (ClearView "Grapple")
+  - Garden ledges keep the decor on screen (SceneDeclutter keepDecor); critters, bugs and their tags still hide
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,6 +48,7 @@ local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
 local ReactiveBody = require(ReplicatedStorage:WaitForChild("ReactiveBody")) -- 2026-12-15: the body reacts (grapple + rock slide)
 local Notify = require(ReplicatedStorage:WaitForChild("Notify")) -- 2026-12-15: pop-ups wait for the grapple / rock slide
 local SceneDeclutter = require(ReplicatedStorage:WaitForChild("SceneDeclutter")) -- 2026-12-16: clean screen + world
+local ClearView = require(ReplicatedStorage:WaitForChild("ClearView")) -- 2026-12-16: wide shot never in rock, blockers fade
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData")) -- 2026-12-16: locked-island check
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local POSE = ReactiveBody.Poses
@@ -310,6 +319,7 @@ end
 local TONGUE_W = 0.42
 
 ---------------------------------------------------------------- camera
+-- cam.goal() -> CFrame each frame; cam.direct = use it as is (eased tweens), else smoothed at cam.rate
 local cam = { on = false, dist = 14, goal = nil, rate = 8 }
 local function camStart()
 	if cam.on then return end
@@ -322,27 +332,51 @@ RunService:BindToRenderStep("GrappleCam", Enum.RenderPriority.Camera.Value + 2, 
 	if not cam.on or not cam.goal then return end
 	local goal = cam.goal()
 	if not goal then return end
-	cam.cf = cam.cf:Lerp(goal, 1 - math.exp(-dt * cam.rate))
+	cam.cf = if cam.direct then goal else cam.cf:Lerp(goal, 1 - math.exp(-dt * cam.rate))
 	camera.CFrame = cam.cf
 end)
--- hand back to the normal camera from where the classic camera would be (same look direction + distance): no jump
+-- an eased move from the camera's current spot to goalFn() (which may move) over dur seconds, then goalFn() as is
+-- (stays direct until the next phase sets its own goal)
+local function camTween(dur: number, goalFn: () -> CFrame?, safeFocus: (() -> Vector3?)?)
+	local from = cam.cf or camera.CFrame
+	local t0 = os.clock()
+	cam.direct = true
+	cam.goal = function()
+		local g = goalFn()
+		if not g then return nil end
+		local a = math.min(1, (os.clock() - t0) / dur)
+		if a >= 1 then return g end
+		local cf = from:Lerp(g, inOut(a))
+		-- on the way out / back in the camera never passes through a cliff or the ground
+		local f = safeFocus and safeFocus()
+		if f then cf = CFrame.lookAt(ClearView.SafeCamera(f, cf.Position), cf.Position + cf.LookVector) end
+		return cf
+	end
+end
+-- hand back to the normal camera exactly as it was before the grapple (same look direction + zoom, round the frog
+-- where it is now): an eased move there, then the classic camera takes over from that very spot (no jump)
 local function camEnd(face: Vector3)
 	if not cam.on then return end
-	local look = (flat(face) * math.cos(0.35) - UP * math.sin(0.35)).Unit
-	cam.rate = 10
-	cam.goal = function()
+	local sv = cam.saved
+	local look = if sv and sv.look then sv.look else (flat(face) * math.cos(0.35) - UP * math.sin(0.35)).Unit
+	local dist = if sv and sv.zoom then sv.zoom else cam.dist
+	local function home(): CFrame?
 		local _, root = charParts()
 		if not root then return nil end
 		local focus = root.Position + Vector3.new(0, 1.5, 0)
-		return CFrame.lookAt(focus - look * cam.dist, focus)
+		return CFrame.lookAt(focus - look * dist, focus)
 	end
-	task.wait(0.3)
-	cam.on, cam.goal = false, nil
+	local function head(): Vector3?
+		local _, root = charParts()
+		return root and root.Position + Vector3.new(0, 1.5, 0)
+	end
+	camTween(Climb.Camera.OUT, home, head)
+	task.wait(Climb.Camera.OUT)
+	local g = home()
+	if g then camera.CFrame = g end
+	cam.on, cam.goal, cam.direct = false, nil, false
 	camera.CameraType = Enum.CameraType.Custom
 end
--- 2026-12-16 islet routes: the camera swings a little to one side (the side with more open air, by raycast) so the
--- frog, the tongue and the islet are seen side-on, and it is pulled in front of any rock between it and the frog
-local SIDE_ANGLE, SIDE_SHIFT = math.rad(13), 3
 local camRay = RaycastParams.new()
 camRay.FilterType = Enum.RaycastFilterType.Exclude
 local function camExclude()
@@ -366,17 +400,131 @@ local function pickSide(from: Vector3, toward: Vector3): number
 	end
 	return best
 end
-local function sideCam(c, pos: Vector3, pivot: Vector3): Vector3
-	if not (c and c.side) then return pos end
-	local off = pos - pivot
-	local flatOff = Vector3.new(off.X, 0, off.Z)
-	local m = flatOff.Magnitude
-	if m < 0.5 then return pos end
-	local sideDir = flat(-flatOff):Cross(UP).Unit * c.side
-	local want = pivot + Vector3.new(0, off.Y, 0) + flatOff * math.cos(SIDE_ANGLE) + sideDir * (m * math.sin(SIDE_ANGLE) + SIDE_SHIFT)
-	local hit = workspace:Raycast(pivot, want - pivot, camRay)
-	if hit then want = hit.Position + (pivot - want).Unit * 0.8 end
-	return want
+-- 2026-12-16 (owner: "move the camera to an angle like this during grappling so the rock slide is visible. same for
+-- grappling up ledges in the garden", ref References/2026-12-16 Grapple Camera Angle Ref): one wide, pulled-back shot
+-- for the whole grapple (ring, flight, landing, miss, rock slide). The camera stands behind the frog and well off to
+-- the side with more open air, a bit above, so the frog sits low in the frame and the islet / ledge is side-on, with
+-- its whole rock face and the air under it (where a rock slide comes down) in view. Numbers: ClimbConfig.Camera.
+-- How: the subjects (frog, anchor, landing, rock face, the slide's fall space) are fitted into the view at each
+-- candidate angle (the preferred side first); the first angle whose camera spot and sight lines are clear of rock /
+-- terrain wins (else the least blocked one, pulled in front of rock by ClearView.SafeCamera).
+-- a sight line from -> to: 0 clear, 1 a visible part in the way, 2 terrain / big rock (collision proxies count: the
+-- alpine rock and the islets are see-only meshes with invisible colliders)
+local function lineBlock(from: Vector3, to: Vector3): number
+	local p = RaycastParams.new()
+	p.FilterType = Enum.RaycastFilterType.Exclude
+	p.IgnoreWater = true
+	local ignore = table.clone(camRay.FilterDescendantsInstances)
+	local dir = to - from
+	if dir.Magnitude < 0.5 then return 0 end
+	for _ = 1, 10 do
+		p.FilterDescendantsInstances = ignore
+		local r = workspace:Raycast(from, dir, p)
+		if not r or (to - r.Position).Magnitude < 1.5 then return 0 end
+		local hit = r.Instance
+		if hit == workspace.Terrain then return 2 end
+		if hit:IsA("BasePart") then
+			local seen = hit.Transparency < 0.95 and hit.LocalTransparencyModifier < 0.95
+			local proxy = not seen and hit.CanCollide and hit.Size.Y < 400 and hit.Size.Magnitude > 12
+			if seen then return if hit.Size.Magnitude > 60 then 2 else 1 end
+			if proxy then return 2 end
+		end
+		table.insert(ignore, hit)
+	end
+	return 0
+end
+-- the subjects of the shot for grapple c with the frog at `start`
+local function shotPoints(c, start: Vector3): ({ Vector3 }, { Vector3 })
+	local g = c.g
+	local anchor = g.anchor.Position
+	local land = topOf(g.landing)
+	local out = flat(anchor - g.landing.Position) -- off the lip, toward the frog
+	local head = start + UP * 2
+	local pts = { start - UP * 2.5, head + UP * 1.5, anchor + UP * 2, land + UP * 3, land - out * 4 + UP * 2 }
+	-- the rock face under the lip (and on a route, the air under the islet the rock slide falls through)
+	local below = if c.hill.kind == "Route" then Climb.Camera.ROUTE_BELOW else math.max(anchor.Y - start.Y, 4)
+	table.insert(pts, anchor - UP * below + out * 2)
+	if c.hill.kind == "Route" then
+		table.insert(pts, start + out * 5 - UP * Climb.Camera.ROUTE_BELOW * 0.6) -- where the rocks fly past the frog
+	end
+	-- sight lines that must be clear: the frog, the lip, the frog's head once it stands on the landing (the landing's
+	-- floor itself may sit behind the lip when the camera is lower than the islet)
+	local sight = { head, anchor + out * 1.5 + UP * 1, land + UP * 4.5 }
+	return pts, sight
+end
+-- fit pts into a camera looking along fwd: returns the camera position
+local function fitShot(pts: { Vector3 }, fwd: Vector3): Vector3
+	local C = Climb.Camera
+	local right = fwd:Cross(UP).Unit
+	local up = right:Cross(fwd).Unit
+	local vs = camera.ViewportSize
+	local aspect = if vs.Y > 1 then vs.X / vs.Y else 16 / 9
+	local tV = math.tan(math.rad(camera.FieldOfView) / 2) * C.MARGIN
+	local tH = tV * aspect
+	local o = pts[1]
+	local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
+	for _, p in pts do
+		local q = p - o
+		minX, maxX = math.min(minX, q:Dot(right)), math.max(maxX, q:Dot(right))
+		minY, maxY = math.min(minY, q:Dot(up)), math.max(maxY, q:Dot(up))
+	end
+	local a = (minX + maxX) / 2
+	local b = (minY + maxY) / 2 + (maxY - minY) * C.LIFT -- frame a little high: the frog sits low, sky over the islet
+	local d = 0
+	for _, p in pts do
+		local q = p - o
+		local z = q:Dot(fwd)
+		d = math.max(d, math.abs(q:Dot(right) - a) / tH - z, math.abs(q:Dot(up) - b) / tV - z)
+	end
+	d = math.clamp(d, C.MIN_DIST, C.MAX_DIST)
+	return o + right * a + up * b - fwd * d
+end
+-- the shot for grapple c from the frog at `start`: { pos, look, fwd }
+local function makeShot(c, start: Vector3)
+	local C = Climb.Camera
+	camExclude()
+	local g = c.g
+	local anchor = g.anchor.Position
+	local pts, sight = shotPoints(c, start)
+	local along = flat(anchor - start)
+	if flatDist(anchor, start) < 2 then along = flat(anchor - g.landing.Position) * -1 end
+	local pref = c.side or 1
+	local best, bestScore = nil, math.huge
+	for _, s in { pref, -pref } do
+		for i, deg in C.ANGLES do
+			-- the camera sits behind the frog, swung deg toward side s, looking down PITCH at the action
+			local back = CFrame.fromAxisAngle(UP, math.rad(deg) * s):VectorToWorldSpace(-along)
+			local fwd = (-back * math.cos(math.rad(C.PITCH)) - UP * math.sin(math.rad(C.PITCH))).Unit
+			local pos = fitShot(pts, fwd)
+			local score = (if s == pref then 0 else 0.5) + i * 0.1
+			if lineBlock(start + UP * 2, pos) > 0 then score += 4 end -- camera inside / behind rock
+			for _, t in sight do score += lineBlock(pos, t) * 1.5 end
+			if score < bestScore then
+				best, bestScore = { pos = pos, fwd = fwd, deg = deg * s }, score
+			end
+			if score < 1 then break end
+		end
+		if bestScore < 1 then break end
+	end
+	-- never inside rock: pull it in front of terrain / cliffs (smaller things in the way fade: ClearView)
+	best.pos = ClearView.SafeCamera(start + UP * 2, best.pos)
+	-- look at the middle of the subjects from there
+	local sum = Vector3.zero
+	for _, p in pts do sum += p end
+	local mid = sum / #pts
+	best.look = best.pos + best.fwd * math.max((mid - best.pos):Dot(best.fwd), 4)
+	best.score = bestScore
+	return best
+end
+-- the shot camera now: the fixed wide shot, its aim drifting `follow` (0..1) toward the frog
+local function shotCF(c, follow: number?, jitter: Vector3?): CFrame?
+	local s = c and c.shot
+	if not s then return nil end
+	local _, root = charParts()
+	local look = s.look
+	if root and (follow or 0) > 0 then look = look:Lerp(root.Position, follow) end
+	local j = jitter or Vector3.zero
+	return CFrame.lookAt(s.pos + j, look + j)
 end
 
 ---------------------------------------------------------------- state
@@ -403,6 +551,8 @@ local function finish(restoreCam: boolean?)
 	if hum then hum.PlatformStand = false end
 	lock(false)
 	SceneDeclutter.Stop("Grapple") -- HUD, critters, bugs, decor and tags come back (no-op if never hidden)
+	ClearView.Stop("Grapple")
+	cam.direct = false
 	if cam.on then
 		cam.on, cam.goal = false, nil
 		camera.CameraType = Enum.CameraType.Custom
@@ -474,12 +624,10 @@ local function climb(c)
 		if skin == "Rainbow" then tongue:SetColor(Color3.fromHSV((now * 0.8) % 1, 0.75, 1), false) end
 	end
 	hum.PlatformStand = true
-	-- camera: behind the frog, rising with it, looking between it and the anchor
-	cam.rate = 7
+	-- camera: the same wide shot, its aim drifting a little toward the frog as it flies (2026-12-16)
+	cam.rate, cam.direct = 5, false
 	cam.goal = function()
-		local p = root.Position
-		local look = p:Lerp(anchor, if state == "climb" and (p - land).Magnitude > 3 then 0.35 else 0.1)
-		return CFrame.lookAt(sideCam(c, p + outward * cam.dist * 0.75 + UP * 3 + inward:Cross(UP) * 2, p), look)
+		return shotCF(c, Climb.Camera.FOLLOW)
 	end
 	local dtNow = 1 / 60
 	local prevClock = os.clock()
@@ -727,11 +875,13 @@ local function slide(c, res)
 		root.AssemblyAngularVelocity = Vector3.zero
 	end
 	local shake = 0
-	cam.rate = 9
+	local follow = Climb.Camera.FOLLOW
+	-- camera: the same wide shot (the rocks come down the islet's face in view); while you're knocked off, its aim
+	-- follows you down (2026-12-16)
+	cam.rate, cam.direct = 9, false
 	cam.goal = function()
-		local p = root.Position
 		local j = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * shake
-		return CFrame.lookAt(sideCam(c, p - face * cam.dist * 0.8 + UP * 4, p) + j, p:Lerp(anchor, 0.4) + j)
+		return shotCF(c, follow, j)
 	end
 
 	-- 1) the tongue slaps the cliff, the cliff top rumbles, first pebbles
@@ -775,6 +925,7 @@ local function slide(c, res)
 		pos += vel * dt
 		spin += dt * 7
 		shake = 0.6 * (1 - a)
+		follow = Climb.Camera.FOLLOW + (Climb.Camera.SLIDE_FOLLOW - Climb.Camera.FOLLOW) * math.min(1, a * 2)
 		body:Set(ReactiveBody.Mix(POSE.Hit, ReactiveBody.Flail(now - t0, 1), math.min(1, a * 3)))
 		root.CFrame = CFrame.lookAt(pos, pos + face) * CFrame.fromAxisAngle(Vector3.xAxis, -spin)
 		root.AssemblyLinearVelocity = Vector3.zero
@@ -788,7 +939,12 @@ local function slide(c, res)
 	local land = feet + UP * (so + 0.1)
 	root.CFrame = CFrame.lookAt(land, land + look)
 	root.AssemblyLinearVelocity = Vector3.zero
-	cam.cf = CFrame.lookAt(land - look * cam.dist + UP * 5, land)
+	-- under the fade, cut to your own camera from before the grapple, round the frog on the start island
+	local sv = cam.saved
+	local camLook = if sv and sv.look then sv.look else (look * math.cos(0.35) - UP * math.sin(0.35)).Unit
+	local focus = land + UP * 1.5
+	cam.goal = nil
+	cam.cf = CFrame.lookAt(ClearView.SafeCamera(focus, focus - camLook * (if sv and sv.zoom then sv.zoom else cam.dist)), focus)
 	camera.CFrame = cam.cf
 	face = look
 	fade(0, 0.3)
@@ -862,23 +1018,27 @@ local function startRing()
 		return
 	end
 	local c = { hill = hill, g = g, k = g.k, begin = workspace:GetServerTimeNow() }
-	if hill.kind == "Route" then c.side = pickSide(root.Position, g.anchor.Position) end -- islet routes: side-on camera
+	-- 2026-12-16: islet routes AND Garden ledges get the wide side-on shot, on the side with more open air (raycast)
+	c.side = pickSide(root.Position, g.anchor.Position)
 	cur, state = c, "ring"
 	button.Visible = false
-	cam.saved = { cf = camera.CFrame, type = camera.CameraType, subject = camera.CameraSubject, fov = camera.FieldOfView }
+	cam.saved = { cf = camera.CFrame, type = camera.CameraType, subject = camera.CameraSubject, fov = camera.FieldOfView,
+		look = camera.CFrame.LookVector, zoom = math.clamp((camera.CFrame.Position - camera.Focus.Position).Magnitude, 0.5, 400) }
 	lock(true)
-	-- turn to the cliff, camera looks up at the cliff top
+	-- turn to the cliff; the camera eases out to the wide shot
 	local face = flat(g.anchor.Position - root.Position)
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + face)
 	camStart()
-	cam.rate = 8
-	cam.goal = function()
+	c.shot = makeShot(c, root.Position)
+	camTween(Climb.Camera.IN, function() return shotCF(c, 0) end, function()
 		local _, r = charParts()
-		if not r then return nil end
-		local out = flat(g.anchor.Position - g.landing.Position)
-		local p = r.Position
-		return CFrame.lookAt(sideCam(c, p + out * cam.dist * 0.75 + UP * 1.5 + out:Cross(UP) * -2, p), p:Lerp(g.anchor.Position, 0.55))
-	end
+		return r and r.Position + UP * 2
+	end)
+	-- anything small between the camera and the frog (a tree, a fence, a sign) goes see-through on your screen
+	ClearView.Start("Grapple", function()
+		local _, r = charParts()
+		return if r then { r.Position + UP * 1.5 } else {}
+	end, function() return { tongueFolder } end)
 	ringStroke.Color = WHITE
 	ring.Size = UDim2.fromScale(1.8, 1.8)
 	ringFrame.Visible = true
@@ -889,7 +1049,10 @@ local function startRing()
 		if cur ~= c then return end
 		if ok and type(res) == "table" and res.ok then
 			if type(res.begin) == "number" then c.begin = res.begin end
-			SceneDeclutter.Start("Grapple", { hud = true }) -- the grapple is on: everything else goes until finish()
+			-- the grapple is on: everything else goes until finish(). 2026-12-16 (owner: "while grappling up ledges in
+			-- garden, don't make decor invisible"): Garden ledges keep the map decor + plants, only critters / bugs /
+			-- power-ups and their tags go; islet routes hide decor as before
+			SceneDeclutter.Start("Grapple", { hud = true, keepDecor = c.hill.kind ~= "Route" })
 		elseif state == "ring" and not c.sent then
 			local reason = ok and type(res) == "table" and res.reason
 			if reason == "cooldown" then cooldownUntil = os.clock() + (res.wait or 1) end
@@ -913,8 +1076,9 @@ RunService.Heartbeat:Connect(function()
 		end
 		local screen, onScreen = camera:WorldToViewportPoint(c.g.anchor.Position)
 		local vs = camera.ViewportSize
-		local x = if onScreen then math.clamp(screen.X, 90, vs.X - 90) else vs.X / 2
-		local y = if onScreen then math.clamp(screen.Y, 90, vs.Y - 160) else vs.Y * 0.4
+		-- (math.max: a tiny / minimised window must not make clamp's max < min)
+		local x = if onScreen then math.clamp(screen.X, 90, math.max(90, vs.X - 90)) else vs.X / 2
+		local y = if onScreen then math.clamp(screen.Y, 90, math.max(90, vs.Y - 160)) else vs.Y * 0.4
 		-- 2026-12-16 (UI audit): viewport px -> this gui's own space. The gui ignores the top bar but keeps clear of a
 		-- notch (DeviceSafeInsets), so on a notched phone it starts 44 px in and the ring sat 44 px off the anchor.
 		local o = gui.AbsolutePosition + GuiService:GetGuiInset()

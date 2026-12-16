@@ -12,7 +12,7 @@
 	    not there. Miss on the Garden hill = MISS_COOLDOWN, you stay.
 	  - 4x a second: a frog standing on a ledge higher than its ClimbTier (jumped / glitched up without grappling)
 	    is put back at the foot of the cliff it skipped; standing lower (jumped down) lowers ClimbTier.
-	  - the hill signs (foot + one per ledge) are made here.
+	  - the hill's foot sign is made here (2026-12-16: no more "Ledge N" / "Summit" signs, old ones are deleted).
 	2026-12-15 islet routes (Map.IsletRoutes, owner: "you have to grapple 3 consecutive successful times to get to a new
 	island. If not, rocks, play the landslide animation ... and then move them back"):
 	  - grapple 1 toward a locked island is refused with the usual "needs X tongue" notice
@@ -281,7 +281,14 @@ end
 -- signs + hidden markers on every hill that doesn't have them yet (a hill model dropped in later gets them too)
 local function prepHills()
 	for _, h in Climb.GetHills() do
-		if h.model:FindFirstChild("ClimbSigns") then continue end
+		local old = h.model:FindFirstChild("ClimbSigns")
+		if old then
+			-- 2026-12-16 (owner: "dont have the ledge 1 text visible"): no ledge / islet signs, even ones saved in the map
+			for _, s in old:GetChildren() do
+				if s.Name:match("^Ledge") or s.Name:match("^Islet") then s:Destroy() end
+			end
+			continue
+		end
 		-- the markers never get in the way (the hill model's own parts are left alone)
 		for k = 1, h.top do
 			local g = h.grapples[k]
@@ -298,11 +305,7 @@ local function prepHills()
 			-- 2026-12-16 (owner: "dont make the islet text be there"): no "Islet N / 3" signs on the route islets
 		else
 			sign(f, "Foot", g1.base + Vector3.new(0, 7, 0), Climb.FOOT_LABEL, Color3.fromRGB(255, 240, 120), 10)
-			for k = 1, h.top do
-				local g = h.grapples[k]
-				local l = Climb.Label(k, h.top)
-				sign(f, "Ledge" .. k, topOf(g.landing) + Vector3.new(0, 6, 0), l.Text, YoinkConfig.RARITY_COLORS[l.Rarity] or Color3.new(1, 1, 1), 9)
-			end
+			-- 2026-12-16 (owner: "dont have the ledge 1 text visible"): no "Ledge N" / "Summit" signs on the ledges
 		end
 	end
 end

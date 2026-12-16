@@ -101,6 +101,33 @@ local points = {} -- fixed spawn points: { index, pos, typ = "Item", zone }
 -- + OBJECT_CLEAR (10); and every spawn spot must have no object within OBJECT_CLEAR studs (blockedAt, below).
 local S = Config.Spawning
 local keepClear
+-- 2026-12-16 (owner: "Don't let spawns happen too close to the area where you have to grapple or where you have to get
+-- off the ledge"): keep-clear circles round every grapple Start pad (GRAPPLE_START_CLEAR) and Landing pad
+-- (GRAPPLE_LANDING_CLEAR), Garden hill and islet routes, only near the pad's own height (GRAPPLE_CLEAR_DY: the ledges
+-- above / below are 30 studs away). GRAPPLE_CLEAR_BY_TIER[k] = { Start = r, Landing = r } shrinks the pads ON Garden
+-- ledge k (a landing k / a start k + 1) if that ledge can't fit its critters.
+local function grappleClearRadius(kind: string, hill, tier: number): number
+	local o = if hill.kind ~= "Route" then (S.GRAPPLE_CLEAR_BY_TIER or {})[tier] else nil
+	if kind == "Start" then return (o and o.Start) or S.GRAPPLE_START_CLEAR or 18 end
+	return (o and o.Landing) or S.GRAPPLE_LANDING_CLEAR or 12
+end
+local function addGrappleClear(list)
+	local ok, hills = pcall(Climb.GetHills)
+	if not ok or type(hills) ~= "table" then return end
+	local dy = S.GRAPPLE_CLEAR_DY or 12
+	for _, h in hills do
+		for k = 1, h.top do
+			local g = h.grapples[k]
+			if not g then continue end
+			if typeof(g.base) == "Vector3" then
+				table.insert(list, { pos = g.base, r = grappleClearRadius("Start", h, k - 1), dy = dy, grapple = "Start" })
+			end
+			if g.landing then
+				table.insert(list, { pos = g.landing.Position, r = grappleClearRadius("Landing", h, k), dy = dy, grapple = "Landing" })
+			end
+		end
+	end
+end
 local function inKeepClear(pos: Vector3): boolean
 	if not keepClear then
 		keepClear = {}
@@ -132,9 +159,31 @@ local function inKeepClear(pos: Vector3): boolean
 		for _, dk in (deco and deco:GetChildren() or {}) do
 			if dk.Name:match("^Dock_") then add(dk, S.OBJECT_CLEAR) end
 		end
+		addGrappleClear(keepClear) -- 2026-12-16: grapple Start / Landing pads
 	end
 	for _, c in keepClear do
-		if math.abs(pos.Y - c.pos.Y) < 25 and Vector3.new(pos.X - c.pos.X, 0, pos.Z - c.pos.Z).Magnitude < c.r then return true end
+		if math.abs(pos.Y - c.pos.Y) < (c.dy or 25) and Vector3.new(pos.X - c.pos.X, 0, pos.Z - c.pos.Z).Magnitude < c.r then return true end
+	end
+	return false
+end
+
+-- a spot on a climb ledge within LEDGE_EDGE_CLEAR studs of an open edge (where you step / drop off): the ground 8 studs
+-- away in any of 8 directions is 4+ studs lower or missing. Higher ground there (the next cliff) is not an edge.
+local edgeRay = RaycastParams.new()
+edgeRay.FilterType = Enum.RaycastFilterType.Include
+edgeRay.RespectCanCollide = true
+local function nearLedgeEdge(g: Vector3): boolean
+	local map = workspace:FindFirstChild("Map")
+	if not map then return false end
+	edgeRay.FilterDescendantsInstances = { map }
+	local r = S.LEDGE_EDGE_CLEAR or 8
+	for i = 0, 7 do
+		local a = i * math.pi / 4
+		for _, d in { r * 0.5, r } do
+			local x, z = g.X + math.cos(a) * d, g.Z + math.sin(a) * d
+			local hit = workspace:Raycast(Vector3.new(x, g.Y + 3, z), Vector3.new(0, -40, 0), edgeRay)
+			if not hit or hit.Position.Y < g.Y - 4 then return true end
+		end
 	end
 	return false
 end
@@ -408,6 +457,7 @@ local function critterSpot(pool, area): (Vector3?, number)
 	for _ = 1, S.CRITTER_TRIES do
 		local g = spotIn(area)
 		if not g then continue end
+		if area.climbTier and nearLedgeEdge(g) then continue end -- 2026-12-16: not by a ledge's open edge
 		local d = math.huge
 		for c in pool.critters do
 			local p = c.cf.Position
@@ -429,6 +479,7 @@ local function pickupSpot(cluster): Vector3?
 		local a = rng:NextNumber(0, math.pi * 2)
 		local r = rng:NextNumber(S.PICKUP_MIN, S.PICKUP_MAX)
 		local g = spotAt(cg.X + math.cos(a) * r, cg.Z + math.sin(a) * r, cg.Y + 12, 24, cluster.area.shoreAngle ~= nil, cg.Y)
+		if g and cluster.area.climbTier and nearLedgeEdge(g) then g = nil end -- 2026-12-16: not by a ledge's open edge
 		if g then
 			local free = true
 			for _, set in { cluster.pickups, cluster.storm } do
@@ -1625,6 +1676,8 @@ function YoinkService.Start(services, remoteFolder)
 					if inNoSpawn(Vector3.new(p.X, p.Y, p.Z)) then out.inKeepClear += 1 end
 					local hit = groundAt(p.X, p.Z, p.Y + 1, 20)
 					if hit and blockedAt(hit.Position, hit.Instance) then out.nearObject += 1 end
+					-- 2026-12-16: by a ledge's open edge (climb ledges only)
+					if hit and e.area and e.area.climbTier and nearLedgeEdge(hit.Position) then out.nearLedgeEdge = (out.nearLedgeEdge or 0) + 1 end
 					if e.attrs.Type == "Critter" and e.cluster then
 						local n = count(e.cluster.pickups) + count(e.cluster.storm)
 						out.maxPickupsPerCritter = math.max(out.maxPickupsPerCritter, n)

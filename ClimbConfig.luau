@@ -115,10 +115,14 @@ ClimbConfig.TopOdds = { Epic = 70, Legendary = 20, Mythic = 10 }
 -- 2026-12-15 (owner: "have there only be 2 critters on that legendary, epic, mythic plate, and on the rest of the
 -- levels have there be 4 critters that spawn, and then maybe like 10 flies or so, and then only like 1 or 2 flies on
 -- the top floor"): was Ledge = 3 bugs + 2 critters everywhere
+-- 2026-12-16 (owner: "change the number of critters per platform to 3"): every ledge and the summit = 3 critters per
+-- player (was Ledge 4 / Top 2), each with its PICKUPS_PER_CRITTER pickups (6 per platform). Climb areas never lend
+-- critters to other areas or borrow them (YoinkService: no siblings for climbTop areas). The foot (the Garden floor
+-- by the hill, not a platform) stays at 2.
 ClimbConfig.Spawning = {
 	Foot = { Bugs = 5, Critters = 2, GoldenChance = 0.06 }, -- Tier0 (normal island odds)
-	Ledge = { Bugs = 10, Critters = 4, GoldenChance = 0.1 }, -- Tier1..top-1
-	Top = { Bugs = 2, Critters = 2, GoldenChance = 0.1 }, -- the summit
+	Ledge = { Bugs = 10, Critters = 3, GoldenChance = 0.1 }, -- Tier1..top-1
+	Top = { Bugs = 2, Critters = 3, GoldenChance = 0.1 }, -- the summit
 }
 function ClimbConfig.SpawnSettings(tier: number, top: number?)
 	if tier <= 0 then return ClimbConfig.Spawning.Foot end
@@ -131,23 +135,31 @@ function ClimbConfig.CoinMult(tier: number?): number
 	return 1 + ClimbConfig.COIN_BONUS_PER_TIER * math.max(tier or 0, 0)
 end
 
--- the world signs: hill foot + one per ledge
+-- the world signs: only the hill foot
 -- 2026-12-15 (owner: "don't say what can spawn there in text. Let that be a mystery"): ledge number only
+-- 2026-12-16 (owner: "dont have the ledge 1 text visible"): the "Ledge 1..4" / "Summit" signs are gone (Labels and
+-- ClimbConfig.Label removed; GrappleService also deletes any old Ledge sign it finds)
 ClimbConfig.FOOT_LABEL = "⛰️ What's up there? Grapple up!"
-ClimbConfig.Labels = {
-	[1] = { Text = "Ledge 1", Rarity = "Uncommon" },
-	[2] = { Text = "Ledge 2", Rarity = "Rare" },
-	[3] = { Text = "Ledge 3", Rarity = "Epic" },
-	[4] = { Text = "Ledge 4", Rarity = "Epic" },
-	Top = { Text = "👑 Summit", Rarity = "Legendary" },
-}
 -- islet route signs (%s = the island the route goes to)
 ClimbConfig.ROUTE_FOOT_LABEL = "🏝️ Grapple to the %s! 3 in a row"
 -- 2026-12-16 (owner: "dont make the islet text be there"): ROUTE_ISLET_LABEL ("Islet %d / 3") removed, no islet signs
-function ClimbConfig.Label(tier: number, top: number)
-	if tier >= top then return ClimbConfig.Labels.Top end
-	return ClimbConfig.Labels[tier] or ClimbConfig.Labels.Top
-end
+
+-- the grapple camera (GrappleClient), islet routes and Garden ledges (2026-12-16, owner's ref "2026-12-16 Grapple Camera
+-- Angle Ref": wide and pulled back, behind the frog and well off to one side, a bit above; the islet / ledge side-on
+-- with its rock face and the air below it in view)
+ClimbConfig.Camera = {
+	ANGLES = { 50, 40, 60, 30, 70 }, -- degrees the camera swings from straight behind the frog, tried in this order
+	PITCH = 6, -- degrees the camera looks down
+	MARGIN = 0.78, -- the subjects fill at most this much of the half-view (room round the edges)
+	LIFT = 0.06, -- frame this much (of the subjects' height) higher: frog low, sky over the islet
+	MIN_DIST = 20, -- studs from the subjects' plane, at least / at most
+	MAX_DIST = 150,
+	ROUTE_BELOW = 16, -- islet routes: this far under the lip must be in view (the rock slide's fall space)
+	FOLLOW = 0.15, -- during the flight the aim drifts this much toward the frog
+	SLIDE_FOLLOW = 0.6, -- knocked off by a rock slide: the aim follows you down this much
+	IN = 0.6, -- seconds to ease out to the shot
+	OUT = 0.6, -- seconds to ease back to your own camera
+}
 
 -- rarity -> weight for ledge `tier` of a hill with `top` ledges on island `zone`, only rarities the island has
 local cache = {}
