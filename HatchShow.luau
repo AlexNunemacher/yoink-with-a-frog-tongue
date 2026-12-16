@@ -131,6 +131,16 @@ local function nightColor(c: Color3): Color3
 	local hue, sat = c:ToHSV()
 	return Color3.fromHSV(hue, math.min(sat, 0.6), 0.1)
 end
+-- the typical body part's colour (half the surface is darker): an average would be lifted by a few small white bits
+local function typicalColor(body: { { p: BasePart, area: number } }, total: number): Color3
+	table.sort(body, function(a, b) return luminance(a.p.Color) < luminance(b.p.Color) end)
+	local seen = 0
+	for _, b in body do
+		seen += b.area
+		if seen >= total / 2 then return b.p.Color end
+	end
+	return body[#body].p.Color
+end
 local function clearer(prize: Model, mutation: string?, night: Color3?)
 	if not mutation or CritterModels.IsGlow(mutation) then return end
 	local body, total, clear, darkest = {}, 0, 0, if night then luminance(night) else 0
@@ -150,13 +160,7 @@ local function clearer(prize: Model, mutation: string?, night: Color3?)
 		clear += area * p.Transparency
 	end
 	if total == 0 then return end
-	-- the typical body part (half the surface is darker): an average would be lifted by a few small white bits
-	table.sort(body, function(a, b) return luminance(a.p.Color) < luminance(b.p.Color) end)
-	local typical, seen = body[#body].p.Color, 0
-	for _, b in body do
-		seen += b.area
-		if seen >= total / 2 then typical = b.p.Color break end
-	end
+	local typical = typicalColor(body, total)
 	local goal = (darkest + 0.05) * SEE_RATIO - 0.05
 	if luminance(typical) < goal then
 		local lo, hi = 1, 8
@@ -170,7 +174,26 @@ local function clearer(prize: Model, mutation: string?, night: Color3?)
 		for _, b in body do b.p.Transparency = math.min(b.p.Transparency, MAX_CLEAR) end
 	end
 end
-HatchShow._clearer, HatchShow._nightColor = clearer, nightColor -- for tests
+-- the outline by day (levels 0-4; owner 2026-12-16): most animals are about as bright as the ground behind them, so they
+-- get a dark line in their own hue, like the rest of the game's outlined look. At night the pale line stays.
+local INK_CLEAR = 0.1 -- its transparency
+local function inkColor(prize: Model, mutColor: Color3?): Color3
+	local c = mutColor
+	if not c then
+		local body, total = {}, 0
+		for _, p in prize:GetDescendants() do
+			if not p:IsA("BasePart") or p.Transparency >= 1 or CritterModels.IsFace(p) then continue end
+			local s = p.Size
+			local area = s.X * s.Y + s.Y * s.Z + s.X * s.Z
+			table.insert(body, { p = p, area = area })
+			total += area
+		end
+		c = if total > 0 then typicalColor(body, total) else WHITE
+	end
+	local hue, sat = (c :: Color3):ToHSV()
+	return Color3.fromHSV(hue, math.min(sat * 1.2, 0.85), 0.2)
+end
+HatchShow._clearer, HatchShow._nightColor, HatchShow._inkColor, HatchShow._INK_CLEAR = clearer, nightColor, inkColor, INK_CLEAR -- for tests
 
 local function buildPrize(catch, kind: string, cf: CFrame): Model?
 	local ok, m = pcall(function()
@@ -1243,6 +1266,7 @@ local function present(S)
 	local prize = S.built
 	local keep, hl = {}, nil
 	local dark = prize ~= nil and S.len.shape > 0 and not S.quick
+	local ink = if prize and L < ADDS.night then inkColor(prize, S.mutColor) else nil -- by day; taken before the black shape
 	S.want.column = 0
 	if prize then
 		for _, e in prize:GetDescendants() do
@@ -1260,7 +1284,8 @@ local function present(S)
 		hl = Instance.new("Highlight") -- a thin rim so the shape reads on any background
 		hl.DepthMode = Enum.HighlightDepthMode.Occluded
 		hl.FillColor, hl.FillTransparency = Color3.fromRGB(12, 10, 18), if dark then 0 else 1
-		hl.OutlineColor, hl.OutlineTransparency = S.color:Lerp(WHITE, 0.5), 0.15
+		hl.OutlineColor, hl.OutlineTransparency = S.color:Lerp(WHITE, 0.5), 0.15 -- pale round the black shape
+		if ink and not dark then hl.OutlineColor, hl.OutlineTransparency = ink, 1 end -- no black shape: it fades in from nothing
 		hl.Parent = prize
 		if dark then silhouette(prize, true, keep) end
 		prize.Name = "Prize" -- not its kind yet: see placePrize
@@ -1311,7 +1336,10 @@ local function present(S)
 	S.glow.Color = WHITE
 	TweenService:Create(S.glow, TweenInfo.new(0.6), { Brightness = 1.1 }):Play()
 	S.pieces.sparks.Rate(if S.quick then 3 else 3 + L)
-	if hl then TweenService:Create(hl, TweenInfo.new(1), { OutlineTransparency = 0.45 }):Play() end
+	if hl then
+		local goal = if ink then { OutlineColor = ink, OutlineTransparency = INK_CLEAR } else { OutlineTransparency = 0.45 }
+		TweenService:Create(hl, if ink then TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut) else TweenInfo.new(1), goal):Play()
+	end
 
 	labels(S)
 	-- the rarest keep celebrating while you look: fireworks well behind it, left and right
