@@ -2,17 +2,20 @@
 	ClimbHills.Haunted (ReplicatedStorage.ClimbHills.Haunted, ModuleScript, shared data)
 	The Haunted Hollow's climb hill (Zone 8), the same climb as the Garden: 4 grapples, 4 ledges (the 4th is the summit),
 	3 critters per ledge. Brief: vault Systems/Island Climb Hills.md.
-	Island agent: fill Theme, Layout, Grapples, Tiers, SpawnAreas; then in Studio Edit run ServerStorage.ClimbHillTools
-	Build / MoveShop / MovePortal / Validate (see its header) and set Enabled = true once Validate ends with OK.
+	2026-12-16: built as a Dartmoor-style granite tor (vault References/2026-12-16 Haunted Hill.md): four stacked,
+	jointed granite blocks spiral clockwise up the west half of the island (G1 by the portal at compass ~195, the summit
+	at the north end with a pillow-stack tor on it). Art: Art/IslandHills/Haunted (tor_layout.py is the one source of
+	every outline, pad and box below). The collision is exact: each level is its outline extruded 31 studs, built from
+	10-stud grid Parts + WedgeParts on the edges (Colliders.TierK.LedgeFloor); the rock skin sits up to ~1 stud outside it.
 ]]
 return {
 	Name = "Haunted",
 	Zone = 8,
-	Enabled = false, -- the game skips this hill until true
+	Enabled = true, -- 2026-12-16: built + validated (the game skips a hill while false)
 	Art = { "Map", "Future", "Zone8_Placeholder", "ClimbHill" }, -- HillMesh (look) + Colliders (invisible solids) + markers
 	JumpGuard = { "Map", "Future", "Zone8_Placeholder", "ClimbHillJumpGuard" }, -- invisible anti-jump walls, BESIDE Art
 	FootLabel = nil, -- the sign at the hill foot; nil = ClimbConfig.FOOT_LABEL ("What's up there? Grapple up!")
-	Theme = "", -- the biome hill you researched (island agent); island decor now: HauntedIsland + HauntedDecor
+	Theme = "misty granite tor (Dartmoor): stacked jointed granite pillows, heather moor ledges, wind-bent dead hawthorns, clitter boulders, a pillow-stack tor + logan stone on the summit",
 	Odds = nil, -- nil = the Garden's ledge odds shifted by the island curve (ClimbConfig.OddsRow); set only to override
 	TopOdds = nil,
 
@@ -28,18 +31,29 @@ return {
 	-- where things go (compass degrees round the hub; Dist = studs out from the hub)
 	Layout = {
 		HillSector = { From = 200, To = 4 }, -- clockwise From -> To: the hill's half of the island
-		Shop = nil, -- suggested { Compass = 95, Dist = 62 } (now 187); move it with ClimbHillTools.MoveShop
-		Portal = nil, -- suggested { Compass = 143, Dist = 72 } (now 227); move it with ClimbHillTools.MovePortal
+		Shop = { Compass = 95, Dist = 62 }, -- (was 187)
+		Portal = { Compass = 143, Dist = 72 }, -- (was 227); the travel spot follows (MovementConfig)
 	},
 	-- markers (ClimbHillTools.Build writes them into Art; positions are part centres, like the Garden's)
+	-- G1 face compass 199 (r 46), G2 242 (r 44), G3 285 (r 48), G4 326 (r 52): Start 6 studs out, Landing 12 in
 	Grapples = {
-		-- [k] = { Start = Vector3 (pad centre, 0.5 over the floor below the cliff), Anchor = Vector3 (the 2-stud lip /
-		-- branch the tongue latches), Landing = Vector3 (pad centre, 0.5 over ledge k) }, k = 1..4
+		{ Start = Vector3.new(-556.892, 436.200, 71.528), Anchor = Vector3.new(-562.108, 466.300, 72.915), Landing = Vector3.new(-573.387, 467.200, 78.440) },
+		{ Start = Vector3.new(-583.381, 467.200, 90.854), Anchor = Vector3.new(-586.264, 497.300, 95.415), Landing = Vector3.new(-590.678, 498.200, 107.171) },
+		{ Start = Vector3.new(-595.252, 498.200, 123.146), Anchor = Vector3.new(-594.216, 528.300, 128.443), Landing = Vector3.new(-589.550, 529.200, 140.108) },
+		{ Start = Vector3.new(-581.548, 529.200, 156.076), Anchor = Vector3.new(-577.274, 559.300, 159.372), Landing = Vector3.new(-566.147, 560.200, 165.218) },
 	},
+	-- each Zone box covers the whole level outline (ledge k's floor + its strips round the higher blocks)
 	Tiers = {
-		-- [k] = { CFrame = CFrame (ledge k floor + 4, turned with the ledge), Size = Vector3.new(width, 14, depth) }
+		{ CFrame = CFrame.new(-591.207, 470.700, 125.677) * CFrame.Angles(0, 4.91747, 0), Size = Vector3.new(171.466, 14.000, 85.053) },
+		{ CFrame = CFrame.new(-590.142, 501.700, 144.403) * CFrame.Angles(0, 5.29271, 0), Size = Vector3.new(150.356, 14.000, 72.457) },
+		{ CFrame = CFrame.new(-581.044, 532.700, 163.754) * CFrame.Angles(0, 5.66796, 0), Size = Vector3.new(109.247, 14.000, 58.435) },
+		{ CFrame = CFrame.new(-564.049, 563.700, 178.908) * CFrame.Angles(0, 6.02575, 0), Size = Vector3.new(56.731, 14.000, 45.103) },
 	},
 	SpawnAreas = {
-		-- [0..4] = { CFrame, Size }: [0] the hill foot on the island floor (2 critters), [1..4] ledges + summit (3 each)
+		[0] = { CFrame = CFrame.new(-543.246, 442.700, 84.911) * CFrame.Angles(0, 3.00197, 0), Size = Vector3.new(24.000, 14.000, 24.000) },
+		[1] = { CFrame = CFrame.new(-582.967, 473.700, 68.059) * CFrame.Angles(0, 3.76991, 0), Size = Vector3.new(40.000, 14.000, 28.000) },
+		[2] = { CFrame = CFrame.new(-602.578, 504.700, 112.945) * CFrame.Angles(0, 4.64589, 0), Size = Vector3.new(26.000, 14.000, 46.000) },
+		[3] = { CFrame = CFrame.new(-596.547, 535.700, 151.442) * CFrame.Angles(0, 5.33198, 0), Size = Vector3.new(32.000, 14.000, 28.000) },
+		[4] = { CFrame = CFrame.new(-564.790, 566.700, 176.198) * CFrame.Angles(0, 6.00393, 0), Size = Vector3.new(30.000, 14.000, 30.000) },
 	},
 }
