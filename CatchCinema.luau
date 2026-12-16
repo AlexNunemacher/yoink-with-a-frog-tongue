@@ -5,9 +5,9 @@
 	                           the HUD hides; the top bar shows your luck ("🍀 Luck x2 🍀") and what it is
 	                           ("UNCOMMON · 1 in 7"). info = the Yoink remote's result.
 	  Shake()                : a little camera kick on every pull
-	  EndTug(won, catch)     : lost -> back to normal. Won: EVERY catch (bug, power-up, critter, decor) hatches
+	  EndTug(won, catch)     : lost -> back to normal. Won: EVERY catch (bug, power-up, critter) hatches
 	                           from a 3D voxel egg in its colours (EggModels): the camera locks and zooms out, the egg
-	                           shakes, flashes and grows once per size tier (rarity for decor, +1 for a mutation), then
+	                           shakes, flashes and grows once per size tier (+1 for a mutation), then
 	                           poofs into the real 3D model with its name, odds and what it gives. "CLICK TO CONTINUE".
 	  Busy() : true while the cinematic owns the screen (YoinkClient doesn't fire then); v164: also while another
            scene holds it (Hold(key, on)); State() -> { hatch, tug, focus } for scenes that wait their turn
@@ -560,8 +560,6 @@ local function buildPrize(catch, cf: CFrame): Model?
 	local ok, m = pcall(function()
 		if catch.Type == "Critter" then
 			return CritterModels.Build(kind, cf, { mutation = catch.Mutation })
-		elseif catch.Type == "Decor" then
-			return CritterModels.BuildDecor(kind, cf, { mutation = catch.Mutation })
 		elseif catch.Type == "Item" then
 			return CritterModels.BuildItem(kind, cf, typeof(catch.Color) == "Color3" and catch.Color or nil)
 		else
@@ -581,7 +579,7 @@ local ITEM_LINES = {
 }
 
 local function eggTypeOf(catch): string
-	return if catch.Type == "Critter" or catch.Type == "Decor" or catch.Type == "Item" then catch.Type else "Bug"
+	return if catch.Type == "Critter" or catch.Type == "Item" then catch.Type else "Bug"
 end
 
 ---------------------------------------------------------------- v160: the lively hatch
@@ -720,7 +718,6 @@ local function hatch(catch)
 	TweenService:Create(dim, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
 	local typ = eggTypeOf(catch)
 	local kind = catch.Kind or catch.Name or "Duckling"
-	local isDecor = typ == "Decor"
 	local quick = typ == "Bug" or typ == "Item"
 	local mutColor = Config.MutationColor(catch.Mutation)
 	-- how wild this one gets
@@ -831,7 +828,7 @@ local function hatch(catch)
 	end
 
 	-- 2) camera: lock and frame the egg; it backs off as the egg grows. Rarer = it slowly sways round the egg.
-	local rayColor = if isDecor then rarityColor(catch.Rarity) else Color3.fromRGB(255, 240, 170)
+	local rayColor = Color3.fromRGB(255, 240, 170)
 	local wRays, placeRays = worldRays(stageFolder, base, rayColor, eggH * 2.4)
 	local tilt, lean, drop, fovKick = 0, 0, eggH * 10, 0
 	local camDist = eggH * 2.4
@@ -1120,13 +1117,6 @@ local function hatch(catch)
 				table.insert(steps, { word = nm, scale = EGG_SCALE[nm] or 0.7, odds = speciesOdds })
 			end
 		end
-	elseif isDecor then
-		local rank = 1
-		for i, r in Config.RARITY_ORDER do if r == catch.Rarity then rank = i end end
-		for i = 2, rank do
-			local r = Config.RARITY_ORDER[i]
-			table.insert(steps, { word = r, scale = 1 + 0.6 * (i - 1), odds = speciesOdds, seq = two(rarityColor(r):Lerp(Color3.new(1, 1, 1), 0.4), rarityColor(r)) })
-		end
 	end
 	if catch.Mutation and mutColor then
 		local last = steps[#steps]
@@ -1264,13 +1254,6 @@ local function hatch(catch)
 		if catch.Seconds and line ~= "" then line ..= "  ·  " .. string.format("%d:%02d", catch.Seconds // 60, catch.Seconds % 60) end
 		if catch.Kind == "CoinBag" then line = (catch.Text or ""):gsub("^💰 ", "") end
 		pop(string.upper(line), 52, LUCK_GREEN, 0.8, 0.15)
-	elseif isDecor then
-		if catch.Outcome == "dupe" then
-			pop("Already have it: +" .. Econ.Short(catch.Value or 0) .. " coins", 52, Color3.fromRGB(255, 222, 60), 0.78, 0.2)
-		else
-			pop(string.upper(catch.BuffText or "") .. "!", 66, LUCK_GREEN, 0.77, 0.2)
-			pop(if catch.Outcome == "stored" then "Saved (your decor spots are full)" else "Placed by your pond!", 30, nil, 0.85, 0.3)
-		end
 	else
 		if catch.Size and catch.Size ~= "Normal" then
 			gradientWord(string.upper(catch.Size), 44, TIER_LOOK[catch.Size] or two(Color3.new(1, 1, 1), Color3.new(1, 1, 1)), 0.71)

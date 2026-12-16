@@ -5,8 +5,8 @@
 	bottom, a dark egg with purple flames licking up from the bottom and a pumpkin on top...
 	  EggModels.Colors(typ, kind) -> main, second, accent   (read from the real model: the biggest colours by volume)
 	  EggModels.Build(typ, kind, cf) -> Model                (cf = the ground point; the egg stands on it, ~6 studs tall)
-	typ = "Critter" | "Bug" | "Item" | "Decor". The pattern (zigzag, stripes, dip, spots, swirl) and the topper
-	(stem + cap, two horns, antennae, sprout, star) are picked from the kind's name, so each kind always gets the same egg.
+	typ = "Critter" | "Bug" | "Item". The pattern (zigzag, stripes, dip, spots, swirl) and the topper
+	(stem + cap, two horns, antennae, star) are picked from the kind's name, so each kind always gets the same egg.
 	Made of 0.5-stud SmoothPlastic voxels with a little shade noise, like the reference. Local only, never collides.
 	v160: smooth glossy eggs instead of voxels (owner: "make the eggs smoother ... cleaner"), fancier the rarer the
 	catch: EggModels.Build(typ, kind, cf, overrideMain?, rarity?). EggModels.AddCrack(egg, color, seed) cracks it.
@@ -34,7 +34,6 @@ local function buildReal(typ: string, kind: string): Model?
 	local CM = require(ReplicatedStorage:WaitForChild("CritterModels"))
 	local ok, m = pcall(function()
 		if typ == "Critter" then return CM.Build(kind, CFrame.new())
-		elseif typ == "Decor" then return CM.BuildDecor(kind, CFrame.new())
 		elseif typ == "Item" then return CM.BuildItem(kind, CFrame.new())
 		else
 			local BB = require(ReplicatedStorage:WaitForChild("BrickBugs"))
@@ -161,7 +160,7 @@ function EggModels.Build(typ: string, kind: string, cf: CFrame, overrideMain: Co
 	local seed = hash(kind)
 	local pattern = PATTERNS[seed % #PATTERNS + 1]
 	local rank = RANK[rarity or ""] or 1
-	local topper = if typ == "Bug" then "antennae" elseif typ == "Decor" then "sprout" elseif typ == "Item" then "star"
+	local topper = if typ == "Bug" then "antennae" elseif typ == "Item" then "star"
 		else TOPPERS[(seed // 7) % #TOPPERS + 1]
 	if rank >= 5 then topper = "crown" end
 	local rng = Random.new(seed)

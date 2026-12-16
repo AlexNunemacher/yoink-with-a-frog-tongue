@@ -43,7 +43,7 @@ local MARGIN = 4 -- the spot must stay outside the zone even this many studs fur
 
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
-rayParams.RespectCanCollide = true -- only what you can stand on / bump into (invisible non-colliding decor skipped)
+rayParams.RespectCanCollide = true -- only what you can stand on / bump into (invisible non-colliding props skipped)
 local overlapParams = OverlapParams.new()
 overlapParams.FilterType = Enum.RaycastFilterType.Exclude
 overlapParams.RespectCanCollide = true

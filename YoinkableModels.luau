@@ -1,9 +1,9 @@
 --[[
 	YoinkableModels (ReplicatedStorage, ModuleScript)
 	2026-12-15 per-player spawns: builds the model of one yoinkable from the data YoinkService sends (Remotes.MySpawns).
-	Used by YoinkSpawnsClient: each client builds only its own bugs, critters, items, decor and blooms.
+	Used by YoinkSpawnsClient: each client builds only its own bugs, critters and items.
 	makeBug (brick bugs + the old fallback shapes) moved here from YoinkService.
-	Build(d): d.t = "Bug" | "Item" | "Decor" | "Critter", d.k = kind, d.cf = where, d.s = critter scale, d.b = Bloom
+	Build(d): d.t = "Bug" | "Item" | "Critter", d.k = kind, d.cf = where, d.s = critter scale
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
@@ -116,9 +116,6 @@ function YoinkableModels.Build(d)
 		return makeBug(d.k, d.cf)
 	elseif d.t == "Item" then
 		return CritterModels.BuildItem(d.k, d.cf, Config.Items[d.k] and Config.Items[d.k].Color)
-	elseif d.t == "Decor" then
-		if d.b then return CritterModels.BuildBloom(d.cf) end
-		return CritterModels.BuildDecor(d.k, d.cf, { glow = true })
 	end
 	return CritterModels.Build(d.k, d.cf, { glow = true, scale = d.s })
 end

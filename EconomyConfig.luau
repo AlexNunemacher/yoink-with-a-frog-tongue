@@ -68,7 +68,7 @@ EconomyConfig.Zones = {
 -- from bugs and gym licks): x(1 + 0.55 per x10 tongue above 20). It follows the old Strength luck at each island:
 -- Garden 250 = x1.60 (Strength gave ~x1.59), Farm 1.5K = x2.03 (1.99), Safari 44K = x2.84 (2.79),
 -- Desert 1.7M = x3.72 (3.59), Dino 270M = x4.92 (4.79), Celestial Kingdom 420B = x6.68 (6.79).
--- Multiplies with tongue-upgrade, evolution, decor, clover, x2 Luck and island-set luck.
+-- Multiplies with tongue-upgrade, evolution, clover, x2 Luck and island-set luck.
 -- Luck makes mutations likelier AND nudges sizes above Normal (LuckSizeBonus).
 function EconomyConfig.TongueAmountLuck(tongue: number?): number
 	return 1 + 0.55 * math.log10(math.max((tongue or 0) / 20, 1))
@@ -184,7 +184,7 @@ function EconomyConfig.DecorBonus(data, buff: string): number
 	end
 	return sum
 end
--- coins/s of a whole pond: critter rates x evolution x (1 + decor coin bonus)
+-- coins/s of a whole pond: critter rates x evolution x island sets x passes
 -- gamepass perks saved in data.Gamepasses (ShopService fills it from real passes and from bundles)
 local function hasPass(data, pass: string): boolean
 	return data.Gamepasses ~= nil and data.Gamepasses[pass] == true
@@ -274,7 +274,7 @@ end
 function EconomyConfig.Income(data): number
 	local sum = 0
 	for _, c in data.Pond.Critters do sum += (tonumber(c.Rate) or 0) end
-	return sum * EconomyConfig.CoinMult(data.Evolution) * (1 + EconomyConfig.DecorBonus(data, "Coins")) * EconomyConfig.DexSetMult(data)
+	return sum * EconomyConfig.CoinMult(data.Evolution) * EconomyConfig.DexSetMult(data)
 		* (if hasPass(data, "x2Coins") then 2 else 1)
 end
 -- pond slots you can fill: bought slots + VIP Pond pass (+10) + Big Belly pass (+3).

@@ -22,6 +22,7 @@ local RunService = game:GetService("RunService")
 
 local Template = require(script:WaitForChild("Template"))
 local Econ = require(game:GetService("ReplicatedStorage"):WaitForChild("EconomyConfig")) -- 2026-12-15: Belly Size refund
+local YoinkConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("YoinkConfig")) -- 2026-12-16: decor refund
 
 local STORE_NAME = "PlayerData_v1"
 local AUTOSAVE_EVERY = 60 -- seconds; also refreshes the lock
@@ -68,6 +69,42 @@ local function reconcile(data, template)
 		end
 	end
 end
+
+-- 2026-12-16 MIGRATION (owner: "Remove decor from the game completely"): old saves drop Pond.Decor and the decor
+-- Frogdex entries. Each decor is paid back in coins at what it was worth in the game: its duplicate sell value (the
+-- old EconomyConfig.Pond.DECOR_SELL by rarity x the CritterRate of the best island you have opened; decor was never
+-- sold for coins, only won or rolled from Robux crates) x its mutation (+10% per mutation rank, as its buff was).
+-- data.DecorRefundNotice holds the amount until the one-time notice is shown (onJoin).
+local OLD_DECOR_SELL = { Common = 40, Uncommon = 100, Rare = 300, Epic = 1_000, Legendary = 4_000 }
+local OLD_DECOR_NAMES = { "LilyLamp", "TulipPatch", "GardenGnome", "Sunflower", "MushroomRing", "FireflyJar", "BirdBath",
+	"FrogFountain", "LotusLantern", "RoseArch", "ToadStatue", "CrystalLily" }
+local function migrateDecor(data): number
+	local pond = type(data.Pond) == "table" and data.Pond or nil
+	local list = pond and pond.Decor
+	local refund = 0
+	if type(list) == "table" then
+		local rate = Econ.Zones[1].CritterRate
+		for _, z in Econ.Zones do
+			if (tonumber(data.Tongue) or 0) >= z.Gate then rate = math.max(rate, z.CritterRate) end
+		end
+		for _, d in list do
+			if type(d) == "table" then
+				local rank = (d.Mutation and YoinkConfig.MutationRank[d.Mutation]) or 0
+				refund += math.floor((OLD_DECOR_SELL[d.Rarity] or 40) * rate * (1 + rank * 0.1))
+			end
+		end
+	end
+	if pond then pond.Decor = nil end
+	if type(data.Frogedex) == "table" then
+		for _, n in OLD_DECOR_NAMES do data.Frogedex[n] = nil end
+	end
+	if refund > 0 then
+		data.Coins = (tonumber(data.Coins) or 0) + refund
+		data.DecorRefundNotice = (tonumber(data.DecorRefundNotice) or 0) + refund
+	end
+	return refund
+end
+DataService.MigrateDecor = migrateDecor -- for tests (sample data)
 
 local function withRetries(fn)
 	local delay = 1
@@ -121,6 +158,7 @@ local function loadKey(key)
 				data.Stats.BellySize = nil
 				if refund > 0 then data.Coins = (data.Coins or 0) + refund end
 			end
+			migrateDecor(data) -- 2026-12-16
 			return data
 		end
 		task.wait(5)
@@ -216,6 +254,18 @@ local function onJoin(player)
 	profiles[player] = { Data = data, Key = key, Released = fresh or nil, Fresh = fresh }
 	loaded[player]:Fire()
 	replicate(player, data)
+	-- 2026-12-16: one-time notice for the decor refund (migrateDecor); shown once, then forgotten
+	if tonumber(data.DecorRefundNotice) then
+		task.delay(10, function()
+			local p = profiles[player]
+			local amount = p and tonumber(p.Data.DecorRefundNotice)
+			local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+			local notice = remotes and remotes:FindFirstChild("Notice")
+			if not (amount and notice and player.Parent) then return end
+			notice:FireClient(player, "Pond decorations were removed from the game. You got " .. Econ.Short(amount) .. " coins for yours!")
+			p.Data.DecorRefundNotice = nil
+		end)
+	end
 end
 
 local function onLeave(player)

@@ -2,7 +2,7 @@
 	GiftClient (StarterPlayer.StarterPlayerScripts, LocalScript)
 	The 🎁 GIFT button in the Robux shop's header (MenuShop.Fenetre.Entete.Gift).
 	  Tap it -> a list of the other players in this server. Pick one -> Remotes.GiftTarget tells the server,
-	  the button reads "🎁 <name>" and your next jar / crate / Lucky Yoinks / coins / boost goes to them
+	  the button reads "🎁 <name>" and your next jar / Lucky Yoinks / coins / boost goes to them
 	  (ShopService.grantGift). Gamepasses and one-time bundles can't be gifted.
 	  Tap the button again (or close the shop, or wait 2 minutes) to buy for yourself again.
 ]]

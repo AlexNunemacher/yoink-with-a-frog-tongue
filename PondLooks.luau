@@ -9,7 +9,7 @@
 	  Upgrades play out: everything tweens to the new size over ~1.6 s with a big splash.
 	API:
 	  PondLooks.Apply(pond, sizeLevel, slots, animate)  -- cheap when nothing changed
-	  PondLooks.Scale(pond) -> number                    -- 1 .. 1.32, for swim / decor / deposit radii
+	  PondLooks.Scale(pond) -> number                    -- 1 .. 1.32, for swim / deposit radii
 	Parts moved: Water, Curb, OwnerTrim (their parts), LilyPads, IncomeAnchor, OwnerSign. Original
 	CFrame / Size / Color / Material are kept as attributes (O_CF, O_Size, ...) on first use.
 ]]

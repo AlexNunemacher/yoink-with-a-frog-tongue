@@ -11,11 +11,10 @@
 	  Every tongue is WavyTongue now (Blender TongueKit meshes when ReplicatedStorage.TongueKit exists).
 	  - floating "+1 👅" text, bug and critter bobbing
 	  - sounds (FrogSounds); the slurp climbs in pitch on quick combos; the bug rides the tongue back
-	Phase 6: decor, Blooms (on giant flowers) and items are yoinkable too.
-	  The Phase 4 tongue swing was removed (the giant flowers grow Blooms instead).
+	Phase 6: items are yoinkable too. The Phase 4 tongue swing was removed.
 	Phase 10: NOTHING is instant: every yoink is a tug (bugs ~3 s, critters ~5 s+). CatchCinema locks the
 	  camera with letterbox bars and shows your luck + the rarity tier while you pull, then plays the win
-	  (egg hatch for critters, growing sprout for decor, big pops for bugs and items).
+	  (egg hatch for critters, big pops for bugs and items).
 	Inputs: left click, E, gamepad R2, the mobile YOINK button.
 ]]
 local CollectionService = game:GetService("CollectionService")
@@ -308,7 +307,7 @@ RunService.RenderStepped:Connect(function()
 		local base = m:GetAttribute("Base")
 		if typeof(base) == "CFrame" and (base.Position - camPos).Magnitude < 160 then
 			local typ = m:GetAttribute("Type")
-			if typ == "Bug" or typ == "Item" or (typ == "Decor" and not m:GetAttribute("Bloom")) then
+			if typ == "Bug" or typ == "Item" then
 				m:PivotTo(base * CFrame.new(math.sin(t * 1.3 + seed) * 0.8, math.sin(t * 3 + seed) * 0.45, math.cos(t * 1.1 + seed) * 0.8)
 					* CFrame.Angles(0, t * 2 + seed, 0))
 			else
@@ -329,11 +328,14 @@ RunService.RenderStepped:Connect(function()
 	target = pickTarget(root, Econ.ReachOf(snap)) -- tongue length + Stickiness
 	highlight.Adornee = target
 
-	-- Perfect Yoink ring over critters and decor
-	if target and (target:GetAttribute("Type") == "Critter" or target:GetAttribute("Type") == "Decor") then
+	-- Perfect Yoink ring over critters
+	if target and target:GetAttribute("Type") == "Critter" then
 		local screen = camera:WorldToViewportPoint(basePos(target))
+		-- 2026-12-16: viewport px -> this gui's own space. TugMeter ignores the top bar (IgnoreGuiInset) so the old
+		-- "- inset.Y" put the ring 58 px above the critter, and a notched phone also shifts the gui sideways.
 		local inset = game:GetService("GuiService"):GetGuiInset()
-		anneau.Position = UDim2.fromOffset(screen.X, screen.Y - inset.Y)
+		local origin = tugGui.AbsolutePosition + inset
+		anneau.Position = UDim2.fromOffset(screen.X - origin.X, screen.Y - origin.Y)
 		local phase = Config.RingPhase(workspace:GetServerTimeNow())
 		ring.Size = UDim2.fromScale(1.8 - 0.9 * phase, 1.8 - 0.9 * phase)
 		local good = phase >= Config.RING_PERFECT_FROM and phase <= Config.RING_PERFECT_TO
@@ -581,7 +583,7 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 		handle.Release()
 		-- small things ride the tongue back into your mouth
 		local t = type(catch) == "table" and catch.Type
-		if won and tugTarget and tugTarget.Parent and (t == "Bug" or t == "Item" or t == "Decor") then
+		if won and tugTarget and tugTarget.Parent and (t == "Bug" or t == "Item") then
 			carryBack(tugTarget :: Model, handle)
 		end
 	end

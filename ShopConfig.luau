@@ -42,7 +42,6 @@ ShopConfig.AUTO_YOINK_EVERY = 1.2 -- (unused since Phase 10: Auto-Yoink runs ful
 -- what a product gives: a list of { Kind, ... }
 --   Lucky N        Lucky Yoinks (your next N critter catches are at least Rare, x3 mutation luck)
 --   Jar Jar N      open N jars (critters go to your Inventory, even if it's full)
---   Crate N        open N Decor Crates
 --   Pass Pass      a gamepass perk, saved in your data (from a bundle)
 --   CoinPack Pack  a coin pack (EconomyConfig.Shop.CoinPacks[Pack]: minutes of your income)
 --   Lollipop Index unlock that lollipop (and the ones before it) at the Lollipop Gym
@@ -87,14 +86,17 @@ ShopConfig.Products = {
 	Lucky3 = { Name = "+3 Lucky Yoinks", Robux = 25, Id = 3741901728, Contents = { { Kind = "Lucky", N = 3 } } },
 	Lucky10 = { Name = "+10 Lucky Yoinks", Robux = 75, Id = 3741901740, Contents = { { Kind = "Lucky", N = 10 } } },
 	Lucky25 = { Name = "+25 Lucky Yoinks", Robux = 169, Id = 3741901757, Contents = { { Kind = "Lucky", N = 25 } } },
-	-- Mystery Jars / Decor Crates
+	-- Mystery Jars
 	BugJar_x1 = { Name = "Bug Jar", Robux = 49, Id = 3741901762, Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
 	BugJar_x3 = { Name = "3 Bug Jars", Robux = 129, Id = 3741901781, Contents = { { Kind = "Jar", Jar = "BugJar", N = 3 } } },
 	BugJar_x10 = { Name = "10 Bug Jars", Robux = 399, Id = 3741901796, Contents = { { Kind = "Jar", Jar = "BugJar", N = 10 } } },
 	RainbowJar = { Name = "Rainbow Jar", Robux = 149, Id = 3741901806, Contents = { { Kind = "Jar", Jar = "RainbowJar", N = 1 } } },
-	DecorCrate_x1 = { Name = "Decor Crate", Robux = 39, Id = 3741901814, Contents = { { Kind = "Crate", N = 1 } } },
-	DecorCrate_x3 = { Name = "3 Decor Crates", Robux = 99, Id = 3741901824, Contents = { { Kind = "Crate", N = 3 } } },
-	DecorCrate_x10 = { Name = "10 Decor Crates", Robux = 299, Id = 3741901838, Contents = { { Kind = "Crate", N = 10 } } },
+	-- 2026-12-16 (removed from the game): the 3 old crate products are no longer sold (no shop
+	-- card, onBuy refuses OffSale). Kept only so a purchase still in flight is granted: each crate became a Bug Jar.
+	-- Owner: take Ids 3741901814 / 3741901824 / 3741901838 off sale on the Creator Dashboard.
+	OldCrate_x1 = { Name = "Bug Jar", Robux = 39, Id = 3741901814, OffSale = true, Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
+	OldCrate_x3 = { Name = "3 Bug Jars", Robux = 99, Id = 3741901824, OffSale = true, Contents = { { Kind = "Jar", Jar = "BugJar", N = 3 } } },
+	OldCrate_x10 = { Name = "10 Bug Jars", Robux = 299, Id = 3741901838, OffSale = true, Contents = { { Kind = "Jar", Jar = "BugJar", N = 10 } } },
 	-- boosts
 	Luck15 = { Name = "x2 Luck (15 min)", Robux = 9, Id = 3741901856, Contents = { { Kind = "Luck", Seconds = 900 } } },
 	FlySwarm = { Name = "Fly Swarm", Robux = 99, Id = 3741901865, Contents = { { Kind = "Swarm", Seconds = 900 } } },
@@ -128,7 +130,7 @@ function ShopConfig.PackAmount(line, d): number
 	return 0
 end
 -- Free Chest in the hub: favorite the game once to open it (FreeChestClient + ShopService ClaimFree).
--- Strong for a new player: 3 guaranteed-Rare-or-better catches, a decor with a pond buff, 15 min x2 luck, coins.
+-- Strong for a new player: 3 guaranteed-Rare-or-better catches, a Bug Jar critter, 15 min x2 luck, coins.
 -- Daily Lily Pads: one pad every 20 h, day 1 -> 7 then it loops. Miss more than 48 h and you're back to day 1.
 ShopConfig.DAILY_COOLDOWN = 20 * 3600
 ShopConfig.DAILY_RESET = 48 * 3600
@@ -139,12 +141,12 @@ ShopConfig.Daily = {
 	{ Title = "BIG COINS!", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 15, Min = 2500 } } },
 	{ Title = "BUG JAR!", Emoji = "🐞", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
 	{ Title = "3 LUCKY YOINKS!", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 3 } } },
-	{ Title = "GOLDEN TONGUE + CRATE!", Emoji = "👑", Contents = { { Kind = "Skin", Skin = "Golden" }, { Kind = "Crate", N = 1 }, { Kind = "IncomeCoins", Minutes = 30, Min = 5000 } } },
+	{ Title = "GOLDEN TONGUE + BUG JAR!", Emoji = "👑", Contents = { { Kind = "Skin", Skin = "Golden" }, { Kind = "Jar", Jar = "BugJar", N = 1 }, { Kind = "IncomeCoins", Minutes = 30, Min = 5000 } } },
 }
 -- v163h (MonthSim: the 7 pads were the same every week, and the day-7 Golden Tongue was already owned): the streak keeps
 -- counting past day 7 (DAY 8, 9...). Week 2 pays coins x1.5, week 3 x2, week 4+ x2.5, +1 Lucky Yoink a week (up to +3),
--- and the 7th pad of every later week is a Rainbow Jar + Mystery Crate. Miss 48 h and it starts again at day 1.
-ShopConfig.DailyWeekPrize = { Title = "RAINBOW JAR + CRATE!", Emoji = "🌈", Contents = { { Kind = "Jar", Jar = "RainbowJar", N = 1 }, { Kind = "Crate", N = 1 }, { Kind = "IncomeCoins", Minutes = 30, Min = 5000 } } }
+-- and the 7th pad of every later week is a Rainbow Jar + Bug Jar (2026-12-16: was a Mystery Crate). Miss 48 h and it starts again at day 1.
+ShopConfig.DailyWeekPrize = { Title = "RAINBOW JAR + BUG JAR!", Emoji = "🌈", Contents = { { Kind = "Jar", Jar = "RainbowJar", N = 1 }, { Kind = "Jar", Jar = "BugJar", N = 1 }, { Kind = "IncomeCoins", Minutes = 30, Min = 5000 } } }
 -- the pad for a claim: claimNumber = pads already claimed in this streak (0 = the first). Returns pad, day in the week, week
 function ShopConfig.DailyPad(claimNumber: number)
 	local n = #ShopConfig.Daily
@@ -176,24 +178,24 @@ ShopConfig.Playtime = {
 	{ Minutes = 20, Title = "X2 LUCK", Emoji = "✨", Contents = { { Kind = "Luck", Seconds = 600 } } },
 	{ Minutes = 30, Title = "BIG COINS", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 10, Min = 1500 } } },
 	{ Minutes = 45, Title = "BUG JAR", Emoji = "🐞", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
-	{ Minutes = 60, Title = "CRATE!", Emoji = "🎁", Contents = { { Kind = "Crate", N = 1 }, { Kind = "Lucky", N = 2 } } },
+	{ Minutes = 60, Title = "JAR + LUCKY", Emoji = "🎁", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 }, { Kind = "Lucky", N = 2 } } },
 }
 -- session 33: Daily Quests (Grandpa Toad's ring, MenuQuests). 3 quests a day; reward N unlocks when N are done.
 ShopConfig.QuestRewards = {
 	{ Title = "COINS", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 20, Min = 2000 } } },
 	{ Title = "X2 LUCK", Emoji = "🍀", Contents = { { Kind = "Luck", Seconds = 900 } } },
-	{ Title = "MYSTERY CRATE", Emoji = "🎁", Contents = { { Kind = "Crate", N = 1 }, { Kind = "Lucky", N = 3 } } },
+	{ Title = "BUG JAR", Emoji = "🎁", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 }, { Kind = "Lucky", N = 3 } } },
 }
 -- session 35: every Daily Quest also pays its own reward the moment it's done (shown on its row), by quest kind
 ShopConfig.QuestTaskRewards = {
 	Species = { Title = "Coins", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 10, Min = 1000 } } },
 	Rarity = { Title = "+2 Lucky Yoinks", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 2 } } },
-	Size = { Title = "Mystery Crate", Emoji = "📦", Contents = { { Kind = "Crate", N = 1 } } },
+	Size = { Title = "Bug Jar", Emoji = "🐞", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
 	Bugs = { Title = "Coins", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 10, Min = 1000 } } },
 }
 ShopConfig.FreeChest = {
 	{ Kind = "Lucky", N = 3 },
-	{ Kind = "Crate", N = 1 },
+	{ Kind = "Jar", Jar = "BugJar", N = 1 },
 	{ Kind = "Luck", Seconds = 900 },
 	{ Kind = "CoinPack", Pack = 1 },
 }
@@ -207,8 +209,6 @@ ShopConfig.Jars = {
 	RainbowJar = { Name = "Rainbow Jar", Mutation = "Rainbow", -- always Rainbow: x10 coins
 		Odds = { { "Rare", 60 }, { "Epic", 30 }, { "Legendary", 10 } } },
 }
--- Decor Crate odds (%), by decor name in YoinkConfig.Decor
-ShopConfig.CrateOdds = { { "LilyLamp", 40 }, { "GardenGnome", 30 }, { "MushroomRing", 18 }, { "FrogFountain", 9 }, { "ToadStatue", 3 } }
 
 ShopConfig.SWARM_MULT = 2
 ShopConfig.LUCKY_MUTATION_LUCK = 3

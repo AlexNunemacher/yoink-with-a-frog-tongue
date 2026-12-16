@@ -8,7 +8,8 @@
 	                the server answers "You must be near your pond!".
 	                Tags: ✓ = swimming in your pond, 🔒 = favorite (never sold or swapped out).
 	  MenuFrogedex: every critter per zone. Unknown ones show "???". Tap one for its details.
-	                Decor tab: every decoration (buff, odds); the ones you own are shown.
+	                2026-12-16: All Critters tab (where the old pond-buff tab was): every critter of every island in one
+	                scrolling grid, island order then rarity; caught = normal 3D icon, not caught = black silhouette.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -45,20 +46,17 @@ local function paintCard(card, rarity)
 	local icon = card:FindFirstChild("Icone")
 	if icon then icon.Image = "" end
 end
--- session 36 (v156): decor shows its real 3D model (owner: "replace it with the 3d image in this menu").
--- A ViewportFrame "Vue3D" sits where the emoji was; decor you haven't found is a black silhouette.
+-- session 36 (v156): a real 3D model in a ViewportFrame "Vue3D" where the emoji was.
 local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
 local modelCache = {}
--- v157: critters too (Critters menu: inventory / pond), built WITH their mutation so you can see it
-local function decorModel(name: string, critterMutation: string?): Model?
-	local key = if critterMutation ~= nil then "C:" .. name .. ":" .. tostring(critterMutation) else name
+-- v157: critters (Critters menu: inventory / pond), built WITH their mutation so you can see it
+local function critterModel(name: string, critterMutation: string?): Model?
+	if critterMutation == nil then return nil end
+	local key = "C:" .. name .. ":" .. tostring(critterMutation)
 	local m = modelCache[key]
 	if m == nil then
 		local ok, built = pcall(function()
-			if critterMutation ~= nil then
-				return CritterModels.Build(name, CFrame.new(), { mutation = if critterMutation == "" then nil else critterMutation })
-			end
-			return CritterModels.BuildDecor(name, CFrame.new())
+			return CritterModels.Build(name, CFrame.new(), { mutation = if critterMutation == "" then nil else critterMutation })
 		end)
 		m = if ok and built then built else false
 		if m then
@@ -73,7 +71,7 @@ end
 local function setModel3D(holder: GuiObject, emojiLabel: Instance?, name: string?, known: boolean, z: number?, critterMutation: string?)
 	local vp = holder:FindFirstChild("Vue3D")
 	if vp then vp:Destroy() end
-	local m = name and decorModel(name, critterMutation)
+	local m = name and critterModel(name, critterMutation)
 	if emojiLabel and emojiLabel:IsA("GuiObject") then emojiLabel.Visible = m == nil end
 	if not m then return end
 	vp = Instance.new("ViewportFrame")
@@ -124,7 +122,7 @@ do
 	local infoValue = actions.Info:FindFirstChild("Valeur")
 	local sellAll = fen.Entete:FindFirstChild("ToutVendre")
 	local capacity = fen.Capacite:FindFirstChild("Texte")
-	-- the dark stats bar: almost as wide as the window so Pond · Inventory · Decor all fit with room
+	-- the dark stats bar: almost as wide as the window so Pond · Inventory both fit with room
 	do
 		local pill = fen.Capacite
 		pill.AnchorPoint = Vector2.new(0.5, pill.AnchorPoint.Y)
@@ -384,7 +382,7 @@ do
 		for _, c in pond do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
 		table.insert(sig, "|")
 		for _, c in inv do table.insert(sig, c.Id .. (if c.Favorite then "f" else "")) end
-		local s = table.concat(sig, ",") .. "#" .. tostring(snap.Pond and snap.Pond.Slots) .. "#" .. #((snap.Pond and snap.Pond.Decor) or {}) .. tostring(snap.Pond and snap.Pond.Size) .. tostring(snap.Held) .. tab
+		local s = table.concat(sig, ",") .. "#" .. tostring(snap.Pond and snap.Pond.Slots) .. "#" .. tostring(snap.Pond and snap.Pond.Size) .. tostring(snap.Held) .. tab
 		if s == lastSig then return end
 		lastSig = s
 
@@ -512,11 +510,9 @@ do
 		end
 		if capacity then
 			capacity.RichText = true
-			local decor = (snap.Pond and snap.Pond.Decor) or {}
 			local invMax = Econ.INVENTORY_SLOTS or 100
-			capacity.Text = ('Pond <font color="#7CFF6B">%d / %d</font>   ·   Inventory <font color="%s">%d / %d</font>   ·   Decor <font color="#FF9BD0">%d / %d</font>')
-				:format(#pond, snap.Pond and Econ.PondSlots(snap) or 0, if #inv >= invMax then "#FF8C8C" else "#C99BFF", #inv, invMax,
-					math.min(#decor, snap.Pond and Econ.DecorSlots(snap) or 0), snap.Pond and Econ.DecorSlots(snap) or 0)
+			capacity.Text = ('Pond <font color="#7CFF6B">%d / %d</font>   ·   Inventory <font color="%s">%d / %d</font>')
+				:format(#pond, snap.Pond and Econ.PondSlots(snap) or 0, if #inv >= invMax then "#FF8C8C" else "#C99BFF", #inv, invMax)
 		end
 		showSelection()
 		paintNear()
@@ -611,7 +607,7 @@ do
 	local ZONE_TABS = { Pond = 1, Garden = 2, Farm = 3, Jungle = 4, Safari = 5, Arctic = 6, -- v158: + the 9 new islands (Zones is a scrolling list now)
 		Desert = 7, Haunted = 8, Reef = 9, Dino = 10, Circus = 11, Volcano = 12, Sakura = 13, Cosmic = 14, Celestial = 15 }
 	local zone = 1
-	local category = "Critters" -- or "Decor"
+	local category = "Critters" -- or "All" (2026-12-16: every critter of every island)
 	local recompense = detail:FindFirstChild("Recompense") -- 2026-12-15: now the "Frogedex 40 / 119 · Sets 2 / 15" line
 	if recompense then recompense.Visible = false end
 
@@ -847,9 +843,14 @@ do
 
 	local RANK = {}
 	for i, r in Config.RARITY_ORDER do RANK[r] = i end
-	local decorNames, decorTotal = {}, 0
-	for name, d in Config.Decor do table.insert(decorNames, name); decorTotal += d.Weight end
-	table.sort(decorNames, function(a, b) return RANK[Config.Decor[a].Rarity] < RANK[Config.Decor[b].Rarity] end)
+	-- 2026-12-16 (owner: "replace the decor tab with a critters tab that shows all of the critters"): the All Critters
+	-- tab lists every critter, island by island, in the same order as the island tabs (CrittersInZone)
+	local allNames, allZone = {}, {}
+	for z = 1, math.max(#Econ.Zones, #Config.ZONE_NAMES) do
+		for _, n in Config.CrittersInZone(z) do
+			if not allZone[n] then table.insert(allNames, n); allZone[n] = z end
+		end
+	end
 	local rarityFilter = "All"
 	local cards = {}
 
@@ -889,7 +890,7 @@ do
 			if tag then tag.Visible = on end
 		end
 	end
-	-- the "Earns ..." line: coins/s for critters, a buff for decor (long buff text shrinks to fit the panel)
+	-- the "Earns ..." line: coins/s for critters (isBuff: a long buff text that shrinks to fit the panel)
 	local function setEarns(text: string, isBuff: boolean)
 		local infos = detail:FindFirstChild("Infos")
 		local rev = infos and infos:FindFirstChild("Revenu")
@@ -933,68 +934,129 @@ do
 		setEarns(Econ.Short(Econ.CritterRate(c.Zone, c.Rarity)) .. "/s", false)
 	end
 
-	local function showDecorDetail(name, known)
-		selectedName = name
-		markSelected()
-		local d = Config.Decor[name]
-		setText(detail:FindFirstChild("Emoji"), if known then d.Emoji else "❓")
-		setModel3D(detail, detail:FindFirstChild("Emoji"), name, known)
-		setText(detail:FindFirstChild("Nom"), if known then string.upper(d.Display) else "???")
-		local r = detail:FindFirstChild("Rarete")
-		if r then
-			r.RichText = true
-			r.Text = '<font color="' .. hex(rarityColor(d.Rarity)) .. '">' .. d.Rarity .. "</font>  ·  1 in "
-				.. math.max(1, math.floor(decorTotal / d.Weight + 0.5))
+	-- All Critters: ~120 cards, so a card only gets its emoji (= its spinning 3D icon, DuckAnimator) once it is near the
+	-- rows you can see; the rest wait in `pending` until you scroll to them. Rows come from the grid's fixed size.
+	local pending = {} -- card -> emoji text still to set
+	local CELL_H = 112 + 8
+	local COLS = math.max(1, math.floor((grid.Size.X.Offset - 4) / (104 + 8)))
+	local function revealNear()
+		if next(pending) == nil then return end
+		local viewH = math.max(grid.AbsoluteSize.Y, grid.Size.Y.Offset, 200)
+		local top, bottom = grid.CanvasPosition.Y - viewH, grid.CanvasPosition.Y + viewH * 2
+		local i = 0
+		for _, card in cards do
+			if card.Visible then
+				local y = (i // COLS) * CELL_H
+				i += 1
+				local txt = pending[card]
+				if txt and y + CELL_H >= top and y <= bottom then
+					pending[card] = nil
+					setText(card:FindFirstChild("Emoji"), txt)
+				end
+			end
 		end
-		local infos = detail:FindFirstChild("Infos")
-		setText(infos and infos:FindFirstChild("Trouve"), "Found: glowing spots up high + flower Blooms"
-			.. (if known then "" else "  ·  not found yet"))
-		setEarns(Config.DecorBuffText(name), true)
 	end
+	grid:GetPropertyChangedSignal("CanvasPosition"):Connect(revealNear)
 
 	local function applyFilter()
 		for _, card in cards do
 			card.Visible = rarityFilter == "All" or card:GetAttribute("Rarete") == rarityFilter
 		end
+		revealNear()
 	end
 
-	local function rebuildDecor(snap)
+	-- the rarity (left) and island (right) strip along the top of an All Critters card
+	local ISLAND_SHORT = {}
+	for nm, z in ZONE_TABS do ISLAND_SHORT[z] = nm end
+	local function islandName(z: number): string
+		local full = Config.ZONE_NAMES[z] or ""
+		return if #full <= 8 then full else (ISLAND_SHORT[z] or full)
+	end
+	local TAG_FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
+	local function cardTag(card, name: string, text: string, color: Color3, left: boolean)
+		local t = Instance.new("TextLabel")
+		t.Name = name
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.new(0.5, -8, 0, 14)
+		t.Position = if left then UDim2.fromOffset(8, 6) else UDim2.new(0.5, 0, 0, 6)
+		t.FontFace = TAG_FONT
+		t.TextScaled = true
+		t.TextXAlignment = if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
+		t.TextColor3 = color
+		t.Text = text
+		t.ZIndex = 7
+		local st = Instance.new("UIStroke")
+		st.Thickness = 1.5
+		st.Color = Color3.fromRGB(20, 14, 4)
+		st.Parent = t
+		local sc = Instance.new("UITextSizeConstraint")
+		sc.MaxTextSize = 12
+		sc.Parent = t
+		t.Parent = card
+	end
+
+	local function countLine(snap, found, total)
+		setText(progress:FindFirstChild("Valeur"), ("Critters %d / %d  ·  Island sets %d"):format(found, total, Econ.DexSetsDone(snap)))
+		if recompense then
+			recompense.Visible = true
+			recompense.TextScaled = true
+			recompense.Text = ("Frogedex %d / %d  ·  Sets %d / %d"):format(found, total, Econ.DexSetsDone(snap), #Econ.Zones)
+			recompense.TextColor3 = Color3.fromRGB(255, 220, 90)
+		end
+		local fill = progress:FindFirstChild("Remplissage")
+		if fill then fill.Size = UDim2.new(math.max(found / math.max(total, 1), 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
+	end
+
+	-- All Critters: the same cards as an island tab, for every critter in the game, + a rarity / island strip on top
+	local function rebuildAll(snap, keepScroll: Vector2)
 		local dex = snap.Frogedex or {}
 		local found = 0
-		for i, name in decorNames do
-			local d = Config.Decor[name]
+		table.clear(pending)
+		for i, name in allNames do
+			local c = Config.Critters[name]
 			local known = dex[name] == true
 			if known then found += 1 end
 			local card = template:Clone()
 			card.Name = "Carte_" .. i
 			card.LayoutOrder = i
-			card:SetAttribute("Categorie", "Decor")
+			card:SetAttribute("Categorie", "All")
 			card:SetAttribute("Nom", name)
-			card:SetAttribute("Rarete", d.Rarity)
-			paintCard(card, d.Rarity)
-			setText(ensureEmoji(card, emojiTemplate), if known then d.Emoji else "❓")
-			setModel3D(card, card:FindFirstChild("Emoji"), name, known)
-			setText(card:FindFirstChild("Nom"), if known then d.Display else "???")
+			card:SetAttribute("Rarete", c.Rarity)
+			paintCard(card, c.Rarity)
+			-- not caught yet = its black 3D silhouette ("❓" if it has no 3D model), like the island tabs
+			local e = ensureEmoji(card, emojiTemplate)
+			local sil = not known and has3D(name)
+			if e then e:SetAttribute("Silhouette", sil) end
+			setText(e, "")
+			pending[card] = if known or sil then c.Emoji else "❓"
+			setText(card:FindFirstChild("Nom"), if known then name else "???")
 			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = not known end
-			card.Activated:Connect(function() showDecorDetail(name, known) end)
+			cardTag(card, "TagRarete", c.Rarity, rarityColor(c.Rarity), true)
+			cardTag(card, "TagIle", islandName(allZone[name]), Color3.fromRGB(255, 240, 200), false)
+			card.Activated:Connect(function() showDetail(name, known) end)
 			card.Parent = grid
 			table.insert(cards, card)
 		end
 		applyFilter()
-		if recompense then recompense.Visible = false end
-		paintSet(snap) -- hides the set panel (Decor has no island sets)
-		setText(progress:FindFirstChild("Valeur"), ("Decor %d / %d"):format(found, #decorNames))
-		local fill = progress:FindFirstChild("Remplissage")
-		if fill then fill.Size = UDim2.new(math.max(found / #decorNames, 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
-		showDecorDetail(decorNames[1], dex[decorNames[1]] == true)
+		paintSet(snap) -- hides the set panel (sets belong to the island tabs)
+		countLine(snap, found, #allNames)
+		grid.CanvasPosition = keepScroll
+		revealNear()
+		task.defer(function()
+			if category == "All" then grid.CanvasPosition = keepScroll; revealNear() end
+		end)
+		local first = allNames[1]
+		if first then showDetail(first, dex[first] == true) end
 	end
 
 	local function rebuild(snap)
 		local dex = snap.Frogedex or {}
+		local keepScroll = grid.CanvasPosition
 		for _, card in cards do card:Destroy() end
 		table.clear(cards)
+		table.clear(pending)
 		body.Zones.Visible = category == "Critters"
-		if category == "Decor" then return rebuildDecor(snap) end
+		if category == "All" then return rebuildAll(snap, keepScroll) end
 		for i, name in Config.CrittersInZone(zone) do
 			local c = Config.Critters[name]
 			local known = dex[name] == true
@@ -1023,17 +1085,9 @@ do
 			total += 1
 			if dex[name] then found += 1 end
 		end
-		setText(progress:FindFirstChild("Valeur"), ("Critters %d / %d  ·  Island sets %d"):format(found, total, Econ.DexSetsDone(snap)))
 		-- 2026-12-15: the island's set reward is the big panel under the grid (paintSet); this line is the overall count
-		if recompense then
-			recompense.Visible = true
-			recompense.TextScaled = true
-			recompense.Text = ("Frogedex %d / %d  ·  Sets %d / %d"):format(found, total, Econ.DexSetsDone(snap), #Econ.Zones)
-			recompense.TextColor3 = Color3.fromRGB(255, 220, 90)
-		end
+		countLine(snap, found, total)
 		paintSet(snap)
-		local fill = progress:FindFirstChild("Remplissage")
-		if fill then fill.Size = UDim2.new(math.max(found / total, 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
 		local first = Config.CrittersInZone(zone)[1]
 		if first then showDetail(first, dex[first] == true) end
 	end
@@ -1076,7 +1130,7 @@ do
 			end)
 		end
 	end
-	-- Critters | Decor tabs in the header
+	-- Critters | All Critters tabs in the header
 	local catTabs, catBase = {}, {}
 	local categories = fen.Entete:FindFirstChild("Categories")
 	for _, b in (categories and categories:GetChildren() or {}) do
@@ -1086,7 +1140,22 @@ do
 		b.Activated:Connect(function()
 			if Motion.SelectTab then pcall(Motion.SelectTab, catTabs, b, 6, catBase) end
 			category = b:GetAttribute("Categorie")
+			grid.CanvasPosition = Vector2.zero -- a new tab starts at the top
 			rebuild(ClientData.Get())
+		end)
+	end
+	-- Studio tests: set the attribute DevCategory ("Critters" | "All") on MenuFrogedex.Fenetre to switch tabs
+	if game:GetService("RunService"):IsStudio() then
+		fen:GetAttributeChangedSignal("DevCategory"):Connect(function()
+			local want = fen:GetAttribute("DevCategory")
+			for _, b in catTabs do
+				if b:GetAttribute("Categorie") == want then
+					if Motion.SelectTab then pcall(Motion.SelectTab, catTabs, b, 6, catBase) end
+					category = want
+					grid.CanvasPosition = Vector2.zero
+					rebuild(ClientData.Get())
+				end
+			end
 		end)
 	end
 

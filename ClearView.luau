@@ -17,7 +17,7 @@
 	2026-12-15b (owner: "when capturing an animal around the pond or some objects, it's able to clip the camera into the
 	pond walls, make sure that all walls or objects become transparent when capturing the critter"): a SWEEP key
 	(opts.sweep) also fades parts the rays can't see: CanQuery-false meshes (pond rims, cliff columns, Garden walls,
-	decor; kept in a grid index here) and anything the camera itself is inside, by testing each part's box against a
+	props; kept in a grid index here) and anything the camera itself is inside, by testing each part's box against a
 	~1.2-stud tube round every line of sight. Rules (geometry only, no names): never the ground or water under the
 	shot (box top below the subjects), never a big shell whose box holds a subject (a pond rim ring, an island rim),
 	never parts over MAX_SIZE (SafeCamera pulls the camera in front of those instead). A sweep key gives a part back

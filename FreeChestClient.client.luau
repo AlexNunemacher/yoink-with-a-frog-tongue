@@ -75,8 +75,9 @@ local function emojiIcon(case, emoji: string)
 	e.Parent = icon
 end
 if c1 then c1.Nom.Text = "Lucky Yoinks"; c1.Quantite.Text = "x3"; c1.Etiquette.Text = "Rare or better!"; emojiIcon(c1, "🍀") end
-if c2 then c2.Nom.Text = "Decor Crate"; c2.Quantite.Text = "x1"; c2.Etiquette.Text = "+ pond buff"; emojiIcon(c2, "📦") end
-body.TitreRecompense.Text = "Free: 3 Lucky Yoinks, a Decor Crate, x2 Luck 15 min + coins!"
+-- 2026-12-16: the Free Chest gives a Bug Jar (was a crate; ShopConfig.FreeChest)
+if c2 then c2.Nom.Text = "Bug Jar"; c2.Quantite.Text = "x1"; c2.Etiquette.Text = "a critter!"; emojiIcon(c2, "🐞") end
+body.TitreRecompense.Text = "Free: 3 Lucky Yoinks, a Bug Jar, x2 Luck 15 min + coins!"
 body.TitreRecompense.TextScaled = true
 
 local function openChestInWorld()

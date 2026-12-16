@@ -16,7 +16,7 @@ local LOW_Y = -6 -- below the lake floor (top at y 0) = fallen
 local DROP = 32 -- v161b: the last ground was this much higher than the water you landed in = you fell off an island (owner: "just a tiny bit less than the farm island height": the Farm stands ~35 above the lake)
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
-params.RespectCanCollide = true -- only what you can stand on (decor over invisible floors is skipped)
+params.RespectCanCollide = true -- only what you can stand on (props over invisible floors are skipped)
 
 local safeCF: CFrame? = nil
 local groundedSince = 0

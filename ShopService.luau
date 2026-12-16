@@ -39,7 +39,7 @@ local function notice(player, text)
 	if remotes:FindFirstChild("Notice") then remotes.Notice:FireClient(player, text) end
 end
 
----------------------------------------------------------------- opening jars and crates
+---------------------------------------------------------------- opening jars
 -- the best zone you've opened that has critters
 local function bestZone(d): number
 	local best = 1
@@ -178,12 +178,6 @@ local function giveLine(player, line, lines)
 		table.insert(lines, "🍀 +" .. line.N .. " Lucky Yoink" .. (if line.N > 1 then "s" else ""))
 	elseif line.Kind == "Jar" then
 		for _ = 1, line.N do table.insert(lines, "🫙 " .. openJar(player, line.Jar)) end
-	elseif line.Kind == "Crate" then
-		local zone = bestZone(DataService.Get(player))
-		for _ = 1, line.N do
-			local text = YoinkService.GiveDecor(player, pick(Shop.CrateOdds), zone)
-			table.insert(lines, "📦 " .. tostring(text))
-		end
 	elseif line.Kind == "CoinPack" then
 		local coins = Econ.CoinPackAmount(Econ.Shop.CoinPacks[line.Pack], Econ.Income(DataService.Get(player)))
 		DataService.Update(player, function(d) d.Coins += coins end)
@@ -293,7 +287,7 @@ local function onBuy(player, key)
 	if not (pass or product) then return false, "" end
 	local giftTo = giftTargetOf(player)
 	if giftTo and (pass or product.Once) then
-		return false, "That one can't be gifted. Pick a jar, crate, Lucky Yoinks or coins!"
+		return false, "That one can't be gifted. Pick a jar, Lucky Yoinks or coins!"
 	end
 	if pass then
 		if Shop.HasPass(d, key) then return false, "You already own this!" end
@@ -303,6 +297,7 @@ local function onBuy(player, key)
 			return true, "prompt"
 		end
 	else
+		if product.OffSale then return false, "That one isn't sold any more." end -- 2026-12-16: the old crate products
 		if product.Once then
 			if d.Purchases[key] then return false, "You already got this one!" end
 			if Shop.Featured(d, os.time()) ~= key then return false, "This offer isn't available right now." end
