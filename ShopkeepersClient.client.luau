@@ -6,6 +6,9 @@
 	  MenuPondBuilder (Bucky's Lodge): Pond Slots +2 and Pond Size, with "Are you sure?"
 	                  -> Remotes.PondBuy -> PondService (same as the signs at your pond).
 	ShopRings opens both menus when you step into their ring.
+2026-12-15b (owner: "remove Bucky's Lodge, ... all the items can be bought from the signs next to your pond"): the hub
+stall and the 12 island copies are gone (backup ServerStorage.Backup_2026-12-15_BuckyHub), so no ring opens
+MenuPondBuilder any more. Its wiring below stays harmless (the menu still exists in StarterGui).
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

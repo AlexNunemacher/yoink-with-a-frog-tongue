@@ -15,7 +15,7 @@
 local ShopConfig = {}
 
 -- gamepasses (bought once, forever). Order = the Pass_1..7 cards in the shop.
-ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "BigBelly", "x2Strength", "x2Luck" }
+ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "BigBelly", "x2Training", "x2Luck" }
 -- v163b (owner: "balance the robux to max monetization"): prices moved to the genre range (2x passes 249, auto / VIP 349;
 -- Pet Sim 99 VIP ~400, Steal a Brainrot 2x Money 299). Live prices changed on Roblox the same day.
 -- x2Luck is new: Id 0 until it is created on Roblox (Studio gives it free as a test, a live game shows "Coming soon!").
@@ -27,7 +27,9 @@ ShopConfig.Passes = {
 	VIPPond = { Name = "VIP Pond", Robux = 349, Id = 2113281386, Blurb = "+10 pond slots, forever." },
 	RainbowTongue = { Name = "Rainbow Tongue", Robux = 149, Id = 2115097424, Blurb = "A shiny rainbow tongue skin." },
 	BigBelly = { Name = "Big Belly", Robux = 129, Id = 2114399347, Blurb = "Carry 3 more critters at once." },
-	x2Strength = { Name = "x2 Strength Training", Robux = 199, Id = 2114441328, Blurb = "Every lollipop lick counts twice." },
+	-- 2026-12-15 (Strength removed): was "x2 Strength Training" (key x2Strength, same Roblox pass). Every lick in the
+	-- Lollipop Gym now gives double TONGUE (EconomyConfig.LickTongue). DataService moves old x2Strength perks over.
+	x2Training = { Name = "x2 Tongue Training", Robux = 199, Id = 2114441328, Blurb = "Every lollipop lick gives double tongue." },
 	x2Luck = { Name = "x2 Luck", Robux = 399, Id = 2121278428, Blurb = "Rare critters and mutations x2 as likely, forever." },
 }
 ShopConfig.VIP_SLOTS = 10
@@ -98,7 +100,10 @@ ShopConfig.Products = {
 	Coins2 = { Name = "Coin Sack", Robux = 99, Id = 3741901882, Contents = { { Kind = "CoinPack", Pack = 2 } } },
 	Coins3 = { Name = "Coin Chest", Robux = 399, Id = 3741901891, Contents = { { Kind = "CoinPack", Pack = 3 } } },
 	-- v161c (owner: "add the ability to buy strength and tongue for robux"): they grow with you too
-	--   StrengthPack Minutes  that many minutes of licking your best lollipop (EconomyConfig.LICKS_PER_SECOND)
+	--   StrengthPack Minutes  that many minutes of licking your best lollipop (EconomyConfig.LICKS_PER_SECOND), as
+	--                         TONGUE since 2026-12-15 (Strength removed). These 3 are HIDDEN from the shop (no
+	--                         StrengthOrder row); kept only so a purchase still in flight is granted. Owner decides
+	--                         on the Creator Dashboard whether to archive or rename them.
 	--   TonguePack Pct Min    +Pct of your tongue length, at least Min studs
 	Strength1 = { Name = "Strength Snack", Robux = 5, Id = 3742579451, Contents = { { Kind = "StrengthPack", Minutes = 10 } } },
 	Strength2 = { Name = "Strength Feast", Robux = 49, Id = 3742579482, Contents = { { Kind = "StrengthPack", Minutes = 120 } } },
@@ -107,14 +112,13 @@ ShopConfig.Products = {
 	Tongue2 = { Name = "Mega Stretch", Robux = 49, Id = 3742579535, Contents = { { Kind = "TonguePack", Pct = 0.5, Min = 2500 } } },
 	Tongue3 = { Name = "Giga Stretch", Robux = 199, Id = 3742579552, Contents = { { Kind = "TonguePack", Pct = 2, Min = 15000 } } },
 }
-ShopConfig.StrengthOrder = { "Strength1", "Strength2", "Strength3" }
 ShopConfig.TongueOrder = { "Tongue1", "Tongue2", "Tongue3" }
 -- how much a pack gives this save (the shop shows it, ShopService grants it)
 function ShopConfig.PackAmount(line, d): number
 	local Econ = require(script.Parent:WaitForChild("EconomyConfig"))
 	if line.Kind == "StrengthPack" then
-		local lolly = Econ.Lollipops[math.max((d and d.Lollipops) or 0, 1)]
-		return math.max(100, math.floor(lolly.Power * Econ.LICKS_PER_SECOND * 60 * line.Minutes))
+		local lick = Econ.LickTongue({ Lollipops = math.max((d and d.Lollipops) or 0, 1), Evolution = d and d.Evolution, Gamepasses = d and d.Gamepasses })
+		return math.max(100, math.floor(lick * Econ.LICKS_PER_SECOND * 60 * line.Minutes))
 	elseif line.Kind == "TonguePack" then
 		return math.max(line.Min, math.floor(((d and d.Tongue) or 0) * line.Pct))
 	end

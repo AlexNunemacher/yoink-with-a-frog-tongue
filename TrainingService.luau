@@ -1,15 +1,21 @@
 --[[
 	TrainingService (ServerScriptService.Services.TrainingService, ModuleScript)
-	Phase 7: the Lollipop Gym (Strength), Coach Cricket (stats) and Frog evolution.
-	  - Buy lollipops in order. Standing on the 💪 Strength Pad (Map.Shops.LollipopGym.LickPad, beside the
+	Phase 7: the Lollipop Gym (trains TONGUE), Coach Cricket (stats) and Frog evolution.
+	  - Buy lollipops in order, with coins. Standing on the lick pad (Map.Shops.LollipopGym.LickPad, beside the
 	    gym; the gym's own ring only opens the shop) licks your best one LICKS_PER_SECOND times a
-	    second: +Power Strength per lick, plus a few coins (v157: EconomyConfig.LollipopCoins). Strength = LUCK
-	    (v157, EconomyConfig.StrengthLuck): rarer mutations and bigger critters.
+	    second: +TONGUE per lick (EconomyConfig.LickTongue: lollipop x evolution x2 Tongue Training pass, x2 after a
+	    perfect hit on the lick ring), plus a few coins (v157: EconomyConfig.LollipopCoins).
+	  - 2026-12-15 lick ring (EconomyConfig.LickRing): while you lick, the server starts a timing ring now and then
+	    (TrainFx "Ring", id, beginServerTime). Train("Perfect", id, clickStamp) inside the green window = x2 Tongue for
+	    LickRingBoost(combo) s. One answer per ring, stamps checked like GrappleService. (Replaced the free x2 bubbles.)
+	    2026-12-15 (owner: "remove strength in its entirety ... you train and get tongue"): was +Strength.
 	  - Coach Cricket sells levels of the 5 stats (EconomyConfig.Stats). YoinkService applies them.
 	  - Evolve never resets anything: it needs tongue length and costs coins (EconomyConfig.Evolutions).
 	Remotes (made in Main):
 	  Train   RemoteFunction client -> server : ("Lollipop", index) | ("Stat", name) | ("Evolve") -> ok, message
-	  TrainFx RemoteEvent    server -> client : (power) after each lick, for the "+N 💪" pop
+	          ("Perfect", ringId, stamp) -> ok, { hit, combo, boost }
+	  TrainFx RemoteEvent    server -> client : (tongue, boosted) after each lick, for the "+N 👅" pop
+	                                            ("Ring", id, begin) a lick ring starts at server time `begin`
 	Places (built in Studio): Map.Shops.LollipopGym.LickPad, Map.Shops.CoachCricketField, Map.Hub.GrandpaToad_Placeholder.
 	Grandpa Toad has no F prompt: his teal ring (Map.Hub.ToadRing, ShopRings) opens Evolve.
 	Each gets a ProximityPrompt (F) with a "Menu" attribute; the client opens that menu.
@@ -23,9 +29,11 @@ local TrainingService = {}
 local DataService
 
 local LICK_GAP = 1 / Econ.LICKS_PER_SECOND
-local BUBBLE_BOOST = 3 -- seconds of x2 licks from a popped bubble (short and snappy, session 30)
+local RING = Econ.LickRing -- 2026-12-15: x2 Tongue = a perfectly timed click on the lick ring (was: pop a free bubble)
 local lastTap = {}
-local lastBubble, boostUntil = {}, {}
+local boostUntil = {} -- os.clock() until which licks count x2
+-- the timing ring, one per player on the pad: { id, begin (server time), done }; nextRing = server time of the next one
+local rings, nextRing, ringIds, combo = {}, {}, {}, {}
 
 -- per-player cooldown on the Train remote
 local lastCall = {}
@@ -62,7 +70,7 @@ local function buyLollipop(player, index): (boolean, string)
 		dd.Lollipops = index
 		tutorialStep(dd, 5)
 	end)
-	return true, "🍭 " .. lolly.Name .. "! Lick it on the 💪 Pad: +" .. short(lolly.Power) .. " 💪 and +" .. short(Econ.LollipopCoins(index)) .. " coins per lick"
+	return true, "🍭 " .. lolly.Name .. "! Lick it on the pad: +" .. short(Econ.LickTongue(DataService.Get(player))) .. " 👅 and +" .. short(Econ.LollipopCoins(index)) .. " coins per lick"
 end
 
 local function buyStat(player, stat): (boolean, string)
@@ -86,7 +94,7 @@ local function evolve(player): (boolean, string)
 	local i = Econ.EvolutionIndex(d.Evolution)
 	local nextEvo = Econ.Evolutions[i + 1]
 	if not nextEvo then return false, "You're already the biggest frog there is! 🌌" end
-	if d.Tongue < nextEvo.Tongue then return false, "Need " .. short(nextEvo.Tongue) .. " 👅 tongue first" end
+	if d.Tongue < nextEvo.Tongue then return false, "Need " .. short(nextEvo.Tongue) .. " 👅 first" end
 	if d.Coins < nextEvo.Coins then return false, "Need " .. short(nextEvo.Coins - d.Coins) .. " more coins" end
 	DataService.Update(player, function(dd)
 		dd.Coins -= nextEvo.Coins
@@ -172,7 +180,7 @@ function TrainingService.Start(services, remotes)
 	local Train = remotes:WaitForChild("Train")
 	local TrainFx = remotes:WaitForChild("TrainFx")
 
-	Train.OnServerInvoke = function(player, action, arg)
+	local function handle(player, action, arg) -- the shop / stat / evolve / tap actions (set as OnServerInvoke below)
 		if not allowed(player) then return false, "Slow down!" end
 		if action == "Lollipop" and type(arg) == "number" then return buyLollipop(player, math.floor(arg)) end
 		if action == "Stat" and type(arg) == "string" then return buyStat(player, arg) end
@@ -185,34 +193,51 @@ function TrainingService.Start(services, remotes)
 			local d = DataService.Get(player)
 			local lolly = d and Econ.Lollipops[d.Lollipops or 0]
 			if not lolly then return false, "Buy a lollipop at the Lollipop Gym first!" end
-			local power = lolly.Power * (if Econ.HasPass(d, "x2Strength") then 2 else 1)
-				* (if (boostUntil[player] or 0) > t then 2 else 1)
+			local power = Econ.LickTongue(d) * (if (boostUntil[player] or 0) > t then 2 else 1)
 			local coins = Econ.LollipopCoins(d.Lollipops)
 			DataService.Update(player, function(dd)
-				dd.Strength = (dd.Strength or 1) + power
+				dd.Tongue = (dd.Tongue or 0) + power
 				dd.Coins += coins
 				tutorialStep(dd, 6)
 			end)
 			TrainFx:FireClient(player, power)
 			return true, ""
 		end
-		if action == "Bubble" then
-			-- a x2 bubble popped while licking (TrainingUI spawns one every ~7s): 10s of double licks
-			local t = os.clock()
-			if not onPad(player) then return false, "" end
-			if t - (lastBubble[player] or 0) < 5 then return false, "" end
-			lastBubble[player] = t
-			boostUntil[player] = t + BUBBLE_BOOST
-			return true, "x2 Strength for " .. BUBBLE_BOOST .. "s! 💪"
-		end
 		return false, "?"
 	end
-	Players.PlayerRemoving:Connect(function(plr) lastCall[plr] = nil; lastBubble[plr] = nil; boostUntil[plr] = nil; lastTap[plr] = nil end)
+	-- 2026-12-15: the click on the lick ring. arg = ring id, stamp = the client's click time (workspace:GetServerTimeNow()).
+	-- One answer per ring (no spamming: the ring is spent on the first click); a stamp from the future or too old counts
+	-- as "now", so an old perfect stamp can't be replayed (same rule as GrappleService). Not under the 0.15 s Train cooldown.
+	-- (callbacks can't be read back: never read Train.OnServerInvoke, wrap the local handler instead)
+	Train.OnServerInvoke = function(player, action, arg, stamp)
+		if action ~= "Perfect" then return handle(player, action, arg) end
+		local r = rings[player]
+		if not (r and not r.done and arg == r.id) then return false, { hit = false, reason = "nora" } end
+		r.done = true
+		local now = workspace:GetServerTimeNow()
+		local ok = type(stamp) == "number" and stamp == stamp and stamp <= now + 0.05 and stamp >= r.begin
+			and now - stamp <= RING.LagSlack + player:GetNetworkPing() * 2
+		if not ok then stamp = now end
+		local phase = (stamp - r.begin) / RING.Time
+		local hit = phase >= RING.From and phase <= RING.To and onPad(player)
+		if hit then
+			combo[player] = (combo[player] or 0) + 1
+			local secs = Econ.LickRingBoost(combo[player])
+			boostUntil[player] = os.clock() + secs
+			return true, { hit = true, combo = combo[player], boost = secs, phase = math.floor(phase * 1000) / 1000 }
+		end
+		combo[player] = 0
+		return true, { hit = false, combo = 0, phase = math.floor(phase * 1000) / 1000 }
+	end
+	Players.PlayerRemoving:Connect(function(plr)
+		lastCall[plr] = nil; boostUntil[plr] = nil; lastTap[plr] = nil
+		rings[plr] = nil; nextRing[plr] = nil; ringIds[plr] = nil; combo[plr] = nil
+	end)
 
 	findPad()
 	buildPrompts()
 
-	-- licking: everyone on the pad with a lollipop gets +Power Strength per lick
+	-- licking: everyone on the pad with a lollipop gets +tongue per lick (2026-12-15: was +Strength)
 	task.spawn(function()
 		while true do
 			task.wait(LICK_GAP)
@@ -220,15 +245,35 @@ function TrainingService.Start(services, remotes)
 				local d = DataService.Get(plr)
 				local lolly = d and Econ.Lollipops[d.Lollipops or 0]
 				if lolly and onPad(plr) then
-					local power = lolly.Power * (if Econ.HasPass(d, "x2Strength") then 2 else 1) -- x2 Strength Training pass
-						* (if (boostUntil[plr] or 0) > os.clock() then 2 else 1) -- popped a x2 bubble
+					local boosted = (boostUntil[plr] or 0) > os.clock()
+					local power = Econ.LickTongue(d) -- lollipop x evolution x2 Tongue Training pass
+						* (if boosted then 2 else 1) -- a perfect hit on the lick ring
 					local coins = Econ.LollipopCoins(d.Lollipops)
 					DataService.Update(plr, function(dd)
-						dd.Strength = (dd.Strength or 1) + power
+						dd.Tongue = (dd.Tongue or 0) + power
 						dd.Coins += coins -- v157: licking pays coins too
 						tutorialStep(dd, 6)
 					end)
-					TrainFx:FireClient(plr, power)
+					TrainFx:FireClient(plr, power, boosted)
+					-- the lick ring: the server decides when one starts (TrainFx "Ring", id, begin) and checks the click
+					local now = workspace:GetServerTimeNow()
+					local r = rings[plr]
+					if r and now > r.begin + RING.Time * (1 + RING.Overrun) + RING.LagSlack + 0.5 then
+						if not r.done then combo[plr] = 0 end -- never clicked = a miss
+						rings[plr] = nil
+						r = nil
+					end
+					if not nextRing[plr] then nextRing[plr] = now + RING.FirstDelay end
+					if not r and now >= nextRing[plr] then
+						ringIds[plr] = (ringIds[plr] or 0) + 1
+						local begin = now + 0.2 -- a little lead so the client draws it from the start
+						rings[plr] = { id = ringIds[plr], begin = begin, done = false }
+						nextRing[plr] = begin + RING.Time * (1 + RING.Overrun) + RING.EveryMin + math.random() * (RING.EveryMax - RING.EveryMin)
+						TrainFx:FireClient(plr, "Ring", ringIds[plr], begin)
+					end
+				elseif nextRing[plr] then
+					-- off the pad: no ring, the combo and the schedule start over next time
+					nextRing[plr], rings[plr], combo[plr] = nil, nil, 0
 				end
 			end
 		end

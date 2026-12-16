@@ -763,7 +763,47 @@ local function fresh(name: string)
 	return m
 end
 
+-- 2026-12-15 (owner: "move the Ladybug shop towards the back. So on one part of the island you have the portal towards
+-- the back facing the center of the island, and on the other side you have the shop towards the back facing the center
+-- of the island"): the portal stands MovementConfig.PORTAL_ANGLE degrees round from the arrival direction (n.U), 72
+-- studs out; the Ladybug wagon is its mirror image across the arrival line (360 - PORTAL_ANGLE), its bounding-box
+-- centre 62 studs out, its front (the NewLook parts' LookVector: Lucy, counter and sign) turned to the hub. The ring's
+-- Center attribute moves with it. Same maths as the 2026-12-15 Studio move, so a re-run keeps the layout.
+local PORTAL_R, SHOP_R = 72, 62
+local function placePortalAndShop(folder: Instance, hub: Vector3, u: Vector3, deg: number?)
+	if not deg then return end
+	local fh = V(hub.X, 0, hub.Z)
+	local function dirAt(d) return CFrame.fromAxisAngle(Vector3.yAxis, math.rad(d)):VectorToWorldSpace(u) end
+	local base = folder:FindFirstChild("PortalBase")
+	if base then
+		local turn = angOf(dirAt(deg)) - angOf(base.Position - hub)
+		local R = CFrame.new(hub) * CFrame.Angles(0, turn, 0) * CFrame.new(-hub)
+		for _, c in folder:GetChildren() do
+			if c.Name:match("^Portal") then
+				if c:IsA("Model") then c:PivotTo(R * c:GetPivot()) elseif c:IsA("BasePart") then c.CFrame = R * c.CFrame end
+			end
+		end
+	end
+	local shops = folder:FindFirstChild("IslandShops")
+	local wagon = shops and shops:FindFirstChild("LadybugWagon")
+	if wagon then
+		local cf = wagon:GetBoundingBox()
+		local front = wagon:FindFirstChild("LadybugLucy_Counter", true)
+		local F = if front then front.CFrame.LookVector else wagon:GetPivot().LookVector
+		local bc = fh + dirAt(360 - deg) * SHOP_R
+		local M = CFrame.new(bc) * CFrame.Angles(0, angOf(fh - bc) - angOf(V(F.X, 0, F.Z)), 0) * CFrame.new(-cf.X, 0, -cf.Z)
+		for _, r in wagon:GetDescendants() do
+			local c = r:GetAttribute("Center")
+			if typeof(c) == "Vector3" then r:SetAttribute("Center", M * c) end
+		end
+		wagon:PivotTo(M * wagon:GetPivot())
+	end
+end
+
 function B.Run()
+	-- 2026-12-15: the islands were moved for the islet routes (IsletRouteBuilder); a rebuild here would put them back
+	-- at the old layout and wipe the route edits. Undo the routes first (IsletRouteBuilder.Undo) if you really mean it.
+	assert(not workspace.Map.Future:GetAttribute("IsletRoutesV2"), "IslandBuilder.Run: islands use the islet-route layout (Map.Future.IsletRoutesV2); run IsletRouteBuilder.Undo() first")
 	B.Undo()
 	local MC = fresh("MovementConfig")
 	local Econ = fresh("EconomyConfig")
@@ -815,6 +855,7 @@ function B.Run()
 			local cen = r:GetAttribute("Center")
 			if typeof(cen) == "Vector3" then r:SetAttribute("Center", xform * cen) end
 		end
+		placePortalAndShop(folder, n.Hub, n.U, MC.PORTAL_ANGLE and MC.PORTAL_ANGLE[n.Zone])
 		local lab = folder.LockLabel:FindFirstChild("TextLabel", true)
 		if lab then lab.Text = T.emoji .. " " .. string.upper(Y.ZONE_NAMES[n.Zone] or n.Name) end
 		local sub = folder.LockLabel:FindFirstChild("Sous", true)
@@ -836,6 +877,8 @@ function B.Run()
 			table.insert(avoid, { c = V(cf.X, 0, cf.Z), r = math.max(sz.X, sz.Z) * 0.6 })
 		end
 		table.insert(avoid, { c = V(n.Center.X, 0, n.Center.Z), r = 16 })
+		local pb = folder:FindFirstChild("PortalBase")
+		if pb then table.insert(avoid, { c = V(pb.Position.X, 0, pb.Position.Z), r = 24 }) end -- the portal's keep-clear circle
 		decorate(folder, n.Hub, n.Theme, entryA, exitA, avoid)
 		for _, p in buildPath(folder, n.Prev, n.Hub, T, islet, pad) do table.insert(allPts, p) end
 		task.wait()

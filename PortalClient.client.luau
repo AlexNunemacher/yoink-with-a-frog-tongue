@@ -19,7 +19,9 @@ local Travel = remotes:WaitForChild("Travel", 30)
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local INK = Color3.fromRGB(25, 15, 35)
 local GREEN = Color3.fromRGB(90, 210, 70)
-local GREY = Color3.fromRGB(120, 120, 135)
+local GREY = Color3.fromRGB(78, 78, 90) -- 2026-12-15: darker so the greyed name / icon still read on it
+local NAME_LOCKED = Color3.fromRGB(165, 165, 172)
+local ICON_LOCKED = Color3.fromRGB(105, 105, 112)
 
 local function stroke(p, c, t, border)
 	local s = Instance.new("UIStroke"); s.Color = c; s.Thickness = t
@@ -50,7 +52,8 @@ gui.Parent = pg
 local scale = Instance.new("UIScale"); scale.Parent = gui
 local function rescale()
 	local v = workspace.CurrentCamera.ViewportSize
-	scale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1.2)
+	-- 2026-12-15: also fit the (up to 620 px) list window inside short phone screens (was cut off at 375 px tall)
+	scale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720, (v.Y - 80) / 620), 0.45, 1.2)
 end
 rescale()
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
@@ -123,10 +126,10 @@ for i, dest in MovementConfig.Travel do
 	stroke(b, INK, 3, true)
 	local g = Instance.new("UIGradient"); g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)); g.Rotation = 90; g.Parent = b
 	b.Parent = list
-	icon(b, dest.Icon, 48, UDim2.new(0, 8, 0.5, 0), -8)
+	local ic = icon(b, dest.Icon, 48, UDim2.new(0, 8, 0.5, 0), -8)
 	local name = text(b, dest.Name, 30, { Size = UDim2.new(0.6, -50, 1, 0), Position = UDim2.fromOffset(64, 0), TextXAlignment = Enum.TextXAlignment.Left })
 	local state = text(b, "", 24, { Size = UDim2.new(0.4, -16, 1, 0), Position = UDim2.new(0.6, 0, 0, 0), TextXAlignment = Enum.TextXAlignment.Right })
-	rows[dest.Key] = { button = b, state = state, dest = dest }
+	rows[dest.Key] = { button = b, state = state, dest = dest, name = name, icon = ic }
 end
 
 local function paint()
@@ -136,6 +139,11 @@ local function paint()
 		local open = tongue >= r.dest.Need
 		r.button.BackgroundColor3 = if open then GREEN else GREY
 		r.state.Text = if open then "GO!" else ("🔒 %s 👅"):format(Econ.Short(r.dest.Need))
+		-- 2026-12-15 (owner): locked places are greyed out - grey name, dimmed icon; open ones in full colour
+		r.name.TextColor3 = if open then Color3.new(1, 1, 1) else NAME_LOCKED
+		r.state.TextColor3 = if open then Color3.new(1, 1, 1) else Color3.fromRGB(255, 220, 230)
+		r.icon.ImageColor3 = if open then Color3.new(1, 1, 1) else ICON_LOCKED
+		r.icon.ImageTransparency = if open then 0 else 0.25
 	end
 end
 

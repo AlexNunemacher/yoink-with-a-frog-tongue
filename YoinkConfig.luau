@@ -17,9 +17,8 @@ YoinkConfig.TONGUE_OUT = 0.09 -- seconds for the tongue to reach the target
 YoinkConfig.TONGUE_BACK = 0.14
 YoinkConfig.CARRY_LIMIT = 4 -- starting belly; the Belly Size stat raises it to 12 (EconomyConfig.Stats)
 
--- Phase 10: NOTHING is an instant grab. Every yoink starts a tug-of-war; Tug = seconds of HOLDING it takes
--- at your zone's usual Strength (EconomyConfig.TugSeconds: stronger frogs win up to ~15% faster, weaker
--- ones slower; mashing beats holding). Let go and it pulls back (EconomyConfig.TUG_DRAIN).
+-- Phase 10: NOTHING is an instant grab. Every yoink starts a tug-of-war; Tug = seconds it takes (shortened by
+-- tongue upgrades, EconomyConfig.TugSeconds). Let go and it pulls back (EconomyConfig.TUG_DRAIN).
 -- 2026-12-15 (owner): no more holding. Tugs are TAP FAST fights tuned per rarity by EconomyConfig.TugCurves
 -- (TugByRarity below is no longer the fight length for critters; bug/item Tug seconds still are, at 6 taps/s).
 
@@ -238,6 +237,10 @@ YoinkConfig.RARITY_COLORS = {
 	Common = Color3.fromRGB(235, 235, 235), Uncommon = Color3.fromRGB(124, 255, 107), Rare = Color3.fromRGB(90, 180, 255),
 	Epic = Color3.fromRGB(222, 150, 255), Legendary = Color3.fromRGB(255, 190, 40), Mythic = Color3.fromRGB(255, 70, 110),
 }
+-- 2026-12-15 (owner: "if one player gets a critter that has a combined rarity of 1 in 7.5 mil or rarer, it'll globally
+-- display that message to all players"): a won critter whose TotalOneIn (the reveal's final "1 in N", before luck)
+-- is at least this is announced in every server (RareCatchService + RareCatchClient)
+YoinkConfig.GLOBAL_ANNOUNCE_ONE_IN = 7_500_000
 YoinkConfig.ZONE_NAMES = { "Lily Marsh", "Garden", "Farm", "Jungle", "Safari", "Arctic",
 	"Sunscorch Desert", "Haunted Hollow", "Coral Reef", "Dino Valley", "Candy Circus", "Magma Forge", "Sakura Temple", "Cosmic Nebula", "Celestial Kingdom" }
 
@@ -271,9 +274,7 @@ end
 -- tug-of-war
 YoinkConfig.TUG_START = 0.35 -- starting progress (0..1)
 YoinkConfig.TUG_START_PERFECT = 0.6
--- (tug tap power and critter pull now come from EconomyConfig.TapPower / EconomyConfig.Pull)
-YoinkConfig.TUG_TAP = 0.075 -- progress per tap at Strength 1
-YoinkConfig.TUG_TAP_PER_STRENGTH = 0.01
+-- (tap power and pull back come from EconomyConfig.TugCurves / TugRule)
 YoinkConfig.TUG_MAX_TAPS_PER_SECOND = 14 -- the server ignores faster taps (autoclickers)
 YoinkConfig.TUG_TIMEOUT = 10
 

@@ -72,14 +72,124 @@ do
 		prev = hub
 	end
 end
+
+---------------------------------------------------------------- 2026-12-15: islet routes (layout v2)
+-- Owner: "change the way you get from new island to new island. Have there be 3 slightly bigger than right now islands
+-- in between each island, and use the grapple system to get to them ... grapple 1 time per island, and have the
+-- distance between each island be shorter and have them be higher up so that you'll grapple in a steep manner."
+-- + "raise climbs to ~30 studs so no jump can reach" (max jump with every upgrade + Super Hop + Double Jump is ~27).
+-- Every link from the Farm on (Farm -> Jungle -> ... -> Celestial) is 3 islets, one grapple each (GrappleService /
+-- ClimbConfig read the route models in Workspace.Map.IsletRoutes, built by ServerStorage.IsletRouteBuilder).
+-- The islands were pulled in along the spiral so the hops stay short: the Farm stays put, every later hub sits on a
+-- RING_R circle, one route length (RouteLength) after the one before, ISLAND_RISE higher. The old layout is kept in
+-- MovementConfig.V1 (the builder moves each island from there).
+MovementConfig.Route = {
+	HOP = 26, -- flat studs from a Start (where you press GRAPPLE) to the next islet's Anchor
+	RISE = 30, -- each islet's floor is this much above the one before (steep: ~50 degrees)
+	-- the islet kit (ServerStorage.GrappleIsletKit, model -Z = the side you grapple up): Top 17.2 x 19.2, markers
+	-- from the Top pivot: Anchor (0.15, 4, -14.2) = the cliffhanger rock, Landing (0, 0, -5.6), Start (0, 0, 7)
+	ANCHOR_BACK = 14.2, LANDING_BACK = 5.6, START_FWD = 7,
+	ISLET_R = 10.5, -- islet "radius" for its walls / volume (Top half-length 9.6 + a little)
+	START_IN = 80, -- grapple 1's Start, this far from the start island's hub (rim walls at ~89)
+	RIM_R = 89, -- island rim radius
+	OVERLAP = 4, -- islet 3's far end reaches this far over the destination island's rim (you step off it onto the island)
+	ISLAND_RISE = 80, -- each island's floor above the one before; islet 3 is 3 * RISE - ISLAND_RISE (10) above it
+	RING_R = 560, -- the hubs from the Jungle on sit on this circle round the lake
+}
+local RT = MovementConfig.Route
+local function angOf(v: Vector3): number return math.atan2(v.X, v.Z) end
+local function flatUnit(v: Vector3): Vector3
+	local f = Vector3.new(v.X, 0, v.Z)
+	return if f.Magnitude > 1e-4 then f.Unit else Vector3.zAxis
+end
+-- along-route distances (from the start island's hub): Start_0, then per islet: lip (Anchor), centre, Landing, Start
+function MovementConfig.RouteSteps()
+	local s, out = RT.START_IN, { start = RT.START_IN, islets = {} }
+	for k = 1, 3 do
+		local lip = s + RT.HOP
+		local c = lip + RT.ANCHOR_BACK
+		local it = { lip = lip, c = c, landing = c - RT.LANDING_BACK, start = c + RT.START_FWD }
+		out.islets[k] = it
+		s = it.start
+	end
+	out.length = out.islets[3].c + 9.6 + RT.RIM_R - RT.OVERLAP -- hub to hub (9.6 = the Top's half length)
+	return out
+end
+-- world positions of one route (fromHub/toHub = the islands' hubs, Y = their floor tops)
+function MovementConfig.RouteGeometry(fromHub: Vector3, toHub: Vector3)
+	local st = MovementConfig.RouteSteps()
+	local d = flatUnit(toHub - fromHub)
+	local function at(s, y) return Vector3.new(fromHub.X, y, fromHub.Z) + d * s end
+	local g = { dir = d, yaw = angOf(d), start = at(st.start, fromHub.Y), islets = {} }
+	for k, it in st.islets do
+		local floorY = fromHub.Y + RT.RISE * k
+		g.islets[k] = {
+			floor = floorY, center = at(it.c, floorY), lip = at(it.lip, floorY),
+			landing = at(it.landing, floorY), start = at(it.start, floorY),
+		}
+	end
+	return g
+end
+
+-- the old (v1) hubs, centres and arrival directions, for IsletRouteBuilder
+MovementConfig.V1 = {}
+for i, isl in ISLANDS do
+	local prevHub = if i > 1 then ISLANDS[i - 1].Hub else nil
+	MovementConfig.V1[isl.Zone] = { Hub = isl.Hub, Center = isl.Center, ReturnTo = isl.ReturnTo,
+		U = if prevHub then flatUnit(prevHub - isl.Hub) else nil }
+end
+
+-- the v2 layout: new hubs, every island turned so the side it was entered from faces the island before again;
+-- Center (the old landing / Travel reference) moves with its island; ReturnTo (where GateService sends you if the
+-- island is locked) is on the island before, just inside the route's first grapple
+do
+	local L = MovementConfig.RouteSteps().length
+	local farm = ISLANDS[1].Hub
+	local rF = Vector3.new(farm.X, 0, farm.Z).Magnitude
+	local cosD = (rF * rF + RT.RING_R * RT.RING_R - L * L) / (2 * rF * RT.RING_R)
+	local a = angOf(farm) - math.acos(math.clamp(cosD, -1, 1))
+	local step = 2 * math.asin(L / (2 * RT.RING_R))
+	MovementConfig.Routes = {}
+	for i = 2, #ISLANDS do
+		local isl = ISLANDS[i]
+		local prev = ISLANDS[i - 1]
+		local old = MovementConfig.V1[isl.Zone]
+		local hub = Vector3.new(RT.RING_R * math.sin(a), farm.Y + RT.ISLAND_RISE * (i - 1), RT.RING_R * math.cos(a))
+		local u = flatUnit(prev.Hub - hub)
+		local turn = angOf(u) - angOf(old.U)
+		local T = CFrame.new(hub) * CFrame.Angles(0, turn, 0) * CFrame.new(-old.Hub)
+		isl.Hub, isl.Center = hub, T * old.Center
+		isl.Move = T -- old world -> new world for everything on this island
+		isl.ReturnTo = prev.Hub + flatUnit(hub - prev.Hub) * (RT.START_IN - 16) + Vector3.new(0, 1, 0)
+		table.insert(MovementConfig.Routes, { From = prev.Zone, To = isl.Zone, FromName = prev.Name, ToName = isl.Name,
+			A = prev.Hub, B = hub })
+		a -= step
+	end
+	-- keep NEW_ISLANDS (IslandBuilder) in step
+	for _, n in MovementConfig.NEW_ISLANDS do
+		for i, isl in ISLANDS do
+			if isl.Zone == n.Zone then
+				n.Hub, n.Prev = isl.Hub, ISLANDS[i - 1].Hub
+				n.U = flatUnit(n.Prev - n.Hub)
+				n.Center, n.ReturnTo = isl.Center, isl.ReturnTo
+			end
+		end
+	end
+end
+MovementConfig.Islands = ISLANDS
 -- v163 (owner: "move the portals out of the way but keep them on the island"): on Zones 4-15 the portal leaves
 -- the arrival spot (Center, where the step path lands) for a side spot near the rim: the arrival direction turned
 -- PORTAL_ANGLE degrees, 72 studs from the hub. Travel lands just inside it. Center (the arrival area) is unchanged.
 -- v163b (owner: "move the portal towards the back for all islands"): every portal now sits at the BACK of its island,
 -- about 180 degrees from where the bridge path arrives (160-210, clear of the exit bridge and the big landmarks).
 -- Zones 4-6 read lower here only because their Center (the old landing) is not in line with the bridge they arrive by.
-MovementConfig.PORTAL_ANGLE = { [4] = 133.2, [5] = 122.6, [6] = 148.8, [7] = 190, [8] = 200, [9] = 190, [10] = 210, [11] = 190,
-	[12] = 190, [13] = 190, [14] = 190, [15] = 180 }
+-- 2026-12-15 (owner: "on one part of the island you have the portal towards the back facing the center of the island,
+-- and on the other side you have the shop towards the back facing the center"): every portal now sits 20 degrees off the
+-- back (200 from the arrival direction; Zones 4-6 read 153.2 / 142.6 / 148.8 here for the reason above) and the island's
+-- Ladybug wagon is its mirror image at 160 (IslandShops.LadybugWagon, 62 studs out, front to the hub; IslandBuilder).
+-- Was { 4 = 133.2, 5 = 122.6, 7 = 190, 9 = 190, 10 = 210, 11-14 = 190, 15 = 180 }.
+MovementConfig.PORTAL_ANGLE = { [4] = 153.2, [5] = 142.6, [6] = 148.8, [7] = 200, [8] = 200, [9] = 200, [10] = 200, [11] = 200,
+	[12] = 200, [13] = 200, [14] = 200, [15] = 200 }
 for _, isl in ISLANDS do
 	local deg = MovementConfig.PORTAL_ANGLE[isl.Zone]
 	if deg and isl.Hub then
@@ -116,7 +226,9 @@ local ICON = { Home = 113557408634141, Farm = 126430448804915, Jungle = 11255682
 MovementConfig.TRAVEL_ICON = 134244641375149 -- Purple Magical Teleport (the menu's header)
 -- 2026-12-15: the whole start area moved 40 studs north (+Z) and was pulled 10% in round the fountain, so the Home spot
 -- moved with the portal and stays ~16 studs in front of it (was -12, 8, -58)
-MovementConfig.Travel = { { Key = "Home", Name = "Spawn", Emoji = "🏠", Icon = ICON.Home, Need = 0, Spot = Vector3.new(-12, 8, -10) } }
+-- 2026-12-15b (owner: "center the portal in its space with the lollipop missing"): the portal now stands at x = 0
+-- (was -12.6), facing the plaza straight on; the Home spot moved with it (was -12, 8, -10)
+MovementConfig.Travel = { { Key = "Home", Name = "Spawn", Emoji = "🏠", Icon = ICON.Home, Need = 0, Spot = Vector3.new(0, 8, -10) } }
 for _, isl in ISLANDS do
 	local c = isl.Center
 	local away = Vector3.new(isl.ReturnTo.X - c.X, 0, isl.ReturnTo.Z - c.Z).Unit

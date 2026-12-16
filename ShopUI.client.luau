@@ -27,7 +27,7 @@ local Buy = remotes:WaitForChild("Buy")
 local GOOD = Color3.fromRGB(124, 255, 107)
 local BAD = Color3.fromRGB(255, 110, 110)
 local GOLD = Color3.fromRGB(255, 210, 63)
-local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
+local FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy) -- 2026-12-15: Stud UI font
 local ICON = {
 	Tongue = "rbxassetid://85629782587939", Lucky = "rbxassetid://83040598127035",
 	Jar = "rbxassetid://72547337167841", Coins = "rbxassetid://81781760189273",
@@ -89,54 +89,216 @@ local function showToast(msg: string, color: Color3)
 	end)
 end
 
-local panel = Instance.new("TextButton") -- tap to close
-panel.Name = "YouGot"
-panel.AutoButtonColor = false
-panel.Text = ""
-panel.AnchorPoint = Vector2.new(0.5, 0.5)
-panel.Position = UDim2.fromScale(0.5, 0.45)
-panel.Size = UDim2.fromOffset(460, 120)
-panel.BackgroundColor3 = Color3.fromRGB(30, 20, 45)
-panel.BackgroundTransparency = 0.1
-panel.Visible = false
-panel.Parent = gui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 18)
-local panelStroke = Instance.new("UIStroke")
-panelStroke.Thickness = 4
-panelStroke.Color = GOLD
-panelStroke.Parent = panel
-local panelScale = Instance.new("UIScale")
-panelScale.Parent = panel
-local panelText = Instance.new("TextLabel")
-panelText.BackgroundTransparency = 1
-panelText.Size = UDim2.new(1, -30, 1, -20)
-panelText.Position = UDim2.fromOffset(15, 10)
-panelText.FontFace = FONT
-panelText.TextSize = 24
-panelText.TextColor3 = Color3.new(1, 1, 1)
-panelText.RichText = true
-panelText.TextWrapped = true
-panelText.TextYAlignment = Enum.TextYAlignment.Top
-panelText.Parent = panel
-local panelToken = 0
-local HEADINGS = { Daily = "Daily Reward! You got:", FreeChest = "Free Chest! You got:" }
-local function showGot(lines: { string }, key: string?)
-	panelToken += 1
-	local my = panelToken
-	gui.Enabled = true
-	panelText.Text = '<font color="#FFD23F" size="30">' .. (HEADINGS[key or ""] or "THANK YOU! You got:") .. "</font>\n" .. table.concat(lines, "\n")
-	panel.Size = UDim2.fromOffset(460, 70 + 30 * #lines)
-	panel.Visible = true
-	panelScale.Scale = 0.6
-	TweenService:Create(panelScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	Sfx.Play("Perfect", 1, 0.6)
-	task.delay(6 + #lines * 0.6, function()
-		if my == panelToken then panel.Visible = false end
-	end)
+--[[ 2026-12-15 UI audit (owner: "the notification when you get your daily 2 yoinks ... dark background and some
+	yellow. Improve the way that looks"): the old dark "You got:" text box is gone. Every reward (daily pad, playtime,
+	quest, free chest, Robux purchase, gift) now shows as the Stud reward banner (skill archetype G, template
+	StarterGui.RewardBanner.Banniere): gold stud panel, spinning sunburst, a tilted source icon over the corner, an
+	extruded title, and one dark slot per reward with its real icon, the amount on top (+2) and its name under it.
+	It drops in with a bounce + cash sound, the slots pop in one by one, tap it to close, it shrinks away.
+	It waits its turn in Notify (one message at a time, held while a catch / hatch / gym camera owns the screen).
+	ScreenGui "Recompenses": StudMotion never hides it, so it also shows over the Daily / Free Chest menus. ]]
+local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
+local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
+local rewardGui = Instance.new("ScreenGui")
+rewardGui.Name = "Recompenses"
+rewardGui.DisplayOrder = 45
+rewardGui.IgnoreGuiInset = true
+rewardGui.ResetOnSpawn = false
+rewardGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+rewardGui.Parent = pg
+local rewardSons = Instance.new("Folder")
+rewardSons.Name = "Sons"
+rewardSons.Parent = rewardGui
+Motion.CreateSounds(rewardSons)
+local bannerTemplate = pg:WaitForChild("RewardBanner"):WaitForChild("Banniere")
+
+local function asset(n: number) return "rbxassetid://" .. n end
+-- title + corner icon by where the reward came from (CheckUIIcons "1st Outline")
+local HEADINGS = {
+	Daily = { "Daily Reward!", asset(133003669234880) }, -- Calendar
+	Playtime = { "Playtime Reward!", asset(138525712797372) }, -- Golden Clock
+	Quest = { "Quest Reward!", asset(135470165395528) }, -- Golden Scroll
+	QuestTask = { "Quest Complete!", asset(135470165395528) },
+	FreeChest = { "Free Chest!", asset(96112047202196) }, -- Chest
+}
+local THANKS = { "Thank You!", asset(105103627769338) } -- Golden Star (Robux purchases)
+local GIFT_ICON = asset(117389287600152) -- Red Gift
+-- the reward's icon, from the emoji the server puts in front of each line
+local LINE_ICON = {
+	["🍀"] = ICON.Lucky, ["💰"] = ICON.Coins, ["🪙"] = ICON.Coins, ["👅"] = ICON.Tongue, ["🫙"] = ICON.Jar,
+	["📦"] = asset(83533863003498), ["✅"] = asset(75340450258025), ["🍭"] = asset(78177763580385),
+	["💪"] = asset(101715782250286), ["✨"] = ICON.Tongue, ["🎁"] = GIFT_ICON, ["🦟"] = asset(127328968787687),
+}
+local STAR = asset(105103627769338)
+local function cleanText(s: string): string
+	s = s:gsub("[\240-\244][\128-\191][\128-\191][\128-\191]", "") -- 4-byte emojis
+	s = s:gsub("\226[\152-\159][\128-\191]", "") -- dingbats / symbols (U+2600-27FF)
+	s = s:gsub("\239\184\143", "") -- variation selector
+	s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+	return s
 end
-panel.Activated:Connect(function() panel.Visible = false end)
+-- "🍀 +2 Lucky Yoinks" -> icon, "+2", "Lucky Yoinks", tag
+local function splitLine(line: string)
+	local lead = line:match("^([\128-\255]+)")
+	local icon
+	if lead then
+		local ok, first = pcall(function() return utf8.char(utf8.codepoint(lead, 1)) end)
+		icon = LINE_ICON[lead] or (ok and LINE_ICON[first]) or nil
+	end
+	local body = cleanText(line)
+	local tag
+	local name, mins = body:match("^(.-) for (%d+) minutes?$")
+	if name then body, tag = name, mins .. " min" end
+	local forever = body:match("^(.-) %(forever!%)$")
+	if forever then body, tag = forever, "FOREVER" end
+	local qty, rest = body:match("^([%+x]%s?[%d%.,]+[KMBTkmbt]?)%s+(.+)$")
+	if qty then body = rest:sub(1, 1):upper() .. rest:sub(2) end
+	return icon or STAR, qty, body, tag
+end
+
+local PER_ROW, MAX_SLOTS = 5, 10
+local function showReward(key: string?, lines: { string })
+	local head = HEADINGS[key or ""] or THANKS
+	local title, headIcon = head[1], head[2]
+	local items = {}
+	for _, line in lines do
+		if type(line) ~= "string" then continue end
+		local from = line:match("A gift from (.-)!")
+		if from then
+			title, headIcon = "Gift from " .. from .. "!", GIFT_ICON
+		elseif #items < MAX_SLOTS then
+			table.insert(items, table.pack(splitLine(line)))
+		end
+	end
+	if #items == 0 then return end
+	local f = bannerTemplate:Clone()
+	f.Name = "Banniere"
+	local pan = f:WaitForChild("Panneau")
+	local cases = pan:WaitForChild("Cases")
+	local proto = cases:FindFirstChild("Case_1")
+	for _, c in cases:GetChildren() do
+		if c:IsA("GuiObject") then c.Parent = nil end
+	end
+	local list = cases:FindFirstChildOfClass("UIListLayout")
+	if list then list:Destroy() end
+	local cols = math.min(#items, PER_ROW)
+	local rows = math.ceil(#items / PER_ROW)
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize = UDim2.fromOffset(112, 120)
+	grid.CellPadding = UDim2.fromOffset(10, 10)
+	grid.FillDirectionMaxCells = PER_ROW
+	grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = cases
+	f.Size = UDim2.fromOffset(math.max(560, cols * 122 + 78), 210 + (rows - 1) * 130)
+	cases.Size = UDim2.new(1, -20, 0, rows * 120 + (rows - 1) * 10)
+	-- title: extruded, outline in a dark amber tint of the gold panel (never plain black)
+	local titre = pan:FindFirstChild("Titre")
+	if titre then
+		titre.Text = title
+		local st = titre:FindFirstChildOfClass("UIStroke")
+		if st then st.Color = Color3.fromRGB(74, 36, 0) end
+		local ombre = titre:Clone()
+		ombre.Name = "Ombre"
+		ombre.TextColor3 = Color3.fromRGB(110, 52, 0)
+		ombre.Position = titre.Position + UDim2.fromOffset(0, 3)
+		ombre.ZIndex = titre.ZIndex - 1
+		ombre.Parent = pan
+	end
+	-- the source's sticker icon overflowing the top-left corner, tilted (kit rule: let things overflow and tilt)
+	local sticker = Instance.new("ImageLabel")
+	sticker.Name = "Icone"
+	sticker.BackgroundTransparency = 1
+	sticker.Image = headIcon
+	sticker.AnchorPoint = Vector2.new(0.5, 0.5)
+	sticker.Size = UDim2.fromOffset(92, 92)
+	sticker.Position = UDim2.fromOffset(24, 18)
+	sticker.Rotation = -10
+	sticker.ZIndex = 9
+	sticker.Parent = pan
+	local slots = {}
+	for i, it in items do
+		local icon, qty, name, tag = it[1], it[2], it[3], it[4]
+		local c = proto:Clone()
+		c.Name = "Case_" .. i
+		c.LayoutOrder = i
+		c.AutoButtonColor = false
+		local ic = c:FindFirstChild("Icone")
+		if ic then ic.Image = icon; ic.Visible = true end
+		local q = c:FindFirstChild("Quantite")
+		if q then q.Text = qty or ""; q.TextColor3 = Color3.fromRGB(255, 230, 120); q.Visible = qty ~= nil end
+		local et = c:FindFirstChild("Etiquette")
+		if et then et.Text = tag or ""; et.Visible = tag ~= nil end
+		local nm = c:FindFirstChild("Nom")
+		if nm then
+			nm.Text = name
+			if #name > 13 then -- two lines: the name gets more room, the icon moves up a little
+				nm.TextWrapped = true
+				nm.Size = UDim2.new(1, -8, 0, 36)
+				if ic then
+					ic.Size = UDim2.fromOffset(56, 56)
+					ic.Position = UDim2.new(0.5, 0, 0.5, -16)
+				end
+			end
+		end
+		for _, n in { "Coche", "Cadenas" } do
+			local x = c:FindFirstChild(n)
+			if x then x.Visible = false end
+		end
+		local sel = c:FindFirstChild("Selection", true)
+		if sel and sel:IsA("UIStroke") then sel.Enabled = false end
+		c.Parent = cases
+		table.insert(slots, c)
+	end
+	-- tap anywhere on the banner to close it early
+	local tap = Instance.new("TextButton")
+	tap.Name = "Fermer"
+	tap.BackgroundTransparency = 1
+	tap.Text = ""
+	tap.Size = UDim2.fromScale(1, 1)
+	tap.ZIndex = 20
+	tap.Parent = pan
+	local closed = false
+	tap.Activated:Connect(function() closed = true end)
+
+	local sc = f:FindFirstChild("WindowScale") or Instance.new("UIScale", f)
+	local base = Motion.ScreenScale() * (if rows > 1 then 0.78 else 0.85)
+	local home = UDim2.new(0.5, 0, 0, 92)
+	sc.Scale = base * 0.7
+	f.Position = home - UDim2.fromOffset(0, 40)
+	f.Visible = true
+	f.Parent = rewardGui
+	Motion.Play(rewardSons, "Achat")
+	local sun = pan:FindFirstChild("Soleil")
+	if sun then Motion.Spin(sun, 30) end
+	Motion.SpinSunbursts(cases, 20)
+	Motion.Sway(sticker, 4, 1.8)
+	TweenService:Create(sc, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = base }):Play()
+	TweenService:Create(f, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = home }):Play()
+	for i, c in slots do
+		local bs = c:FindFirstChild("ButtonScale")
+		if bs then bs.Scale = 0 end
+		task.delay(0.12 + i * 0.07, function()
+			if not c.Parent then return end
+			Motion.PopIn(c)
+			Motion.Play(rewardSons, "Carte")
+		end)
+	end
+	local stay = math.clamp(2.6 + 0.45 * #items, 3.2, 7)
+	local t0 = os.clock()
+	while not closed and os.clock() - t0 < stay and f.Parent do task.wait(0.05) end
+	local out = TweenService:Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = base * 0.5 })
+	out:Play()
+	task.wait(0.22) -- (not Completed:Wait(): a tween that never runs must not jam the Notify queue)
+	f:Destroy()
+end
 remotes:WaitForChild("ShopFx").OnClientEvent:Connect(function(key, lines)
-	if type(lines) == "table" then showGot(lines, key) end
+	if type(lines) ~= "table" then return end
+	Notify.PushShow(function()
+		local ok, err = pcall(showReward, key, lines)
+		if not ok then warn("[ShopUI] reward banner: " .. tostring(err)) end
+		return nil
+	end)
 end)
 
 ---------------------------------------------------------------- buying
@@ -179,7 +341,7 @@ local function lineLook(line)
 		return Econ.Short(coins) .. " Coins", Econ.Short(coins), nil, ICON.Coins
 	elseif line.Kind == "Lollipop" then
 		local l = Econ.Lollipops[line.Index]
-		return l.Name, "LOLLY", '<font color="#7CFF6B">' .. Econ.Short(l.Power) .. "x</font> power", nil, "🍭"
+		return l.Name, "LOLLY", '<font color="#7CFF6B">+' .. Econ.Short(l.Power) .. "</font> tongue a lick", nil, "🍭"
 	elseif line.Kind == "Skin" then
 		return line.Skin .. " Tongue", "EXCLUSIVE", '<font color="#FFD23F">exclusive</font>', ICON.Tongue, nil, GOLD
 	end
@@ -345,18 +507,18 @@ for i, key in Shop.CoinOrder do
 		bind(card:FindFirstChild("AchatRobux"), function() return key end)
 	end
 end
--- v161c (owner: "add the ability to buy strength and tongue for robux"): a Strength row and a Tongue row, cloned
--- from the Coins row (same 3 cards), right after it. The + buttons by the HUD's strength / studs open them.
+-- v161c (owner: "add the ability to buy strength and tongue for robux"): a Tongue row, cloned from the Coins row
+-- (same 3 cards), right after it. The + button by the HUD's studs opens it. (2026-12-15: the Strength row is gone)
 local packRows = {}
 do
 	local coinTitle = shopList:FindFirstChild("Titre_Coins")
 	local order = coinRow.LayoutOrder
-	for _, c in shopList:GetChildren() do -- make room: everything after Coins moves down 4
-		if c:IsA("GuiObject") and c.LayoutOrder > order and not c.Name:match("^Titre_Strength") and not c.Name:match("^Titre_Tongue") and c.Name ~= "Strength" and c.Name ~= "Tongue" then
-			c.LayoutOrder += 4
+	for _, c in shopList:GetChildren() do -- make room: everything after Coins moves down 2
+		if c:IsA("GuiObject") and c.LayoutOrder > order and not c.Name:match("^Titre_Tongue") and c.Name ~= "Tongue" then
+			c.LayoutOrder += 2
 		end
 	end
-	for k, info in { { "Strength", "Strength", Shop.StrengthOrder, "rbxassetid://101715782250286" }, { "Tongue", "Tongue", Shop.TongueOrder, ICON.Tongue } } do
+	for k, info in { { "Tongue", "Tongue", Shop.TongueOrder, ICON.Tongue } } do
 		local name, label, orderList, img = info[1], info[2], info[3], info[4]
 		if coinTitle and not shopList:FindFirstChild("Titre_" .. name) then
 			local t = coinTitle:Clone()
@@ -385,7 +547,7 @@ do
 			end
 		end
 		row.Parent = shopList
-		packRows[name] = { row = row, keys = orderList, word = if name == "Strength" then " Strength" else " Tongue" }
+		packRows[name] = { row = row, keys = orderList, word = " Tongue" }
 	end
 end
 -- scroll the open shop to a row (the HUD + buttons)
@@ -587,7 +749,7 @@ local function refresh(snap)
 		local pack = Econ.Shop.CoinPacks[Shop.Products[ckey].Contents[1].Pack]
 		if card then setText(card:FindFirstChild("Montant"), Econ.Short(Econ.CoinPackAmount(pack, snap.CoinsPerSecond or 0)) .. " Coins") end
 	end
-	-- v161c: strength / tongue packs: how much YOU get
+	-- v161c: tongue packs: how much YOU get
 	for _, pr in packRows do
 		for i, key in pr.keys do
 			local card = pr.row:FindFirstChild("Pack_" .. i)

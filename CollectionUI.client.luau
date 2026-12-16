@@ -564,13 +564,243 @@ do
 	for _, c in grid:GetChildren() do
 		if c:IsA("GuiButton") then c:Destroy() end
 	end
-	local recompense = detail:FindFirstChild("Recompense")
-	if recompense then recompense.Visible = false end -- zone rewards come later
-
 	local ZONE_TABS = { Pond = 1, Garden = 2, Farm = 3, Jungle = 4, Safari = 5, Arctic = 6, -- v158: + the 9 new islands (Zones is a scrolling list now)
 		Desert = 7, Haunted = 8, Reef = 9, Dino = 10, Circus = 11, Volcano = 12, Sakura = 13, Cosmic = 14, Celestial = 15 }
 	local zone = 1
 	local category = "Critters" -- or "Decor"
+	local recompense = detail:FindFirstChild("Recompense") -- 2026-12-15: now the "Frogedex 40 / 119 · Sets 2 / 15" line
+	if recompense then recompense.Visible = false end
+
+	---------------------------------------------------------------- island SET REWARD panel
+	-- 2026-12-15 (owner: "make the set reward more obvious and make it stand out. So players are inclined to complete
+	-- the set reward because they see it and know it's there ... make sure the reward is worth it"): under the critter
+	-- grid, a big gold panel for the island you're looking at: COMPLETE THE SET! + what it gives (coins, tongue,
+	-- +% coins & luck forever, a title: EconomyConfig.DexSetRewards), every critter of the set (caught = 3D, missing =
+	-- black silhouette + "?"), X / Y caught, and a CLAIM button that pulses once the set is done (Remotes.DexClaim,
+	-- Main server). Zone tabs and the HUD Frogedex button get a red "!" while a set reward waits, a crown once claimed.
+	local TweenService = game:GetService("TweenService")
+	local DexClaim = remotes:WaitForChild("DexClaim", 30)
+	local IMG = { Coin = "rbxassetid://81781760189273", Tongue = "rbxassetid://85629782587939",
+		Trophy = "rbxassetid://85191169051998", Crown = "rbxassetid://99075977473111" }
+	local okBrick, BrickCritters = pcall(function() return require(ReplicatedStorage:WaitForChild("BrickCritters", 5)) end)
+	local function has3D(name: string): boolean -- DuckAnimator can show it as a 3D model (so also as a silhouette)
+		if CritterModels.Has and CritterModels.Has(name) then return true end
+		return okBrick and type(BrickCritters) == "table" and BrickCritters.Kinds ~= nil and BrickCritters.Kinds[name] ~= nil
+	end
+	local sounds = fen.Parent:FindFirstChild("Sons")
+	local GRID_SIZE_FULL = grid.Size
+	-- (owner, same day: "make sure the new noti fits within its whitespace") the card has its own strip at the bottom of
+	-- the middle column: inside the grid's column, bottom flush with the detail panel, nothing overflowing; the grid
+	-- above it gets shorter (2 full rows + a peek of the next, it scrolls). It lives inside the window, whose UIScale
+	-- (WindowScale) fits the whole window to every screen, so the card fits on phone, laptop and 1080p alike.
+	local GRID_X, GRID_W = grid.Position.X.Offset, grid.Size.X.Offset -- 134, 452
+	local CARD_BOTTOM = detail.Position.Y.Offset + detail.Size.Y.Offset -- 406
+	local PX, PW, PH = GRID_X + 8, GRID_W - 12, 128
+	local PY = CARD_BOTTOM - PH -- 278
+	local GRID_H_SET = PY - 8 - grid.Position.Y.Offset -- 266
+	local GOLD_STROKE = Color3.fromRGB(95, 40, 0)
+	local set = { state = "" }
+	do
+		local p = UI.StudPanel(body, { Name = "SetReward", Size = UDim2.fromOffset(PW, PH), Position = UDim2.fromOffset(PX, PY), Gradient = "gold", ZIndex = 4 })
+		set.panel = p
+		local ar = Instance.new("UIAspectRatioConstraint")
+		ar.AspectRatio = PW / PH
+		ar.Parent = p
+		set.glowStroke = p:FindFirstChildOfClass("UIStroke") -- the card's own border: pulses gold while the reward waits
+		set.strokeColor = set.glowStroke and set.glowStroke.Color
+		-- a shine that sweeps across every few seconds
+		local clip = Instance.new("Frame")
+		clip.Name = "Brille"
+		clip.BackgroundTransparency = 1
+		clip.ClipsDescendants = true
+		clip.Size = UDim2.new(1, -6, 1, -6)
+		clip.Position = UDim2.fromOffset(3, 3)
+		clip.ZIndex = 5
+		clip.Parent = p
+		local shine = Instance.new("Frame")
+		shine.Name = "Reflet"
+		shine.BackgroundColor3 = Color3.new(1, 1, 1)
+		shine.BorderSizePixel = 0
+		shine.Size = UDim2.new(0, 110, 1, 0)
+		shine.Position = UDim2.fromOffset(-140, 0)
+		shine.ZIndex = 5
+		local sg = Instance.new("UIGradient")
+		sg.Rotation = 20
+		sg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.45, 0.6),
+			NumberSequenceKeypoint.new(0.55, 0.6), NumberSequenceKeypoint.new(1, 1) })
+		sg.Parent = shine
+		shine.Parent = clip
+		set.shine = shine
+		-- row 1: spinning sunburst (clipped to the card) + trophy, title, coin and tongue chips; row 2: the bonus line;
+		-- row 3: the set's critters + X / Y caught on the left, the LEFT / CLAIM button on the right
+		local sun = UI.Sunburst(clip, 116, { Position = UDim2.fromOffset(31, 31), Transparency = 0.3, ZIndex = 5, Color = Color3.fromRGB(255, 250, 210) })
+		Motion.Spin(sun, 30)
+		local trophy = UI.Image(p, IMG.Trophy, { Name = "Icone", Size = UDim2.fromOffset(54, 54), Position = UDim2.fromOffset(34, 34), Rotation = -10, ZIndex = 7 })
+		Motion.Sway(trophy, 5, 1.8)
+		set.trophy = trophy
+		set.island = UI.Text(p, "", { Name = "Ile", Size = UDim2.fromOffset(192, 15), Position = UDim2.fromOffset(164, 13), Max = 14,
+			Stroke = GOLD_STROKE, Thickness = 2, Color = Color3.fromRGB(255, 246, 205), ZIndex = 8 })
+		set.title, set.titleShadow = UI.ShadowText(p, "COMPLETE THE SET!", { Name = "Titre", ShadowName = "TitreOmbre", Size = UDim2.fromOffset(192, 26),
+			Position = UDim2.fromOffset(164, 35), Max = 26, Stroke = GOLD_STROKE, Thickness = 2.6, ZIndex = 8 })
+		local function chip(name, x, icon, color)
+			local b = UI.InsetBox(p, { Name = name, Size = UDim2.fromOffset(84, 32), Position = UDim2.fromOffset(x, 7), ZIndex = 8, Transparency = 0.15 })
+			UI.Image(b, icon, { Name = "Icone", Size = UDim2.fromOffset(24, 24), Position = UDim2.new(0, 15, 0.5, 0), Rotation = -8, ZIndex = 10 })
+			return UI.Text(b, "", { Name = "Valeur", Size = UDim2.new(1, -32, 1, -8), Position = UDim2.new(0, 28, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5),
+				AlignX = Enum.TextXAlignment.Left, Max = 20, Color = color, Stroke = Color3.fromRGB(20, 14, 4), Thickness = 2, ZIndex = 10 })
+		end
+		set.coins = chip("Pieces", 264, IMG.Coin, Color3.fromRGB(255, 214, 64))
+		set.tongue = chip("Langue", 352, IMG.Tongue, Color3.fromRGB(255, 150, 185))
+		set.bonus = UI.Text(p, "", { Name = "Bonus", Rich = true, Size = UDim2.fromOffset(372, 17), Position = UDim2.fromOffset(252, 52), Max = 16,
+			Stroke = Color3.fromRGB(60, 28, 0), Thickness = 2.2, ZIndex = 8 })
+		local row = Instance.new("Frame")
+		row.Name = "Critters"
+		row.BackgroundTransparency = 1
+		row.Size = UDim2.fromOffset(288, 30)
+		row.Position = UDim2.fromOffset(8, 66)
+		row.ZIndex = 8
+		local rl = Instance.new("UIListLayout")
+		rl.FillDirection = Enum.FillDirection.Horizontal
+		rl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		rl.VerticalAlignment = Enum.VerticalAlignment.Center
+		rl.Padding = UDim.new(0, 3)
+		rl.SortOrder = Enum.SortOrder.LayoutOrder
+		rl.Parent = row
+		row.Parent = p
+		set.row = row
+		set.bar = UI.ProgressBar(p, { Name = "Barre", Size = UDim2.fromOffset(288, 22), Position = UDim2.fromOffset(8, 99), Text = "", Max = 15, ZIndex = 8 })
+		-- the CLAIM button sits in a holder whose UIScale pulses (the button's own ButtonScale is for hover/press)
+		local holder = Instance.new("Frame")
+		holder.Name = "Reclamer"
+		holder.BackgroundTransparency = 1
+		holder.AnchorPoint = Vector2.new(0.5, 0.5)
+		holder.Size = UDim2.fromOffset(134, 50)
+		holder.Position = UDim2.fromOffset(368, 95)
+		holder.ZIndex = 9
+		local pulse = Instance.new("UIScale")
+		pulse.Name = "Pulse"
+		pulse.Parent = holder
+		holder.Parent = p
+		set.pulse = pulse
+		set.button = UI.Button(holder, { Name = "Bouton", Theme = "green", Size = Vector2.new(134, 50), Position = UDim2.fromScale(0.5, 0.5),
+			Text = "CLAIM!", TextSize = 28, ZIndex = 9 })
+		Motion.BindButton(set.button, 1.05, sounds)
+		-- the shine loop (only while the panel is on screen)
+		task.spawn(function()
+			while p.Parent do
+				task.wait(if set.state == "ready" then 1.2 else 2.6)
+				if p.Visible and fen.Visible then
+					shine.Position = UDim2.fromOffset(-140, 0)
+					TweenService:Create(shine, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { Position = UDim2.fromOffset(PW + 30, 0) }):Play()
+				end
+			end
+		end)
+	end
+	local function setButton(theme: string, text: string)
+		pcall(UI.Recolor, set.button, theme)
+		UI.SetButtonText(set.button, text)
+	end
+	local function paintSet(snap)
+		local list = Config.CrittersInZone(zone)
+		local r = Econ.DexSetRewards and Econ.DexSetRewards[zone]
+		local show = category == "Critters" and #list > 0 and r ~= nil
+		set.panel.Visible = show
+		grid.Size = if show then UDim2.new(GRID_SIZE_FULL.X.Scale, GRID_SIZE_FULL.X.Offset, 0, GRID_H_SET) else GRID_SIZE_FULL
+		progress.Visible = not show
+		if not show then set.state = ""; return end
+		local dex = snap.Frogedex or {}
+		local have = 0
+		for _, n in list do if dex[n] then have += 1 end end
+		local claimed = Econ.DexSetClaimed(snap, zone)
+		local state = if claimed then "claimed" elseif have >= #list then "ready" else "todo"
+		set.state = state
+		set.island.Text = string.upper(Config.ZONE_NAMES[zone] or ("Island " .. zone)) .. " SET REWARD"
+		local head = if state == "todo" then "COMPLETE THE SET!" elseif state == "ready" then "SET COMPLETE!" else "SET CLAIMED!"
+		set.title.Text, set.titleShadow.Text = head, head
+		local deg = set.panel:FindFirstChild("Degrade")
+		if deg then deg.Color = UI.PanelThemes[if state == "claimed" then "lime" else "gold"] end
+		set.coins.Text = "+" .. Econ.Short(r.Coins)
+		set.tongue.Text = "+" .. Econ.Short(r.Tongue)
+		local pct = math.floor(r.Boost * 100 + 0.5)
+		set.bonus.Text = (if state == "todo" then '<font color="#B6FF6B">+%d%% COINS & LUCK</font> FOREVER  ·  TITLE: <font color="#FFF2A8">%s</font>'
+			else '<font color="#B6FF6B">+%d%% COINS & LUCK</font> ACTIVE!  ·  TITLE: <font color="#FFF2A8">%s</font>'):format(pct, string.upper(r.Title))
+		-- the set's critters: caught = 3D (DuckAnimator), missing = black silhouette with a "?"
+		for _, ch in set.row:GetChildren() do if ch:IsA("GuiObject") then ch:Destroy() end end
+		local cell = math.min(30, math.floor((288 - (#list - 1) * 3) / #list))
+		for i, name in list do
+			local c = Config.Critters[name]
+			local known = dex[name] == true
+			local slot = Instance.new("Frame")
+			slot.Name = "Case_" .. i
+			slot.LayoutOrder = i
+			slot.Size = UDim2.fromOffset(cell, cell)
+			slot.BackgroundColor3 = if known then Color3.fromRGB(255, 244, 200) else Color3.fromRGB(28, 22, 14)
+			slot.BackgroundTransparency = if known then 0.15 else 0.2
+			slot.ZIndex = 9
+			UI.Corner(slot, 6)
+			UI.Stroke(slot, if known then rarityColor(c.Rarity) else Color3.fromRGB(20, 12, 4), 2)
+			local sil = not known and has3D(name)
+			local e = Instance.new("TextLabel")
+			e.Name = "Emoji"
+			e.BackgroundTransparency = 1
+			e.AnchorPoint = Vector2.new(0.5, 0.5)
+			e.Position = UDim2.fromScale(0.5, 0.5)
+			e.Size = UDim2.fromScale(0.8, 0.8)
+			e.TextScaled = true
+			e.ZIndex = 10
+			e:SetAttribute("Silhouette", sil)
+			e.Text = if known or sil then (c.Emoji or "") else ""
+			e.Parent = slot
+			if not known then
+				UI.Text(slot, "?", { Name = "Inconnu", Size = UDim2.fromScale(0.75, 0.75), Max = 26, Color = Color3.fromRGB(255, 225, 90),
+					Stroke = Color3.fromRGB(40, 20, 0), Thickness = 2, ZIndex = 12 })
+			end
+			slot.Parent = set.row
+		end
+		local fill = set.bar:FindFirstChild("Remplissage")
+		if fill then fill.Size = UDim2.new(math.max(have / #list, 0.001), 0, 1, 0) end
+		local val = set.bar:FindFirstChild("Valeur")
+		if val then val.Text = ("%d / %d CAUGHT"):format(have, #list) end
+		if state == "ready" then
+			setButton("green", "CLAIM!")
+			UI.SetDisabled(set.button, false)
+			Motion.PulseScale(set.pulse, 0.06, 5)
+			if set.glowStroke then
+				set.glowStroke.Color = Color3.fromRGB(255, 236, 120)
+				Motion.PulseStroke(set.glowStroke, 3, 1, 6) -- 2..4 px: stays in the 8 px margin
+			end
+		else
+			Motion.StopIdle(set.pulse)
+			set.pulse.Scale = 1
+			if set.glowStroke then
+				Motion.StopIdle(set.glowStroke)
+				set.glowStroke.Thickness = 3
+				set.glowStroke.Color = set.strokeColor
+			end
+			if state == "claimed" then setButton("gray", "CLAIMED") else setButton("yellow", ("%d LEFT"):format(#list - have)) end
+			UI.SetDisabled(set.button, state == "claimed")
+		end
+	end
+	local claiming = false
+	set.button.Activated:Connect(function()
+		if set.state == "todo" then
+			Motion.Shake(set.button)
+			Motion.Float(set.button, "Catch them all!", Color3.fromRGB(255, 225, 90))
+			return
+		end
+		if set.state ~= "ready" or claiming or not DexClaim then return end
+		claiming = true
+		local ok, msg = DexClaim:InvokeServer(zone)
+		claiming = false
+		if ok then
+			Motion.Float(set.button, "CLAIMED!", Color3.fromRGB(124, 255, 107))
+			local notify = ReplicatedStorage:FindFirstChild("Notify")
+			if msg and notify then pcall(function() require(notify).Push(msg, Color3.fromRGB(255, 214, 64)) end) end
+		else
+			Motion.Shake(set.button)
+			if msg then Motion.Float(set.button, msg, Color3.fromRGB(255, 120, 120)) end
+		end
+	end)
+
 	local RANK = {}
 	for i, r in Config.RARITY_ORDER do RANK[r] = i end
 	local decorNames, decorTotal = {}, 0
@@ -641,7 +871,10 @@ do
 		selectedName = name
 		markSelected()
 		local c = Config.Critters[name]
-		setText(detail:FindFirstChild("Emoji"), if known then c.Emoji else "❓")
+		local de = detail:FindFirstChild("Emoji")
+		local sil = not known and has3D(name)
+		if de then de:SetAttribute("Silhouette", sil) end
+		setText(de, if known or sil then c.Emoji else "❓")
 		setModel3D(detail, detail:FindFirstChild("Emoji"), nil, false)
 		setText(detail:FindFirstChild("Nom"), if known then string.upper(name) else "???")
 		local r = detail:FindFirstChild("Rarete")
@@ -705,6 +938,7 @@ do
 		end
 		applyFilter()
 		if recompense then recompense.Visible = false end
+		paintSet(snap) -- hides the set panel (Decor has no island sets)
 		setText(progress:FindFirstChild("Valeur"), ("Decor %d / %d"):format(found, #decorNames))
 		local fill = progress:FindFirstChild("Remplissage")
 		if fill then fill.Size = UDim2.new(math.max(found / #decorNames, 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
@@ -727,7 +961,11 @@ do
 			card:SetAttribute("Nom", name)
 			card:SetAttribute("Rarete", c.Rarity)
 			paintCard(card, c.Rarity)
-			setText(ensureEmoji(card, emojiTemplate), if known then c.Emoji else "❓")
+			-- 2026-12-15: a critter you haven't caught is its black 3D silhouette ("❓" if it has no 3D model)
+			local e = ensureEmoji(card, emojiTemplate)
+			local sil = not known and has3D(name)
+			if e then e:SetAttribute("Silhouette", sil) end
+			setText(e, if known or sil then c.Emoji else "❓")
 			setText(card:FindFirstChild("Nom"), if known then name else "???")
 			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = not known end
 			card.Activated:Connect(function() showDetail(name, known) end)
@@ -742,16 +980,14 @@ do
 			if dex[name] then found += 1 end
 		end
 		setText(progress:FindFirstChild("Valeur"), ("Critters %d / %d  ·  Island sets %d"):format(found, total, Econ.DexSetsDone(snap)))
-		-- v163h: this island's set (EconomyConfig.DexSetDone): catch every critter here for +5% coins & luck for good
+		-- 2026-12-15: the island's set reward is the big panel under the grid (paintSet); this line is the overall count
 		if recompense then
-			local list, have = Config.CrittersInZone(zone), 0
-			for _, n in list do if dex[n] then have += 1 end end
-			local pct = math.floor(Econ.DEX_SET_BONUS * 100 + 0.5)
-			recompense.Visible = #list > 0
-			recompense.Text = if have >= #list then ("🏆 SET DONE! +%d%% coins & luck ✓"):format(pct)
-				else ("🏆 Catch all: +%d%% coins & luck (%d/%d)"):format(pct, have, #list)
-			recompense.TextColor3 = if have >= #list then Color3.fromRGB(120, 255, 120) else Color3.fromRGB(255, 220, 90)
+			recompense.Visible = true
+			recompense.TextScaled = true
+			recompense.Text = ("Frogedex %d / %d  ·  Sets %d / %d"):format(found, total, Econ.DexSetsDone(snap), #Econ.Zones)
+			recompense.TextColor3 = Color3.fromRGB(255, 220, 90)
 		end
+		paintSet(snap)
 		local fill = progress:FindFirstChild("Remplissage")
 		if fill then fill.Size = UDim2.new(math.max(found / total, 0.001), 0, fill.Size.Y.Scale, fill.Size.Y.Offset) end
 		local first = Config.CrittersInZone(zone)[1]
@@ -820,12 +1056,58 @@ do
 		end
 	end
 
+	-- 2026-12-15: red "!" on a zone tab (and on the HUD Frogedex button) while its set reward waits; crown once claimed
+	local hudBtn
+	task.spawn(function()
+		local hud = pg:WaitForChild("HudLeft", 30)
+		local panel = hud and hud:WaitForChild("Panneau", 30)
+		hudBtn = panel and panel:WaitForChild("Frogedex", 30)
+	end)
+	local function paintBadges(snap)
+		if not snap then return end
+		local any = false
+		for _, tab in body.Zones:GetChildren() do
+			local z = ZONE_TABS[tab:GetAttribute("Zone") or ""]
+			if tab:IsA("GuiButton") and z then
+				local ready = Econ.DexSetClaimable(snap, z)
+				local claimed = Econ.DexSetClaimed(snap, z)
+				any = any or ready
+				local b = tab:FindFirstChild("SetBadge")
+				if ready and not b then
+					b = UI.NotifBadge(tab, { Name = "SetBadge", Position = UDim2.new(1, -8, 0, 6), ZIndex = 30 })
+					Motion.PulseScale(b.Pulse, 0.15, 5)
+				end
+				if b then b.Visible = ready end
+				local crown = tab:FindFirstChild("SetCrown")
+				if claimed and not crown then
+					crown = UI.Image(tab, IMG.Crown, { Name = "SetCrown", Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -10, 0, 6), Rotation = 14, ZIndex = 30 })
+				end
+				if crown then crown.Visible = claimed end
+			end
+		end
+		if hudBtn then
+			local b = hudBtn:FindFirstChild("SetBadge")
+			if any and not b then
+				b = UI.NotifBadge(hudBtn, { Name = "SetBadge", Position = UDim2.new(1, -10, 0, 10), ZIndex = 30 })
+				Motion.PulseScale(b.Pulse, 0.15, 5)
+			end
+			if b then b.Visible = any end
+		end
+	end
+
 	local lastDex = ""
-	ClientData.Changed:Connect(function(snap)
+	local function dexSig(snap)
 		local keys = {}
 		for k in snap.Frogedex or {} do table.insert(keys, k) end
 		table.sort(keys)
-		local sig = table.concat(keys, ",")
+		local claimed = {}
+		for k in snap.DexClaimed or {} do table.insert(claimed, k) end
+		table.sort(claimed)
+		return table.concat(keys, ",") .. "|" .. table.concat(claimed, ",")
+	end
+	ClientData.Changed:Connect(function(snap)
+		paintBadges(snap)
+		local sig = dexSig(snap)
 		if sig ~= lastDex then
 			lastDex = sig
 			rebuild(snap)
@@ -833,10 +1115,14 @@ do
 	end)
 	task.spawn(function()
 		local snap = ClientData.Get()
-		local keys = {}
-		for k in snap.Frogedex or {} do table.insert(keys, k) end
-		table.sort(keys)
-		lastDex = table.concat(keys, ",")
+		lastDex = dexSig(snap)
+		-- open on the first island whose set reward is waiting to be claimed
+		for z = 1, #Econ.Zones do
+			if Econ.DexSetClaimable(snap, z) and #Config.CrittersInZone(z) > 0 then zone = z; break end
+		end
 		rebuild(snap)
+		paintBadges(snap)
+		task.wait(3) -- the HUD button may arrive a bit later
+		paintBadges(ClientData.Get())
 	end)
 end

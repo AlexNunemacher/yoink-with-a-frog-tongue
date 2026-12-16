@@ -151,7 +151,7 @@ local function questText(q)
 	elseif q.Kind == "Rarity" then
 		return "Catch " .. goal .. " " .. colored(q.Arg, Config.RARITY_COLORS[q.Arg] or Color3.new(1, 1, 1)) .. " or better critters", "🍀"
 	elseif q.Kind == "Size" then
-		return "Catch " .. goal .. " " .. colored(q.Arg, Color3.fromRGB(190, 90, 255)) .. " or bigger critters", "💪"
+		return "Catch " .. goal .. " " .. colored(q.Arg, Color3.fromRGB(190, 90, 255)) .. " or bigger critters", "📏"
 	elseif q.Kind == "Bugs" then
 		return "Yoink " .. goal .. " bugs", "🐛"
 	end

@@ -31,7 +31,7 @@ local FLY_STORM_EVERY = 4 * 3600
 -- tutorial objectives (UI Spec §8); index = last finished step + 1
 local OBJECTIVES = {
 	{ "CATCH A RARE CRITTER!", 1 }, { "YOINK A BUG!", 1 }, { "YOINK 5 MORE!", 5 }, { "PLACE IT IN YOUR POND!", 1 },
-	{ "BUY A LOLLIPOP!", 1 }, { "LICK TO TRAIN!", 1 }, { "VISIT GRANDPA TOAD", 1 }, { "REACH 250 👅 TO OPEN THE GARDEN", 250 },
+	{ "BUY A LOLLIPOP!", 1 }, { "LICK FOR TONGUE!", 1 }, { "VISIT GRANDPA TOAD", 1 }, { "REACH 250 👅 TO OPEN THE GARDEN", 250 },
 }
 
 local function fmt(n: number): string
@@ -224,21 +224,22 @@ for _, n in { "Boosts", "Ramassages" } do
 	local row = stats:FindFirstChild(n)
 	if row then row.Visible = false end
 end
--- 💪 Strength row above studs and coins (always visible), with a tap/hover tip saying what it does
-local strengthRow = stats:FindFirstChild("Strength") or stats.Tongue:Clone()
-strengthRow.Name = "Strength"
-strengthRow.Position = UDim2.new(stats.Tongue.Position.X.Scale, stats.Tongue.Position.X.Offset, 0, stats.Tongue.Position.Y.Offset - 46) -- the hidden Boosts row's spot (below the screen edge was cut off)
-strengthRow.Parent = stats
-setText(strengthRow:FindFirstChild("Icone"), "💪")
-setText(strengthRow.Ligne.Taux, "strength")
+-- 2026-12-15 (owner: "remove strength in its entirety"): the Strength row above studs and coins is gone. The tap/hover
+-- tips sit on the tongue (studs) and coins rows. (owner: "less words in the bottom left description and add one for
+-- coins aswell"): two short lines each, popping up just ABOVE the row, as wide as it (clear of the hotbar). The row's Ligne is lifted
+-- above the tip zone so the + buttons stay tappable (the HUD uses Sibling ZIndex).
 do
+	local old = stats:FindFirstChild("Strength")
+	if old then old:Destroy() end
+end
+local tongueRow = stats.Tongue
+local function addTip(row: GuiObject, text: string)
 	local tip = Instance.new("TextLabel")
 	tip.Name = "Astuce"
 	tip.Visible = false
-	tip.AnchorPoint = Vector2.new(0, 0)
-	tip.AnchorPoint = Vector2.new(0, 0.5)
-	tip.Position = UDim2.new(0, 240, 0.5, 0) -- pops up to the right of the row (the buff pills sit above)
-	tip.Size = UDim2.fromOffset(300, 64)
+	tip.AnchorPoint = Vector2.new(0, 1)
+	tip.Position = UDim2.new(0, 0, 0, -4) -- just above the row (covers the row above only while shown)
+	tip.Size = UDim2.new(1, 0, 0, 52)
 	tip.BackgroundColor3 = Color3.fromRGB(22, 28, 44)
 	tip.BackgroundTransparency = 0.1
 	tip.TextColor3 = Color3.new(1, 1, 1)
@@ -246,36 +247,48 @@ do
 	tip.TextScaled = true
 	tip.TextWrapped = true
 	tip.ZIndex = 20
-	tip.Text = "💪 Strength = LUCK: rarer mutations and bigger critters. Train it by licking lollipops on the Strength Pad by the Lollipop Gym (every lick pays coins too)."
+	tip.Text = text
 	local cr = Instance.new("UICorner"); cr.CornerRadius = UDim.new(0, 10); cr.Parent = tip
-	local pad = Instance.new("UIPadding"); pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 8); pad.Parent = tip
-	tip.Parent = strengthRow
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
+	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 4), UDim.new(0, 4)
+	pad.Parent = tip
+	tip.Parent = row
 	local hit = Instance.new("TextButton")
 	hit.Name = "Zone"
 	hit.BackgroundTransparency = 1
 	hit.Text = ""
 	hit.Size = UDim2.fromScale(1, 1)
 	hit.ZIndex = 19
-	hit.Parent = strengthRow
-	hit.MouseEnter:Connect(function() tip.Visible = true end)
-	hit.MouseLeave:Connect(function() tip.Visible = false end)
+	hit.Parent = row
+	local ligne = row:FindFirstChild("Ligne")
+	if ligne and ligne:IsA("GuiObject") then ligne.ZIndex = math.max(ligne.ZIndex, 21) end
+	local baseZ = row.ZIndex
+	local function show(on: boolean)
+		tip.Visible = on
+		row.ZIndex = if on then baseZ + 5 else baseZ -- over the row above while it shows
+	end
+	hit.MouseEnter:Connect(function() show(true) end)
+	hit.MouseLeave:Connect(function() show(false) end)
 	hit.Activated:Connect(function()
-		tip.Visible = not tip.Visible
-		if tip.Visible then task.delay(5, function() tip.Visible = false end) end
+		show(not tip.Visible)
+		if tip.Visible then task.delay(4, function() show(false) end) end
 	end)
 end
+addTip(tongueRow, "Opens islands + luck.\nCatch bugs or lick lollipops.")
+addTip(stats.Coins, "Buys everything.\nYour pond critters earn them.")
 -- v161c (owner: "add the ability to buy strength and tongue for robux and add a plus icon like the coins"): a green +
--- after the strength and studs numbers too; it opens the shop at the Strength / Tongue row (ShopUI ScrollTo)
+-- after the studs number too; it opens the shop at the Tongue row (ShopUI ScrollTo). (2026-12-15: Strength row gone)
 do
 	local coinPlus = stats.Coins.Ligne:FindFirstChild("BoutonPlus")
-	for _, info in { { strengthRow, "Strength" }, { stats.Tongue, "Tongue" } } do
+	for _, info in { { stats.Tongue, "Tongue" } } do
 		local row, rowName = info[1], info[2]
 		local ligne = row:FindFirstChild("Ligne")
 		if coinPlus and ligne and not ligne:FindFirstChild("BoutonPlus") then
 			local plus = coinPlus:Clone()
 			for _, d in plus:GetChildren() do if d.Name == "HitPlus" then d:Destroy() end end
 			plus.Parent = ligne
-			-- above the strength row's tip zone (ZIndex 19)
+			-- above the row's tip zone (ZIndex 19)
 			for _, d in plus:GetDescendants() do if d:IsA("GuiObject") then d.ZIndex += 20 end end
 			plus.ZIndex += 20
 			local hit = Instance.new("TextButton")
@@ -367,7 +380,6 @@ local function refresh(snap)
 	setText(stats.Tongue.Ligne.Valeur, fmt(snap.Tongue))
 	setText(stats.Coins.Ligne.Valeur, fmt(snap.Coins))
 	setText(stats.Coins.Ligne.Taux, "+" .. fmt(snap.CoinsPerSecond or 0) .. "/s")
-	setText(strengthRow.Ligne.Valeur, fmt(math.floor(snap.Strength or 1)))
 	local step = OBJECTIVES[(snap.Tutorial or 0) + 1]
 	-- Phase 10: during the tutorial TutorialClient's big headline shows the objective instead
 	pg.HudObjective.Enabled = false

@@ -18,7 +18,9 @@
 	  TugEnd     RemoteEvent    server -> client : (won: boolean, catch: table?)
 	  YoinkFx    RemoteEvent    server -> all    : (player, targetPosition) so everyone sees tongues
 
-	World: Workspace.Yoinkables holds every spawned bug/critter Model.
+	2026-12-15 PER-PLAYER SPAWNS: every player has their own bugs/critters/items/decor (pools, see "per-player spawns");
+	  the server keeps plain entries and only the owner's client builds the models (YoinkSpawnsClient, Remotes.MySpawns).
+	World (on each client): Workspace.Yoinkables holds YOUR spawned bug/critter Models (built locally).
 	Each one is tagged "Yoinkable" with attributes Type ("Bug"|"Critter"), Kind, Base (CFrame for the client bob).
 ]]
 local CollectionService = game:GetService("CollectionService")
@@ -29,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
+local Climb = require(ReplicatedStorage:WaitForChild("ClimbConfig")) -- 2026-12-15: Garden grapple climb (ledge spawns + coin bonus)
 local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local CritterModels = require(game:GetService("ReplicatedStorage"):WaitForChild("CritterModels")) -- session 35b: shared with the client (3D menu icons)
 
@@ -40,105 +43,8 @@ local folder = Instance.new("Folder")
 folder.Name = "Yoinkables"
 folder.Parent = workspace
 
----------------------------------------------------------------- models (stud low-poly placeholders)
-local function part(model, name, shape, size, color, cf, transparency)
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Shape = shape
-	p.Size = size
-	p.Color = color
-	p.Material = Enum.Material.SmoothPlastic
-	p.Transparency = transparency or 0
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanTouch = false
-	p.CastShadow = false
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.CFrame = cf
-	p.Parent = model
-	return p
-end
-
--- session 35: every bug is a brick bug now (ReplicatedStorage.BrickBugs, duck style). The old shapes below are a fallback.
-local BrickBugs = require(game:GetService("ReplicatedStorage"):WaitForChild("BrickBugs"))
-local function makeBug(kind, cf)
-	if BrickBugs.Kinds[kind] then
-		local bm = BrickBugs.BuildModel(kind, cf)
-		pcall(function() bm:ScaleTo(1.8) end) -- session 30b: bugs are bigger so you can spot them
-		return bm
-	end
-	local info = Config.Bugs[kind]
-	local m = Instance.new("Model")
-	m.Name = kind
-	local body = part(m, "Body", Enum.PartType.Ball, Vector3.new(0.9, 0.9, 0.9), info.Color, cf)
-	if kind == "Butterfly" then
-		body.Size = Vector3.new(0.35, 0.35, 1)
-		local wing = Color3.fromRGB(255, 170, 60)
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(1.1, 0.06, 1.1), wing, cf * CFrame.new(-0.6, 0.1, -0.15) * CFrame.Angles(0, 0, math.rad(30)))
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(1.1, 0.06, 1.1), wing, cf * CFrame.new(0.6, 0.1, -0.15) * CFrame.Angles(0, 0, math.rad(-30)))
-		part(m, "Spot", Enum.PartType.Ball, Vector3.new(0.35, 0.1, 0.35), Color3.fromRGB(40, 30, 30), cf * CFrame.new(-0.7, 0.45, -0.1))
-		part(m, "Spot", Enum.PartType.Ball, Vector3.new(0.35, 0.1, 0.35), Color3.fromRGB(40, 30, 30), cf * CFrame.new(0.7, 0.45, -0.1))
-	elseif kind == "Dragonfly" then
-		body.Size = Vector3.new(0.3, 0.3, 1.8)
-		part(m, "Head", Enum.PartType.Ball, Vector3.new(0.5, 0.5, 0.5), info.Color, cf * CFrame.new(0, 0, -1))
-		for _, z in { -0.4, 0 } do
-			part(m, "Wing", Enum.PartType.Block, Vector3.new(1.3, 0.04, 0.3), Color3.fromRGB(200, 235, 255), cf * CFrame.new(-0.75, 0.15, z), 0.3)
-			part(m, "Wing", Enum.PartType.Block, Vector3.new(1.3, 0.04, 0.3), Color3.fromRGB(200, 235, 255), cf * CFrame.new(0.75, 0.15, z), 0.3)
-		end
-	elseif kind == "Beetle" then
-		body.Size = Vector3.new(1, 0.8, 1.2)
-		body.Material = Enum.Material.Glass -- shiny shell
-		part(m, "Head", Enum.PartType.Ball, Vector3.new(0.5, 0.5, 0.5), Color3.fromRGB(25, 60, 35), cf * CFrame.new(0, 0, -0.65))
-		part(m, "Horn", Enum.PartType.Block, Vector3.new(0.12, 0.5, 0.12), Color3.fromRGB(25, 60, 35), cf * CFrame.new(0, 0.25, -0.85) * CFrame.Angles(math.rad(-30), 0, 0))
-	elseif kind == "Ladybug" then
-		body.Size = Vector3.new(1, 0.7, 1.1)
-		part(m, "Head", Enum.PartType.Ball, Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(25, 25, 30), cf * CFrame.new(0, 0, -0.6))
-		for _, p in { { -0.25, -0.1 }, { 0.25, -0.1 }, { -0.2, 0.3 }, { 0.2, 0.3 } } do
-			part(m, "Spot", Enum.PartType.Ball, Vector3.new(0.22, 0.1, 0.22), Color3.fromRGB(25, 25, 30), cf * CFrame.new(p[1], 0.33, p[2]))
-		end
-	elseif kind == "Grasshopper" then
-		body.Size = Vector3.new(0.4, 0.4, 1.6)
-		part(m, "Head", Enum.PartType.Ball, Vector3.new(0.45, 0.5, 0.45), info.Color, cf * CFrame.new(0, 0.05, -0.9))
-		part(m, "Leg", Enum.PartType.Block, Vector3.new(0.12, 0.7, 0.12), Color3.fromRGB(80, 160, 40), cf * CFrame.new(-0.3, 0.2, 0.3) * CFrame.Angles(math.rad(40), 0, 0))
-		part(m, "Leg", Enum.PartType.Block, Vector3.new(0.12, 0.7, 0.12), Color3.fromRGB(80, 160, 40), cf * CFrame.new(0.3, 0.2, 0.3) * CFrame.Angles(math.rad(40), 0, 0))
-	elseif kind == "Moth" then
-		body.Size = Vector3.new(0.4, 0.4, 0.9)
-		local wing = Color3.fromRGB(230, 220, 190)
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(1.2, 0.06, 0.9), wing, cf * CFrame.new(-0.65, 0.1, 0) * CFrame.Angles(0, 0, math.rad(15)))
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(1.2, 0.06, 0.9), wing, cf * CFrame.new(0.65, 0.1, 0) * CFrame.Angles(0, 0, math.rad(-15)))
-	elseif kind == "Mosquito" then
-		body.Size = Vector3.new(0.35, 0.35, 1)
-		part(m, "Nose", Enum.PartType.Block, Vector3.new(0.06, 0.06, 0.7), Color3.fromRGB(40, 20, 20), cf * CFrame.new(0, 0, -0.8))
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.8, 0.04, 0.3), Color3.new(1, 1, 1), cf * CFrame.new(-0.45, 0.2, 0), 0.4)
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.8, 0.04, 0.3), Color3.new(1, 1, 1), cf * CFrame.new(0.45, 0.2, 0), 0.4)
-	elseif kind == "Gnat" then
-		body.Size = Vector3.new(0.55, 0.55, 0.55)
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.5, 0.04, 0.3), Color3.new(1, 1, 1), cf * CFrame.new(-0.3, 0.2, 0), 0.4)
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.5, 0.04, 0.3), Color3.new(1, 1, 1), cf * CFrame.new(0.3, 0.2, 0), 0.4)
-	elseif kind == "Firefly" then
-		body.Size = Vector3.new(0.5, 0.5, 0.9)
-		body.Color = Color3.fromRGB(60, 50, 40)
-		local glow = part(m, "Glow", Enum.PartType.Ball, Vector3.new(0.6, 0.6, 0.6), info.Color, cf * CFrame.new(0, 0, 0.5))
-		glow.Material = Enum.Material.Neon
-		local l = Instance.new("PointLight")
-		l.Color, l.Range, l.Brightness = info.Color, 8, 1.5
-		l.Parent = glow
-	else
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.9, 0.08, 0.5), Color3.new(1, 1, 1), cf * CFrame.new(-0.55, 0.35, 0) * CFrame.Angles(0, 0, math.rad(25)), 0.35)
-		part(m, "Wing", Enum.PartType.Block, Vector3.new(0.9, 0.08, 0.5), Color3.new(1, 1, 1), cf * CFrame.new(0.55, 0.35, 0) * CFrame.Angles(0, 0, math.rad(-25)), 0.35)
-		part(m, "Eye", Enum.PartType.Ball, Vector3.new(0.32, 0.32, 0.32), Color3.fromRGB(220, 40, 40), cf * CFrame.new(-0.2, 0.15, -0.38))
-		part(m, "Eye", Enum.PartType.Ball, Vector3.new(0.32, 0.32, 0.32), Color3.fromRGB(220, 40, 40), cf * CFrame.new(0.2, 0.15, -0.38))
-	end
-	if kind == "GoldenFly" then
-		local s = Instance.new("Sparkles")
-		s.SparkleColor = Color3.fromRGB(255, 230, 120)
-		s.Parent = body
-	end
-	m.PrimaryPart = body
-	pcall(function() m:ScaleTo(1.8) end) -- session 30b: bugs are bigger so you can spot them
-	return m
-end
+-- 2026-12-15 per-player spawns: the bug / critter / item / decor models are built on each client now
+-- (ReplicatedStorage.YoinkableModels, used by YoinkSpawnsClient); the old makeBug moved there.
 
 ---------------------------------------------------------------- spawning
 local function weightedPick(list)
@@ -206,6 +112,9 @@ local function inKeepClear(pos: Vector3): boolean
 		for _, s in (shops and shops:GetChildren() or {}) do
 			if s.Name ~= "LollipopGym" and s.Name ~= "CoachCricketField" then add(s, 5) end -- big fields, not a doorway
 		end
+		-- 2026-12-15b: the 💪 pad + big lollipop moved to the east side (where Bucky's Lodge was): keep it clear too
+		local gym = shops and shops:FindFirstChild("LollipopGym")
+		add(gym and gym:FindFirstChild("LickPad"), 5)
 	end
 	for _, c in keepClear do
 		if math.abs(pos.Y - c.pos.Y) < 25 and Vector3.new(pos.X - c.pos.X, 0, pos.Z - c.pos.Z).Magnitude < c.r then return true end
@@ -245,18 +154,69 @@ local function randomPointIn(area: BasePart, low: number, high: number)
 	return cf
 end
 
+---------------------------------------------------------------- per-player spawns (2026-12-15)
+-- Owner: "make it so that critters are only captured per person ... you have your own critters and you have your own
+-- progression, and somebody like hogging all the critters is not hurting you".
+-- Every player has their OWN pool of bugs, critters, items, decor and blooms (same areas, caps, odds and respawn times
+-- as before, per player). The server keeps each one as a plain table (an "entry", no Instance) and tells only its
+-- owner's client (Remotes.MySpawns); YoinkSpawnsClient builds the models locally in workspace.Yoinkables near the frog.
+-- A yoink names an entry Id and is checked against the catcher's own pool, so nobody else can see, aim at or take yours.
+-- Entries answer GetAttribute / SetAttribute / GetPivot / PivotTo / Destroy / .Parent like the old models did, so the
+-- tug, catch, magnet, Belly Flop and auto-yoink code below works on them unchanged.
+local pools = {} -- [player] = { byId = { [id] = entry }, byArea = { [area] = { [entry] = true } }, nextId, ready, out }
+local spawnRemote -- Remotes.MySpawns (made in Start)
+local function send(player, ...)
+	local pool = pools[player]
+	if pool and pool.ready then table.insert(pool.out, { ... }) end
+end
+local Entry = {}
+Entry.__index = Entry
+function Entry:GetAttribute(k) return self.attrs[k] end
+function Entry:SetAttribute(k, v)
+	self.attrs[k] = v
+	if k == "Busy" and self.Parent then send(self.owner, "b", self.id, v == true) end
+end
+function Entry:GetPivot() return self.cf end
+function Entry:PivotTo(cf) self.cf = cf end
+function Entry:Destroy()
+	if not self.Parent then return end
+	self.Parent = nil
+	local pool = pools[self.owner]
+	if pool and pool.byId[self.id] == self then
+		pool.byId[self.id] = nil
+		if self.area and pool.byArea[self.area] then pool.byArea[self.area][self] = nil end
+		send(self.owner, "r", self.id)
+	end
+end
+local function packEntry(e)
+	local a = e.attrs
+	return { i = e.id, t = a.Type, k = a.Kind, cf = e.cf, z = a.Zone, s = e.scale, c = a.ClimbTier, b = a.Bloom, busy = a.Busy }
+end
+local function myEntries(player)
+	local list = {}
+	local pool = pools[player]
+	if pool then for _, e in pool.byId do table.insert(list, e) end end
+	return list
+end
+-- the client sends the Id of one of ITS OWN things (an old client might still send the model)
+local function resolveTarget(player, target)
+	if typeof(target) == "Instance" then target = target:GetAttribute("Id") end
+	local pool = pools[player]
+	if not pool or type(target) ~= "number" then return nil end
+	return pool.byId[target]
+end
+
 -- spread things out: try 30 random spots and keep the one farthest from everything already in that area
 -- (plain random points clump; this "best candidate" pick gives an even, natural-looking spread)
-local function spreadPointIn(area: BasePart, low: number, high: number)
+-- 2026-12-15: "everything already in that area" = this player's own things there
+local function spreadPointIn(area, low: number, high: number, player)
 	local others = {}
-	local name = area:GetFullName()
-	for _, m in folder:GetChildren() do
-		if m:GetAttribute("Area") == name then table.insert(others, m:GetPivot().Position) end
-	end
-	if #others == 0 then return randomPointIn(area, low, high) end
+	local pool = pools[player]
+	for e in (pool and pool.byArea[area] or {}) do table.insert(others, e.cf.Position) end
+	if #others == 0 then return randomPointIn(area.part, low, high) end
 	local best, bestD = nil, -1
 	for _ = 1, 30 do
-		local cf = randomPointIn(area, low, high)
+		local cf = randomPointIn(area.part, low, high)
 		local d = math.huge
 		for _, p in others do
 			local dx, dz = p.X - cf.X, p.Z - cf.Z
@@ -277,18 +237,29 @@ end
 
 local spawnOne -- forward
 
-local function register(m, area, typ, kind)
-	m:SetAttribute("Type", typ)
-	m:SetAttribute("Kind", kind)
-	m:SetAttribute("Base", m:GetPivot())
-	m:SetAttribute("Area", area.part:GetFullName())
-	m:SetAttribute("Zone", area.part:GetAttribute("Zone") or 1) -- sets bug value and critter strength
-	m:SetAttribute("Id", HttpService:GenerateGUID(false))
-	CollectionService:AddTag(m, "Yoinkable")
-	m.Parent = folder
+-- a new thing in this player's pool. cf = where the client builds it; extra = { scale, point, <attributes> }
+local function register(player, area, typ, kind, cf, extra)
+	local pool = pools[player]
+	if not pool then return nil end
+	pool.nextId += 1
+	local e = setmetatable({ id = pool.nextId, owner = player, area = area, cf = cf, Parent = folder, attrs = {
+		Type = typ, Kind = kind, Id = pool.nextId,
+		Zone = if area then (area.part:GetAttribute("Zone") or 1) else 1, -- sets bug value and critter strength
+	} }, Entry)
+	for k, v in (extra or {}) do
+		if k == "scale" then e.scale = v elseif k == "point" then e.point = v else e.attrs[k] = v end
+	end
+	pool.byId[e.id] = e
+	if area then
+		pool.byArea[area] = pool.byArea[area] or {}
+		pool.byArea[area][e] = true
+	end
+	send(player, "a", packEntry(e))
+	return e
 end
 
-function spawnOne(area, typ)
+function spawnOne(player, area, typ)
+	if not pools[player] then return end
 	if typ == "Bug" then
 		local kind = "Fly"
 		if rng:NextNumber() < area.settings.GoldenChance then
@@ -296,75 +267,75 @@ function spawnOne(area, typ)
 		elseif not area.settings.Tutorial then
 			kind = weightedPick(zoneBugLists[area.part:GetAttribute("Zone") or 1] or bugList).Name
 		end
-		local cf = spreadPointIn(area.part, 3, math.min(area.part.Size.Y - 1, 9))
-		local m = makeBug(kind, CFrame.new(cf.Position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
-		register(m, area, "Bug", kind)
+		local cf = spreadPointIn(area, 3, math.min(area.part.Size.Y - 1, 9), player)
+		register(player, area, "Bug", kind, CFrame.new(cf.Position) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
 	elseif typ == "Item" then
-		local cf = spreadPointIn(area.part, 3, math.min(area.part.Size.Y - 1, 7))
+		local cf = spreadPointIn(area, 3, math.min(area.part.Size.Y - 1, 7), player)
 		local kind = weightedPick(itemList).Name
-		local m = CritterModels.BuildItem(kind, CFrame.new(cf.Position), Config.Items[kind].Color)
-		register(m, area, "Item", kind)
+		register(player, area, "Item", kind, CFrame.new(cf.Position))
 	else
-		local cf = spreadPointIn(area.part, 1, 2)
+		local cf = spreadPointIn(area, 1, 2, player)
 		local ground = groundBelow(cf.Position)
 		local pos = if ground then ground + Vector3.new(0, 0.95, 0) else cf.Position
 		-- the tutorial pond only has Ducklings; everywhere else picks from the zone's list by Weight
 		local zone = area.part:GetAttribute("Zone") or 1
-		local kind = if area.settings.Tutorial or not critterLists[zone] then "Duckling" else weightedPick(critterLists[zone]).Name
-		-- every wild critter is a tiny bit bigger or smaller (0.92-1.08x)
-		local m = CritterModels.Build(kind, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0), { glow = true, scale = rng:NextNumber(2.1, 2.4) }) -- big in the field so they stand out (the pond keeps the size roll; session 30: bigger)
-		register(m, area, "Critter", kind)
-		CollectionService:AddTag(m, "CritterTag") -- CritterTags shows its name + rarity over it
+		-- 2026-12-15: a climb ledge picks from its own odds (ClimbConfig.Odds: higher ledge = rarer)
+		local kind = if area.climbTier then (Climb.PickCritter(zone, area.climbTier, area.climbTop, rng) or weightedPick(critterLists[zone]).Name)
+			elseif area.settings.Tutorial or not critterLists[zone] then "Duckling" else weightedPick(critterLists[zone]).Name
+		-- every wild critter is a tiny bit bigger or smaller; big in the field so they stand out (the pond keeps the size roll)
+		register(player, area, "Critter", kind, CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
+			{ scale = rng:NextNumber(2.1, 2.4), ClimbTier = area.climbTier })
 	end
 end
 
--- decor / item / bloom at a fixed point
-local function spawnPoint(pt)
-	local m, typ, kind
+-- decor / item / bloom at a fixed point (each player has their own)
+local function spawnPoint(player, pt)
+	if not pools[player] then return end
 	if pt.typ == "Item" then
-		kind = weightedPick(itemList).Name
-		m = CritterModels.BuildItem(kind, CFrame.new(pt.pos), Config.Items[kind].Color)
-		typ = "Item"
+		register(player, nil, "Item", weightedPick(itemList).Name, CFrame.new(pt.pos), { point = pt.index, Zone = pt.zone })
 	elseif pt.bloom then
-		kind = "Bloom"
-		m = CritterModels.BuildBloom(CFrame.new(pt.pos))
-		typ = "Decor"
+		register(player, nil, "Decor", "Bloom", CFrame.new(pt.pos), { point = pt.index, Zone = pt.zone, Bloom = true })
 	else
-		kind = weightedPick(decorList).Name
-		m = CritterModels.BuildDecor(kind, CFrame.new(pt.pos - Vector3.new(0, 1.2, 0)), { glow = true })
-		typ = "Decor"
-	end
-	m:SetAttribute("Type", typ)
-	m:SetAttribute("Kind", kind)
-	m:SetAttribute("Base", m:GetPivot())
-	m:SetAttribute("Point", pt.index)
-	m:SetAttribute("Zone", pt.zone)
-	if pt.bloom then m:SetAttribute("Bloom", true) end
-	m:SetAttribute("Id", HttpService:GenerateGUID(false))
-	CollectionService:AddTag(m, "Yoinkable")
-	m.Parent = folder
-end
-
-local function areaOf(m)
-	local path = m:GetAttribute("Area")
-	for _, a in areas do
-		if a.part:GetFullName() == path then return a end
+		register(player, nil, "Decor", weightedPick(decorList).Name, CFrame.new(pt.pos - Vector3.new(0, 1.2, 0)), { point = pt.index, Zone = pt.zone })
 	end
 end
 
 local function removeAndRespawn(m)
-	local area = areaOf(m)
-	local typ = m:GetAttribute("Type")
-	local pt = points[m:GetAttribute("Point") or 0]
+	if not m.Parent then return end -- already gone (and already respawning)
+	local player, area, typ, pt = m.owner, m.area, m:GetAttribute("Type"), points[m.point or 0]
+	local pool = pools[player]
 	m:Destroy()
+	if not pool then return end
+	local function again(fn, ...)
+		if pools[player] == pool then fn(player, ...) end -- not if they left (or rejoined with a new pool)
+	end
 	local S = Config.Spawning
 	if pt then
 		local r = if pt.bloom then S.BLOOM_RESPAWN elseif pt.typ == "Item" then S.ITEM_RESPAWN else S.DECOR_RESPAWN
-		task.delay(rng:NextNumber(r[1], r[2]), spawnPoint, pt)
+		task.delay(rng:NextNumber(r[1], r[2]), again, spawnPoint, pt)
 	elseif area then
 		local r = if typ == "Item" then S.ITEM_RESPAWN else { S.RESPAWN_MIN, S.RESPAWN_MAX }
-		task.delay(rng:NextNumber(r[1], r[2]), spawnOne, area, typ)
+		task.delay(rng:NextNumber(r[1], r[2]), again, spawnOne, area, typ)
 	end
+end
+
+-- a player's whole pool: every spawn area's bugs / critters / items, then every fixed point
+local function fillPool(player)
+	if pools[player] then return end
+	local pool = { byId = {}, byArea = {}, nextId = 0, ready = false, out = {} }
+	pools[player] = pool
+	local n = 0
+	local function step()
+		n += 1
+		if n % 30 == 0 then task.wait() end -- ~1,070 things per player: spread over frames (no join hitch)
+		return pools[player] == pool and player.Parent ~= nil
+	end
+	for _, area in areas do
+		for _ = 1, area.settings.Bugs or 0 do spawnOne(player, area, "Bug"); if not step() then return end end
+		for _ = 1, area.settings.Critters or 0 do spawnOne(player, area, "Critter"); if not step() then return end end
+		for _ = 1, area.settings.Items or 0 do spawnOne(player, area, "Item"); if not step() then return end end
+	end
+	for _, pt in points do spawnPoint(player, pt); if not step() then return end end
 end
 
 ---------------------------------------------------------------- tutorial progress
@@ -407,18 +378,20 @@ function YoinkService.DexSetCheck(player, kind: string, wasNew: boolean)
 	local d = DataService.Get(player)
 	if not (d and Econ.DexSetDone(d, c.Zone)) then return end
 	local n = Econ.DexSetsDone(d)
+	local r = Econ.DexSetRewards and Econ.DexSetRewards[c.Zone] -- 2026-12-15: each island's own reward (claim it in the Frogedex)
+	local pct = math.floor(((r and r.Boost) or Econ.DEX_SET_BONUS) * 100 + 0.5)
 	task.delay(2.2, function()
 		if not player.Parent then return end
-		luckyRain(player, "ISLAND SET DONE! +5% COINS & LUCK")
+		luckyRain(player, "ISLAND SET DONE! +" .. pct .. "% COINS & LUCK")
 		local folder = ReplicatedStorage:FindFirstChild("Remotes")
 		local nt = folder and folder:FindFirstChild("Notice")
-		if nt then nt:FireClient(player, "🏆 You caught every critter on " .. (Config.ZONE_NAMES[c.Zone] or "this island") .. "! Island sets: " .. n .. " = +" .. math.floor(n * Econ.DEX_SET_BONUS * 100 + 0.5) .. "% coins & luck forever") end
+		if nt then nt:FireClient(player, "🏆 You caught every critter on " .. (Config.ZONE_NAMES[c.Zone] or "this island") .. "! Island sets: " .. n .. " = +" .. math.floor(Econ.DexSetBonus(d) * 100 + 0.5) .. "% coins & luck forever. Claim your set reward in the Frogedex!") end
 	end)
 end
 local tugs = {} -- [player] = session
 
 -- v159 (owner: "make it so you cant catch critters while in the lolli gym"): the gym is the shop pad (ring) and the
--- 💪 Strength Pad beside it. Standing within GYM_R studs of either (and not far above) = in the gym.
+-- lick pad beside it. Standing within GYM_R studs of either (and not far above) = in the gym.
 local GYM_R = 18
 local gymSpots
 local function inGym(pos: Vector3): boolean
@@ -470,12 +443,12 @@ local function walkFor(player): number
 end
 local function jumpFor(player): number
 	local d = DataService.Get(player)
-	return if d then Econ.StatValue(d, "JumpPower") else 7.2
+	return if d then Econ.StatValue(d, "JumpPower") else 3.6 -- 2026-12-15: jump halved (was 7.2)
 end
 -- mutation luck: decor (Garden Gnome) x Lucky Clover
 local function luckMult(player, d): number
 	return (1 + Econ.DecorBonus(d, "Luck")) * Econ.TongueLuck(d.TongueLevel) * Econ.EvolutionLuck(d.Evolution) * (if active(player, "luck") then Config.LUCKY_CLOVER_MULT else 1)
-		* Econ.StrengthLuck(d.Strength) -- v157: Strength = luck
+		* Econ.TongueAmountLuck(d.Tongue) -- 2026-12-15: your tongue = luck (replaced the old Strength luck)
 		* (if Econ.HasPass(d, "x2Luck") then 2 else 1) -- v163b: x2 Luck pass (ShopConfig.LUCK_PASS_MULT)
 		* Econ.DexSetMult(d) -- v163h: +5% per finished Frogedex island set
 end
@@ -629,6 +602,12 @@ local function endTug(player, won)
 			end
 			catch = rollCatch(kind, s.perfect, zone, luck, Econ.DecorBonus(d, "Size") + Econ.LuckSizeBonus(luck), firstLuck,
 				if firstLuck then FIRST_LUCK_MIN_ONE_IN else nil)
+			-- 2026-12-15: caught up a climb ledge = +10% coins/s per ledge (ClimbConfig.CoinMult)
+			local ledge = m:GetAttribute("ClimbTier")
+			if ledge and catch.Rate then
+				catch.Rate = math.floor(catch.Rate * Climb.CoinMult(ledge) * 10 + 0.5) / 10
+				catch.ClimbTier = ledge
+			end
 			catch.Kind = kind
 			catch.Lucky = lucky or nil
 			table.insert(d.Carried, catch)
@@ -662,6 +641,12 @@ local function endTug(player, won)
 		m:SetAttribute("Busy", nil) -- it got away; someone else can try
 	end
 	remotes.TugEnd:FireClient(player, won, catch)
+	-- 2026-12-15 global rare-catch banner: a critter at 1 in 7.5M+ (catch.TotalOneIn, the reveal's final odds) is
+	-- announced to every server (RareCatchService checks the threshold, YoinkConfig.GLOBAL_ANNOUNCE_ONE_IN)
+	if won and type(catch) == "table" and catch.Type == "Critter" and not catch.Full then
+		local ok, RareCatch = pcall(require, script.Parent:FindFirstChild("RareCatchService"))
+		if ok and RareCatch then task.spawn(RareCatch.Announce, player, catch) end
+	end
 end
 
 ---------------------------------------------------------------- bugs, items, decor (won tugs)
@@ -846,7 +831,8 @@ end
 
 local function onYoink(player, target, stamp)
 	-- basic shape checks
-	if typeof(target) ~= "Instance" or not target:IsDescendantOf(folder) or not CollectionService:HasTag(target, "Yoinkable") then
+	target = resolveTarget(player, target) -- 2026-12-15: an Id from YOUR pool only
+	if not target then
 		return { ok = false, reason = "gone" }
 	end
 	if tugs[player] then return { ok = false, reason = "busy" } end
@@ -903,7 +889,7 @@ local function onYoink(player, target, stamp)
 	-- power-ups by the easy curve over their own seconds (EconomyConfig.TugCurves / TugRule)
 	local curve = if typ == "Bug" or typ == "Item" then Econ.TugCurve(nil, seconds or 4) else Econ.TugCurve(rarity)
 	local tapPower, drain = Econ.TugRule(curve, Config.TUG_START, data.TongueLevel)
-	seconds = Econ.TugSeconds(curve.Seconds, zone, data.Strength or 1, data.TongueLevel) -- the win time at the curve's Rate
+	seconds = Econ.TugSeconds(curve.Seconds, data.TongueLevel) -- the win time at the curve's Rate
 	local start = if perfect then Config.TUG_START_PERFECT else Config.TUG_START
 	-- Sticky Honey (item, session 32): the next big catch wins ITSELF, no pulling (bugs don't use it up)
 	local honey = false
@@ -990,7 +976,7 @@ function YoinkService.Start(services, remoteFolder)
 		if not (d and root and Econ.HasAbility(d, "Belly Flop")) then return end
 		lastFlop[plr] = now
 		local near = {}
-		for _, m in folder:GetChildren() do
+		for _, m in myEntries(plr) do
 			if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") then
 				local dist = (m:GetPivot().Position - root.Position).Magnitude
 				if dist <= 16 then table.insert(near, { m = m, d = dist }) end
@@ -1107,7 +1093,7 @@ function YoinkService.Start(services, remoteFolder)
 						-- reach + MAGNET_RANGE (was + 45, enough to empty the next island from its bridge), open islands only
 						local reach = Econ.ReachOf(pdata) + MAGNET_RANGE
 						local best, bd
-						for _, m in folder:GetChildren() do
+						for _, m in myEntries(plr) do
 							if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") and Econ.ZoneOpen(pdata, m:GetAttribute("Zone") or 1) then
 								local dist = (m:GetPivot().Position - root.Position).Magnitude
 								if dist <= reach and (not bd or dist < bd) then best, bd = m, dist end
@@ -1116,11 +1102,8 @@ function YoinkService.Start(services, remoteFolder)
 						if best then
 							mp_last[plr] = os.clock()
 							best:SetAttribute("Busy", true)
-							local glow = Instance.new("Highlight")
-							glow.FillColor = Color3.fromRGB(220, 80, 255)
-							glow.OutlineColor = Color3.fromRGB(255, 255, 255)
-							glow.FillTransparency = 0.2
-							glow.Parent = best
+							local glow = nil -- 2026-12-15: the client draws the purple glow and the glide (YoinkSpawnsClient "p")
+							send(plr, "p", best.id, MAGNET_PULL)
 							table.insert(pulls, { target = best, from = best:GetPivot().Position, start = os.clock(), glow = glow })
 						end
 					end
@@ -1159,7 +1142,7 @@ function YoinkService.Start(services, remoteFolder)
 					-- the moth reaches much farther than your tongue
 					local reach = Econ.ReachOf(pdata) + (if magnet then 25 else 0)
 					local best, bd
-					for _, m in folder:GetChildren() do
+					for _, m in myEntries(plr) do
 						if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") and Econ.ZoneOpen(pdata, m:GetAttribute("Zone") or 1) then -- v163e
 							local dist = (m:GetPivot().Position - root.Position).Magnitude
 							if dist <= reach and (not bd or dist < bd) then best, bd = m, dist end
@@ -1168,7 +1151,7 @@ function YoinkService.Start(services, remoteFolder)
 					if best then
 						best:SetAttribute("Busy", true)
 						local b = Config.Bugs[best:GetAttribute("Kind")] or Config.Bugs.Fly
-						local secs = Econ.TugSeconds(b.Tug, best:GetAttribute("Zone") or 1, pdata.Strength or 1, pdata.TongueLevel)
+						local secs = Econ.TugSeconds(b.Tug, pdata.TongueLevel)
 						if magnet then secs = math.min(secs * 0.35, 1.2) end -- the moth is quick: about one bug a second
 						autoTugs[plr] = { target = best, done = os.clock() + secs, start = os.clock(),
 							from = if magnet then best:GetPivot().Position else nil, magnet = magnet }
@@ -1208,10 +1191,17 @@ function YoinkService.Start(services, remoteFolder)
 			local settings = if d:GetAttribute("Tutorial") then Config.Spawning.Tutorial else Config.Spawning.Default
 			local area = { part = d, settings = settings }
 			table.insert(areas, area)
-			for _ = 1, settings.Bugs do spawnOne(area, "Bug") end
-			for _ = 1, settings.Critters do spawnOne(area, "Critter") end
-			for _ = 1, settings.Items or 0 do spawnOne(area, "Item") end
 		end
+	end
+
+	-- 2026-12-15: climb hill spawn boxes (ClimbConfig: Map.Zone2_Garden.ClimbHill.SpawnAreas.Tier0..N)
+	for _, sa in Climb.SpawnAreas() do
+		local d = sa.part
+		d.Transparency, d.CanCollide, d.CanQuery, d.CanTouch = 1, false, false, false
+		if not d:GetAttribute("Zone") then d:SetAttribute("Zone", sa.zone) end
+		local area = { part = d, settings = Climb.SpawnSettings(sa.tier, sa.top), climbTier = if sa.tier > 0 then sa.tier else nil, climbTop = sa.top }
+		table.insert(areas, area)
+		-- 2026-12-15: spawned per player (fillPool uses area.settings)
 	end
 
 	-- fixed points: DecorSpawn / ItemSpawn parts, and a Bloom on top of every giant flower (BloomPoint tag)
@@ -1227,8 +1217,7 @@ function YoinkService.Start(services, remoteFolder)
 	local function addPoint(pos, typ, zone, bloom)
 		if inNoSpawn(pos) then return end
 		local pt = { index = #points + 1, pos = pos, typ = typ, zone = zone, bloom = bloom }
-		points[pt.index] = pt
-		spawnPoint(pt)
+		points[pt.index] = pt -- spawned per player (fillPool)
 	end
 	for _, d in workspace.Map:GetDescendants() do
 		if d:IsA("BasePart") and (d.Name == "DecorSpawn" or d.Name == "ItemSpawn") then
@@ -1242,6 +1231,81 @@ function YoinkService.Start(services, remoteFolder)
 			addPoint(k.Position + Vector3.new(0, 1.8, 0), "Decor", zoneOf(k), true)
 		end
 	end
+
+	-- 2026-12-15 per-player spawns: every player gets their own pool. Their client says "ready" once its builder runs
+	-- (YoinkSpawnsClient) and gets the whole list, then adds / removes / busy / magnet pulls in batches each frame.
+	spawnRemote = remotes:FindFirstChild("MySpawns") or Instance.new("RemoteEvent")
+	spawnRemote.Name = "MySpawns"
+	spawnRemote.Parent = remotes
+	spawnRemote.OnServerEvent:Connect(function(plr, msg)
+		if msg ~= "ready" then return end
+		if not pools[plr] then task.spawn(fillPool, plr) end -- makes the pool before its first yield
+		local pool = pools[plr]
+		if not pool or os.clock() - (pool.syncAt or -99) < 3 then return end
+		pool.syncAt = os.clock()
+		pool.ready = true
+		pool.out = { { "s" } } -- clear, then the full list
+		for _, e in pool.byId do table.insert(pool.out, { "a", packEntry(e) }) end
+	end)
+	local BATCH = 200
+	RunService.Heartbeat:Connect(function()
+		for plr, pool in pools do
+			local out = pool.out
+			if #out == 0 then continue end
+			if #out > BATCH then
+				pool.out = table.move(out, BATCH + 1, #out, 1, {})
+				out = table.move(out, 1, BATCH, 1, {})
+			else
+				pool.out = {}
+			end
+			spawnRemote:FireClient(plr, out)
+		end
+	end)
+	Players.PlayerAdded:Connect(function(p) task.spawn(fillPool, p) end)
+	Players.PlayerRemoving:Connect(function(p) pools[p] = nil end)
+	-- Studio only: ServerStorage.DevPools:Invoke("stats") = { [name] = counts by type }; ("fake", name) fills a pool for a
+	-- pretend player (load test, returns seconds); ("drop", name) removes it; ("steal", from, to) = true if `to` could
+	-- yoink one of `from`'s things (must be false)
+	if RunService:IsStudio() then
+		local dev = game:GetService("ServerStorage"):FindFirstChild("DevPools") or Instance.new("BindableFunction")
+		dev.Name = "DevPools"
+		dev.Parent = game:GetService("ServerStorage")
+		local fakes = {}
+		local function who(name)
+			return fakes[name] or Players:FindFirstChild(name)
+		end
+		dev.OnInvoke = function(op, a, b)
+			if op == "stats" then
+				local out = {}
+				for plr, pool in pools do
+					local c = { total = 0 }
+					for _, e in pool.byId do
+						c.total += 1
+						c[e.attrs.Type] = (c[e.attrs.Type] or 0) + 1
+						if e.area and e.area.climbTop ~= nil or (e.area and e.area.climbTier) then c.climb = (c.climb or 0) + 1 end
+					end
+					c.ready, c.queued = pool.ready, #pool.out
+					out[plr.Name] = c
+				end
+				return out
+			elseif op == "fake" then
+				fakes[a] = { Name = a, Parent = Players, UserId = -1 }
+				local t0 = os.clock()
+				fillPool(fakes[a])
+				return os.clock() - t0
+			elseif op == "drop" then
+				if fakes[a] then pools[fakes[a]] = nil; fakes[a] = nil end
+			elseif op == "steal" then
+				local from, to = who(a), who(b)
+				local pool = from and pools[from]
+				local id = pool and next(pool.byId)
+				local got = id ~= nil and to ~= nil and resolveTarget(to, id) or nil
+				return got ~= nil and got.owner ~= to
+			end
+			return nil
+		end
+	end
+	for _, p in Players:GetPlayers() do task.spawn(fillPool, p) end
 end
 
 return YoinkService

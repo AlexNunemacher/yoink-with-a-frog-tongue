@@ -1,0 +1,913 @@
+--[[
+	GrappleClient (StarterPlayer.StarterPlayerScripts, LocalScript)
+	2026-12-15 (owner): "you need to climb the elevation increases by clicking with your tongue like you're capturing a
+	critter, and then having an animation where your character it'll click, then you'll grapple up with your tongue and
+	then climb up to a platform ... If you fail, it'll stop and keep you at your current level."
+	What the player sees; GrappleService decides everything (numbers + hill finder in ClimbConfig).
+	  - Walk to the foot of the next cliff (ClimbTier + 1): a GRAPPLE! button pops up (the YOINK button's look).
+	    Press it (or F / gamepad Y): the camera tilts up at the cliff top and the Perfect Yoink ring (cloned from
+	    TugMeter.Anneau) shrinks over the Anchor. Click / tap / F / E / Space / A / R2 while it is green.
+	  - Hit: the frog looks up, the tongue shoots to the Anchor and latches (splat + a little coil), the frog is yanked
+	    up in an arc while the tongue shortens, hangs on the edge, pulls itself over and hops onto the Landing. The
+	    camera follows and hands back to the normal camera with no jump.
+	  - Miss: the tongue slaps the rock below the edge, droops and snaps back; "MISSED!" and a 1.5 s wait.
+	  - Other players' grapples draw their tongue too (GrappleFx).
+	While the ring or the climb runs the player attribute GrappleUI is set locally (YoinkClient doesn't yoink then).
+]]
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+
+local Climb = require(ReplicatedStorage:WaitForChild("ClimbConfig"))
+local ShopConfig = require(ReplicatedStorage:WaitForChild("ShopConfig"))
+local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema"))
+local FxLayers = require(ReplicatedStorage:WaitForChild("FxLayers"))
+local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
+local ReactiveBody = require(ReplicatedStorage:WaitForChild("ReactiveBody")) -- 2026-12-15: the body reacts (grapple + rock slide)
+local POSE = ReactiveBody.Poses
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local GrappleRF = remotes:WaitForChild("Grapple")
+local GrappleFx = remotes:WaitForChild("GrappleFx")
+
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+local camera = workspace.CurrentCamera
+
+local PINK = Color3.fromRGB(255, 110, 160)
+local GREEN = Color3.fromRGB(124, 255, 107)
+local GOLD = Color3.fromRGB(255, 210, 60)
+local WHITE = Color3.new(1, 1, 1)
+local ROCK = Color3.fromRGB(140, 128, 116)
+local UP = Vector3.yAxis
+local A = Climb.Anim
+
+local controls
+task.spawn(function()
+	local ok, pm = pcall(function()
+		return require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 10))
+	end)
+	if ok and pm then controls = pm:GetControls() end
+end)
+
+---------------------------------------------------------------- helpers
+local function flat(v: Vector3): Vector3
+	local f = Vector3.new(v.X, 0, v.Z)
+	return if f.Magnitude > 1e-3 then f.Unit else Vector3.zAxis
+end
+local function flatDist(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+local function topOf(p: BasePart): Vector3
+	return p.Position + Vector3.new(0, p.Size.Y / 2, 0)
+end
+local function inOut(a: number): number -- cubic ease in-out
+	return if a < 0.5 then 4 * a * a * a else 1 - (-2 * a + 2) ^ 3 / 2
+end
+local function outQuad(a: number): number
+	return 1 - (1 - a) * (1 - a)
+end
+local function bezier(p0: Vector3, p1: Vector3, p2: Vector3, t: number): Vector3
+	return p0:Lerp(p1, t):Lerp(p1:Lerp(p2, t), t)
+end
+local function mouthOf(char: Model?): Vector3?
+	local head = char and char:FindFirstChild("Head")
+	return head and (head.CFrame * CFrame.new(0, -0.3, -0.55)).Position
+end
+local function charParts()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if root and hum and hum.Health > 0 then return char, root, hum end
+	return nil
+end
+local function standOffset(root, hum): number
+	return if hum.RigType == Enum.HumanoidRigType.R15 then hum.HipHeight + root.Size.Y / 2 else 3
+end
+-- runs fn(a) every frame for dur seconds (a = 0..1), yields until done. Heartbeat (after physics, every frame) so the
+-- frog's CFrame isn't pushed by the physics step before it's drawn, and it still runs when the window isn't drawing
+local function play(dur: number, fn)
+	local t0 = os.clock()
+	while true do
+		local a = math.min(1, (os.clock() - t0) / math.max(dur, 1e-3))
+		fn(a)
+		if a >= 1 then break end
+		RunService.Heartbeat:Wait()
+	end
+end
+-- same check as YoinkClient: no grapple from inside a menu
+local function menuOpen(): boolean
+	for _, g in pg:GetChildren() do
+		if g:IsA("ScreenGui") and g.Enabled then
+			if g.Name == "PortalPicker" or g.Name == "ConfirmBox" then return true end
+			if g.Name:match("^Menu") then
+				local f = g:FindFirstChild("Fenetre")
+				if not f or f.Visible then return true end
+			end
+		end
+	end
+	local blur = Lighting:FindFirstChild("Flou_Menu")
+	return blur ~= nil and blur.Size > 1
+end
+
+---------------------------------------------------------------- UI
+local gui = Instance.new("ScreenGui")
+gui.Name = "GrappleUI"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 7
+gui.Parent = pg
+
+-- the GRAPPLE! button: the mobile YOINK button's stud look
+local button
+do
+	local mobile = pg:WaitForChild("HudMobile", 10)
+	local src = mobile and mobile:FindFirstChild("Yoink", true)
+	if src then
+		button = src:Clone()
+		for _, d in button:GetDescendants() do
+			if d:IsA("LuaSourceContainer") then d:Destroy() end
+		end
+		for _, n in { "Texte", "Ombre" } do
+			local t = button:FindFirstChild(n)
+			if t and t:IsA("TextLabel") then t.Text = "GRAPPLE!" end
+		end
+	else
+		button = Instance.new("TextButton")
+		button.Size = UDim2.fromOffset(150, 150)
+		button.Text = "GRAPPLE!"
+		button.TextScaled = true
+		button.BackgroundColor3 = PINK
+	end
+	button.Name = "GrappleButton"
+	button.AnchorPoint = Vector2.new(0.5, 0.5)
+	button.Position = UDim2.fromScale(0.5, 0.68)
+	button.Visible = false
+	button.Parent = gui
+	local s = button:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	s.Scale = 0.85
+	s.Parent = button
+end
+local keyHint = Instance.new("TextLabel")
+keyHint.Name = "KeyHint"
+keyHint.AnchorPoint = Vector2.new(0.5, 0)
+keyHint.Position = UDim2.new(0.5, 0, 1, 6)
+keyHint.Size = UDim2.fromOffset(160, 26)
+keyHint.BackgroundTransparency = 1
+keyHint.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+keyHint.TextSize = 22
+keyHint.TextColor3 = WHITE
+keyHint.Text = "[F]"
+local khs = Instance.new("UIStroke")
+khs.Thickness = 2.5
+khs.Color = Color3.fromRGB(25, 15, 35)
+khs.Parent = keyHint
+keyHint.Parent = button
+local function buttonText(t: string)
+	for _, n in { "Texte", "Ombre" } do
+		local l = button:FindFirstChild(n)
+		if l and l:IsA("TextLabel") then l.Text = t end
+	end
+	if button:IsA("TextButton") then button.Text = t end
+end
+
+-- the ring (same look as the Perfect Yoink ring)
+local ringFrame
+do
+	local tug = pg:WaitForChild("TugMeter", 10)
+	local src = tug and tug:FindFirstChild("Anneau")
+	if src then
+		ringFrame = src:Clone()
+	else
+		ringFrame = Instance.new("Frame")
+		ringFrame.Size = UDim2.fromOffset(130, 130)
+		ringFrame.BackgroundTransparency = 1
+		for _, n in { "Cible", "Retrecit" } do
+			local f = Instance.new("Frame")
+			f.Name = n
+			f.BackgroundTransparency = 1
+			f.Size = UDim2.fromScale(1, 1)
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(0.5, 0)
+			c.Parent = f
+			local st = Instance.new("UIStroke")
+			st.Name = "Contour"
+			st.Thickness = if n == "Cible" then 6 else 4
+			st.Color = if n == "Cible" then GREEN else WHITE
+			st.Parent = f
+			f.Parent = ringFrame
+		end
+		ringFrame.Retrecit.AnchorPoint = Vector2.new(0.5, 0.5)
+		ringFrame.Retrecit.Position = UDim2.fromScale(0.5, 0.5)
+	end
+	ringFrame.Name = "GrappleRing"
+	ringFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	ringFrame.Visible = false
+	ringFrame.Parent = gui
+end
+local ring, ringStroke = ringFrame:WaitForChild("Retrecit"), ringFrame.Retrecit:WaitForChild("Contour")
+local cibleStroke = ringFrame:WaitForChild("Cible"):WaitForChild("Contour")
+local ringLabel = Instance.new("TextLabel")
+ringLabel.Name = "Hint"
+ringLabel.AnchorPoint = Vector2.new(0.5, 0)
+ringLabel.Position = UDim2.new(0.5, 0, 1, 34)
+ringLabel.Size = UDim2.fromOffset(360, 34)
+ringLabel.BackgroundTransparency = 1
+ringLabel.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+ringLabel.TextSize = 28
+ringLabel.TextColor3 = WHITE
+ringLabel.Text = "CLICK WHEN IT'S GREEN!"
+local rls = Instance.new("UIStroke")
+rls.Thickness = 3
+rls.Color = Color3.fromRGB(25, 15, 35)
+rls.Parent = ringLabel
+ringLabel.Parent = ringFrame
+
+-- big result text (MISSED! / GRAPPLE!)
+local result = Instance.new("TextLabel")
+result.Name = "Result"
+result.AnchorPoint = Vector2.new(0.5, 0.5)
+result.Position = UDim2.fromScale(0.5, 0.38)
+result.Size = UDim2.fromOffset(420, 60)
+result.BackgroundTransparency = 1
+result.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
+result.TextSize = 48
+result.TextTransparency = 1
+local rs = Instance.new("UIStroke")
+rs.Thickness = 4
+rs.Color = Color3.fromRGB(25, 15, 35)
+rs.Transparency = 1
+rs.Parent = result
+local resultScale = Instance.new("UIScale")
+resultScale.Parent = result
+result.Parent = gui
+local function popResult(text: string, color: Color3)
+	result.Text = text
+	result.TextColor3 = color
+	result.TextTransparency, rs.Transparency = 0, 0
+	resultScale.Scale = 1.5
+	TweenService:Create(resultScale, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	task.delay(0.8, function()
+		if result.Text ~= text then return end
+		TweenService:Create(result, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+		TweenService:Create(rs, TweenInfo.new(0.35), { Transparency = 1 }):Play()
+	end)
+end
+
+-- while the ring is up, a see-through full-screen catcher takes the click (no click-through to HUD or yoink)
+local catcher = Instance.new("TextButton")
+catcher.Name = "Catcher"
+catcher.Size = UDim2.fromScale(1, 1)
+catcher.BackgroundTransparency = 1
+catcher.Text = ""
+catcher.AutoButtonColor = false
+catcher.Visible = false
+catcher.ZIndex = 0
+catcher.Parent = gui
+
+-- a quick fade for the rock slide's cut back to the start island
+local fadeFrame = Instance.new("Frame")
+fadeFrame.Name = "Fade"
+fadeFrame.Size = UDim2.fromScale(1, 1)
+fadeFrame.BackgroundColor3 = Color3.fromRGB(245, 238, 225)
+fadeFrame.BackgroundTransparency = 1
+fadeFrame.BorderSizePixel = 0
+fadeFrame.ZIndex = 20
+fadeFrame.Parent = gui
+local function fade(to: number, t: number?)
+	if (t or 0) <= 0 then fadeFrame.BackgroundTransparency = 1 - to return end
+	TweenService:Create(fadeFrame, TweenInfo.new(t), { BackgroundTransparency = 1 - to }):Play()
+end
+
+---------------------------------------------------------------- tongues
+local tongueFolder = Instance.new("Folder")
+tongueFolder.Name = "GrappleTongues"
+tongueFolder.Parent = workspace
+local function newTongue(who: Player)
+	local t = WavyTongue.new(tongueFolder, PINK, false, 10)
+	local skin = who:GetAttribute("TongueSkin") or ""
+	local look = if skin ~= "" then ShopConfig.TongueSkin(skin) else nil
+	t:SetColor(if look and look.Color then look.Color else PINK, look ~= nil and look.Neon == true)
+	return t, skin
+end
+local TONGUE_W = 0.42
+
+---------------------------------------------------------------- camera
+local cam = { on = false, dist = 14, goal = nil, rate = 8 }
+local function camStart()
+	if cam.on then return end
+	cam.on = true
+	cam.dist = math.clamp((camera.CFrame.Position - camera.Focus.Position).Magnitude, 10, 26)
+	cam.cf = camera.CFrame
+	camera.CameraType = Enum.CameraType.Scriptable
+end
+RunService:BindToRenderStep("GrappleCam", Enum.RenderPriority.Camera.Value + 2, function(dt)
+	if not cam.on or not cam.goal then return end
+	local goal = cam.goal()
+	if not goal then return end
+	cam.cf = cam.cf:Lerp(goal, 1 - math.exp(-dt * cam.rate))
+	camera.CFrame = cam.cf
+end)
+-- hand back to the normal camera from where the classic camera would be (same look direction + distance): no jump
+local function camEnd(face: Vector3)
+	if not cam.on then return end
+	local look = (flat(face) * math.cos(0.35) - UP * math.sin(0.35)).Unit
+	cam.rate = 10
+	cam.goal = function()
+		local _, root = charParts()
+		if not root then return nil end
+		local focus = root.Position + Vector3.new(0, 1.5, 0)
+		return CFrame.lookAt(focus - look * cam.dist, focus)
+	end
+	task.wait(0.3)
+	cam.on, cam.goal = false, nil
+	camera.CameraType = Enum.CameraType.Custom
+end
+
+---------------------------------------------------------------- state
+local state = "idle" -- idle | ring | climb | miss | slide
+local cur = nil -- { hill, g, k, begin, sent, result }
+local cooldownUntil = 0
+local activeBody = nil -- the ReactiveBody layer of the running grapple (released by finish())
+
+local function lock(on: boolean)
+	local _, _, hum = charParts()
+	if controls then
+		pcall(function() if on then controls:Disable() else controls:Enable() end end)
+	end
+	if hum then hum.AutoRotate = not on end
+	player:SetAttribute("GrappleUI", if on then true else nil)
+end
+
+local function finish()
+	state, cur = "idle", nil
+	ringFrame.Visible, catcher.Visible = false, false
+	local _, root, hum = charParts()
+	if hum then hum.PlatformStand = false end
+	lock(false)
+	if cam.on then
+		cam.on, cam.goal = false, nil
+		camera.CameraType = Enum.CameraType.Custom
+	end
+	if root then root.Anchored = false end
+	if activeBody then activeBody:Release(0.25) activeBody = nil end
+	fade(0)
+end
+
+local function candidate()
+	local char, root, hum = charParts()
+	if not char or Cinema.Busy() or Cinema.State().tug or menuOpen() or hum:GetAttribute("GymFrozen") then return nil end
+	local hill = Climb.HillNear(root.Position, player:GetAttribute("ClimbHill"))
+	if not hill then return nil end
+	local g = hill.grapples[Climb.Allowed(player, hill) + 1]
+	if not g then return nil end
+	if flatDist(root.Position, g.base) <= Climb.PROMPT_RADIUS and math.abs(root.Position.Y - g.base.Y) < 10 then
+		return hill, g
+	end
+	return nil
+end
+
+---------------------------------------------------------------- the climb
+-- frog root frame: standing at pos, facing face, nose pitched up by pitch (radians)
+local function frogCF(pos: Vector3, face: Vector3, pitch: number): CFrame
+	return CFrame.lookAt(pos, pos + flat(face)) * CFrame.Angles(pitch, 0, 0)
+end
+
+local function climb(c)
+	local char, root, hum = charParts()
+	if not char then return end
+	local g = c.g
+	local anchor = g.anchor.Position
+	local so = standOffset(root, hum)
+	local inward = flat(g.landing.Position - anchor)
+	local outward = -inward
+	local start = root.Position
+	local face = flat(anchor - start)
+	local floorY = topOf(g.landing).Y
+	local hang = anchor + outward * 1.4 - UP * (so + 0.6)
+	local edge = Vector3.new(anchor.X, floorY, anchor.Z) + inward * 0.8 + UP * so
+	local land = topOf(g.landing) + UP * so
+	local tongue, skin = newTongue(player)
+	local wrapR = math.clamp(math.max(g.anchor.Size.X, g.anchor.Size.Z) * 0.5 + 0.15, 0.35, 1.2)
+	local sc = Climb.AnimScale(g) -- taller / longer grapples: slower tongue flight + yank
+	local body = ReactiveBody.new(char)
+	activeBody = body
+	body:Set(POSE.Crouch)
+	body:Blend(1, 10)
+	local vel = Vector3.zero
+	local last = start
+	local function put(pos: Vector3, faceDir: Vector3, pitch: number, dt: number?)
+		local cf = frogCF(pos, faceDir, pitch)
+		root.CFrame = cf
+		vel = (pos - last) / math.max(dt or 1 / 60, 1 / 240)
+		last = pos
+		root.AssemblyLinearVelocity = vel
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
+	local function rainbow(now)
+		if skin == "Rainbow" then tongue:SetColor(Color3.fromHSV((now * 0.8) % 1, 0.75, 1), false) end
+	end
+	hum.PlatformStand = true
+	-- camera: behind the frog, rising with it, looking between it and the anchor
+	cam.rate = 7
+	cam.goal = function()
+		local p = root.Position
+		local look = p:Lerp(anchor, if state == "climb" and (p - land).Magnitude > 3 then 0.35 else 0.1)
+		return CFrame.lookAt(p + outward * cam.dist * 0.75 + UP * 3 + inward:Cross(UP) * 2, look)
+	end
+	local dtNow = 1 / 60
+	local prevClock = os.clock()
+	local function tick()
+		local n = os.clock()
+		dtNow = math.max(n - prevClock, 1 / 240)
+		prevClock = n
+		return n
+	end
+
+	-- 1) look up + crouch (anticipation)
+	local lookPitch = math.clamp(math.atan2(anchor.Y - start.Y, flatDist(anchor, start)), 0.2, 0.75)
+	play(A.LookUp, function(a)
+		tick()
+		local e = outQuad(a)
+		put(start - UP * 0.35 * e, face, lookPitch * e, dtNow)
+	end)
+	local crouch = start - UP * 0.35
+	-- 2) the tongue shoots out
+	Sfx.Play("Thwip", 0.85)
+	body:Set(POSE.Reach)
+	play(A.Shoot * sc, function(a)
+		local now = tick()
+		rainbow(now)
+		put(crouch, face, lookPitch, dtNow)
+		local m = mouthOf(char) or root.Position
+		tongue:Draw(m, m:Lerp(anchor, outQuad(a)), TONGUE_W, 0.18 * (1 - a) + 0.05, now)
+	end)
+	-- 3) latch: splat + a little coil, frog winds up
+	Sfx.Play("Grab", 1.05)
+	FxLayers.Burst(anchor, { color = PINK, size = 2.2, dir = outward + UP, normal = outward, count = 0.8 })
+	play(A.Latch, function(a)
+		local now = tick()
+		rainbow(now)
+		put(crouch - UP * 0.25 * math.sin(a * math.pi), face, lookPitch + 0.1 * math.sin(a * math.pi), dtNow)
+		tongue:DrawWrap(mouthOf(char) or root.Position, CFrame.new(anchor), wrapR, 0.5, TONGUE_W, 0.06, now, a)
+	end)
+	-- 4) yanked up in an arc, the tongue shortening as it pulls
+	Sfx.Play("Swoosh", 1.1)
+	local ctrl = (crouch + hang) / 2 + outward * (2.5 * sc) + UP * (1.5 * sc)
+	play(A.Yank * sc, function(a)
+		local now = tick()
+		rainbow(now)
+		local e = inOut(a)
+		-- arms still up the tongue, legs trailing; the legs swing harder in the middle of the arc
+		body:Set(ReactiveBody.Mix(POSE.Reach, POSE.Trail, math.min(1, a * 2.5)))
+		local pos = bezier(crouch, ctrl, hang, e)
+		local toA = anchor - pos
+		local pitch = math.clamp(math.atan2(toA.Y, Vector3.new(toA.X, 0, toA.Z).Magnitude), -0.2, 1.1)
+		put(pos, face, pitch * (1 - e * 0.6), dtNow)
+		tongue:DrawWrap(mouthOf(char) or pos, CFrame.new(anchor), wrapR, 0.5, TONGUE_W, 0.04 + 0.08 * (1 - a), now, 1)
+	end)
+	-- 5) grabs the edge, hangs a moment
+	Sfx.Play("Pop", 0.8, 0.6)
+	body:Set(POSE.Hang)
+	play(A.Grab, function(a)
+		local now = tick()
+		rainbow(now)
+		put(hang + UP * 0.12 * math.sin(a * math.pi * 2), inward, 0.25, dtNow)
+		tongue:DrawWrap(mouthOf(char) or hang, CFrame.new(anchor), wrapR, 0.5, TONGUE_W * 0.9, 0.03, now, 1)
+	end)
+	-- 6) pulls itself up over the edge, the tongue snaps back in
+	Sfx.Play("Slurp", 1.15, 0.7)
+	local over = Vector3.new(hang.X, edge.Y + 0.6, hang.Z)
+	body:Set(POSE.PullUp)
+	play(A.PullUp, function(a)
+		local now = tick()
+		rainbow(now)
+		local e = outQuad(a)
+		put(bezier(hang, over, edge, e), inward, 0.25 - 0.6 * e, dtNow)
+		local r = math.clamp(1 - a / 0.5, 0, 1)
+		if r > 0 then
+			local m = mouthOf(char) or root.Position
+			tongue:Draw(m, m:Lerp(anchor, r), TONGUE_W, 0.12 * r, now)
+		else
+			tongue:Hide()
+		end
+	end)
+	tongue:Destroy()
+	-- 7) small hop onto the landing
+	body:Set(POSE.Land)
+	play(A.Hop, function(a)
+		tick()
+		local e = inOut(a)
+		put(edge:Lerp(land, e) + UP * math.sin(a * math.pi) * 1.4, inward, -0.35 * (1 - e), dtNow)
+	end)
+	put(land, inward, 0, dtNow)
+	root.AssemblyLinearVelocity = Vector3.zero
+	hum.PlatformStand = false
+	hum:ChangeState(Enum.HumanoidStateType.Landed)
+	Sfx.Play("Boing", 1.2, 0.6)
+	FxLayers.Burst(topOf(g.landing), { color = Color3.fromRGB(190, 230, 140), size = 2, dir = UP, normal = UP, count = 0.6, light = false })
+	body:Release(0.35)
+	camEnd(inward)
+end
+
+local function miss(c)
+	local char, root, hum = charParts()
+	if not char then return end
+	local g = c.g
+	local anchor = g.anchor.Position
+	local outward = flat(anchor - g.landing.Position)
+	local start = root.Position
+	local face = flat(anchor - start)
+	local slap = anchor - UP * 3 + outward * 0.4
+	local tongue = newTongue(player)
+	local lookPitch = math.clamp(math.atan2(anchor.Y - start.Y, flatDist(anchor, start)), 0.2, 0.75)
+	hum.PlatformStand = true
+	local function put(pitch, yaw)
+		root.CFrame = CFrame.lookAt(start, start + face) * CFrame.Angles(0, yaw or 0, 0) * CFrame.Angles(pitch, 0, 0)
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+	local body = ReactiveBody.new(char)
+	activeBody = body
+	body:Set(POSE.Crouch)
+	body:Blend(1, 10)
+	play(A.LookUp, function(a) put(lookPitch * outQuad(a)) end)
+	Sfx.Play("Thwip", 0.8)
+	body:Set(POSE.Reach)
+	play(A.Shoot, function(a)
+		put(lookPitch)
+		local m = mouthOf(char) or start
+		tongue:Draw(m, m:Lerp(slap, outQuad(a)), TONGUE_W, 0.15, os.clock())
+	end)
+	-- slap! on the rock, it droops and slides off
+	Sfx.Play("Fail")
+	FxLayers.Burst(slap, { color = ROCK, size = 1.6, dir = outward + UP * 0.3, normal = outward, count = 0.7, light = false })
+	popResult("MISSED!", Color3.fromRGB(255, 120, 120))
+	body:Set(POSE.Stagger) -- the slap jolts back through the body
+	play(0.35, function(a)
+		local m = mouthOf(char) or start
+		tongue:Draw(m, slap - UP * 2.2 * a * a + outward * 0.6 * a, TONGUE_W, 0.15 + 0.35 * a, os.clock())
+		put(lookPitch * (1 - a), math.sin(a * math.pi * 4) * 0.12 * (1 - a))
+	end)
+	local droop = slap - UP * 2.2 + outward * 0.6
+	play(0.18, function(a)
+		local m = mouthOf(char) or start
+		tongue:Draw(m, droop:Lerp(m, a), TONGUE_W, 0.2 * (1 - a), os.clock())
+		put(0)
+	end)
+	tongue:Destroy()
+	hum.PlatformStand = false
+	body:Release(0.3)
+	camEnd(face)
+end
+
+---------------------------------------------------------------- rock slide (islet routes)
+-- Owner: "if you fail one of the 3 grapples ... a rock slide that will come down and knock you back to the old island
+-- ... have an animation of the character like kind of falling, and then move them back".
+-- Rocks: ReplicatedStorage.GrappleRockSlide (copied by GrappleService from ServerStorage.GrappleIsletKit.RockSlide,
+-- the Blender debris kit) or plain stud rocks if it isn't there. They tumble off the islet's lip in an arc at `aim`.
+local rockKit = nil
+local rockTheme: string? = nil -- the route's kit theme (Grass / Snow / Sand / Fantasy) for the slide being played
+local function rockTemplate(): Instance?
+	if rockKit == nil then rockKit = ReplicatedStorage:FindFirstChild("GrappleRockSlide") or false end
+	if not rockKit then return nil end
+	-- RockSlide.<Theme> folders of pieces (or loose pieces)
+	local from = rockTheme and rockKit:FindFirstChild(rockTheme) or nil
+	if not from then
+		local themes = {}
+		for _, x in rockKit:GetChildren() do if x:IsA("Folder") then table.insert(themes, x) end end
+		from = if #themes > 0 then themes[math.random(1, #themes)] else rockKit
+	end
+	local list = {}
+	for _, x in from:GetChildren() do if x:IsA("Model") or x:IsA("BasePart") then table.insert(list, x) end end
+	return if #list > 0 then list[math.random(1, #list)] else nil
+end
+local function newRock(size: number): (Instance, (CFrame) -> ())
+	local tpl = rockTemplate()
+	if tpl and (tpl:IsA("Model") or tpl:IsA("BasePart")) then
+		local r = tpl:Clone()
+		for _, d in r:GetDescendants() do
+			if d:IsA("BasePart") then d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch = true, false, false, false end
+		end
+		if r:IsA("BasePart") then
+			r.Anchored, r.CanCollide, r.CanQuery, r.CanTouch = true, false, false, false
+			r.Size = r.Size * (size / math.max(r.Size.X, r.Size.Y, r.Size.Z))
+			r.Parent = tongueFolder
+			return r, function(cf) r.CFrame = cf end
+		end
+		pcall(function() r:ScaleTo(r:GetScale() * size / math.max(r:GetExtentsSize().X, 0.5)) end)
+		r.Parent = tongueFolder
+		return r, function(cf) r:PivotTo(cf) end
+	end
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+	p.Material = Enum.Material.Slate
+	p.Color = ROCK:Lerp(Color3.fromRGB(96, 84, 74), math.random())
+	p.Size = Vector3.new(size, size * (0.7 + math.random() * 0.4), size * (0.8 + math.random() * 0.4))
+	p.Parent = tongueFolder
+	return p, function(cf) p.CFrame = cf end
+end
+-- n rocks from `lip` (the islet top edge) tumbling down past `aim` over `dur` s (non-blocking); dust where they go over
+local function rockSlide(lip: Vector3, outward: Vector3, aim: Vector3, n: number, dur: number, delayEach: number?)
+	local side = outward:Cross(UP).Unit
+	FxLayers.Burst(lip, { color = Color3.fromRGB(170, 150, 120), size = 3, dir = outward + UP * 0.5, normal = outward, count = 1, light = false })
+	for i = 1, n do
+		task.delay((i - 1) * (delayEach or 0.06), function()
+			local size = 1.2 + math.random() * 2.4
+			local rock, put = newRock(size)
+			local from = lip + side * (math.random() * 8 - 4) + UP * (0.5 + math.random())
+			local to = aim + side * (math.random() * 5 - 2.5) - UP * (10 + math.random() * 14) + outward * (4 + math.random() * 6)
+			local ctrl = from + outward * (3 + math.random() * 3) + UP * (1 + math.random() * 2)
+			local spin = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 18
+			local t0 = os.clock()
+			local life = dur * (0.85 + math.random() * 0.3)
+			local conn
+			conn = RunService.Heartbeat:Connect(function()
+				local a = (os.clock() - t0) / life
+				if a >= 1 or not rock.Parent then
+					conn:Disconnect()
+					rock:Destroy()
+					return
+				end
+				local e = a * a -- falls faster and faster
+				local t = os.clock() - t0
+				put(CFrame.new(bezier(from, ctrl, to, e)) * CFrame.Angles(spin.X * t, spin.Y * t, spin.Z * t))
+			end)
+		end)
+	end
+end
+
+-- the whole slide for the local player: res = the server's answer (feet = where you end up, look, slideTime)
+local function slide(c, res)
+	local char, root, hum = charParts()
+	if not char then return end
+	local S = Climb.Slide
+	rockTheme = res.theme
+	local g = c.g
+	local anchor = g.anchor.Position
+	local outward = flat(anchor - g.landing.Position) -- from the islet out over the gap (toward us)
+	local start = root.Position
+	local face = flat(anchor - start)
+	local lookPitch = math.clamp(math.atan2(anchor.Y - start.Y, flatDist(anchor, start)), 0.2, 0.9)
+	local lip = Vector3.new(anchor.X, topOf(g.landing).Y + 0.5, anchor.Z) - outward * 2.5
+	local tongue = newTongue(player)
+	local body = ReactiveBody.new(char)
+	activeBody = body
+	body:Set(POSE.Reach)
+	body:Blend(1, 12)
+	hum.PlatformStand = true
+	local function put(pos, pitch, roll)
+		root.CFrame = CFrame.lookAt(pos, pos + face) * CFrame.Angles(pitch, 0, roll or 0)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end
+	local shake = 0
+	cam.rate = 9
+	cam.goal = function()
+		local p = root.Position
+		local j = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * shake
+		return CFrame.lookAt(p - face * cam.dist * 0.8 + UP * 4 + j, p:Lerp(anchor, 0.4) + j)
+	end
+
+	-- 1) the tongue slaps the cliff, the cliff top rumbles, first pebbles
+	Sfx.Play("Thwip", 0.8)
+	Sfx.Play("Fail")
+	popResult("ROCK SLIDE!", Color3.fromRGB(255, 160, 90))
+	local slap = anchor - UP * 3 + outward * 0.4
+	play(S.Rumble, function(a)
+		shake = 0.25 + 0.35 * a
+		put(start, lookPitch, 0)
+		local m = mouthOf(char) or start
+		local r = if a < 0.5 then outQuad(a * 2) else 1 - (a - 0.5) * 2
+		if r > 0.02 then tongue:Draw(m, m:Lerp(slap, r), TONGUE_W, 0.15, os.clock()) else tongue:Hide() end
+	end)
+	tongue:Destroy()
+	rockSlide(lip, outward, start, 4, S.Shield + 0.35, 0.03)
+	-- 2) rocks tumble down at you: arms up over the head
+	body:Set(POSE.Shield)
+	Sfx.Play("Pop", 0.5, 0.8)
+	rockSlide(lip, outward, start, 7, S.Shield + S.Fall * 0.6, 0.05)
+	play(S.Shield, function(a)
+		shake = 0.6 + 0.4 * a
+		put(start - UP * 0.3 * a, lookPitch * (1 - a) - 0.2 * a, math.sin(a * 30) * 0.04)
+	end)
+	-- 3) hit! knocked off, tumbling and flailing as you fall away
+	Sfx.Play("Swoosh", 0.7)
+	Sfx.Play("Pop", 0.4, 1)
+	FxLayers.Burst(start + UP, { color = Color3.fromRGB(180, 160, 130), size = 3, dir = -face + UP * 0.4, normal = -face, count = 1.2, light = false })
+	body:Set(POSE.Hit)
+	local vel = -face * 16 + UP * 12
+	local pos = start
+	local spinAxis = face:Cross(UP).Unit
+	local spin = 0
+	local tPrev = os.clock()
+	local t0 = tPrev
+	play(S.Fall, function(a)
+		local now = os.clock()
+		local dt = math.min(now - tPrev, 1 / 20)
+		tPrev = now
+		vel += Vector3.new(0, -70 * dt, 0)
+		pos += vel * dt
+		spin += dt * 7
+		shake = 0.6 * (1 - a)
+		body:Set(ReactiveBody.Mix(POSE.Hit, ReactiveBody.Flail(now - t0, 1), math.min(1, a * 3)))
+		root.CFrame = CFrame.lookAt(pos, pos + face) * CFrame.fromAxisAngle(Vector3.xAxis, -spin)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		if a > 0.75 then fade((a - 0.75) / 0.25) end
+	end)
+	-- 4) back on the start island: thump, dust, stagger
+	local feet = res and typeof(res.feet) == "Vector3" and res.feet or start
+	local look = res and typeof(res.look) == "Vector3" and flat(res.look) or face
+	local so = standOffset(root, hum)
+	local land = feet + UP * (so + 0.1)
+	root.CFrame = CFrame.lookAt(land, land + look)
+	root.AssemblyLinearVelocity = Vector3.zero
+	cam.cf = CFrame.lookAt(land - look * cam.dist + UP * 5, land)
+	camera.CFrame = cam.cf
+	face = look
+	fade(0, 0.3)
+	shake = 0.3
+	body:Set(POSE.Stagger)
+	hum.PlatformStand = false
+	hum:ChangeState(Enum.HumanoidStateType.Landed)
+	Sfx.Play("Boing", 0.7, 0.7)
+	FxLayers.Burst(feet, { color = Color3.fromRGB(190, 175, 150), size = 2.5, dir = UP, normal = UP, count = 0.8, light = false })
+	play(S.Land, function(a)
+		shake = 0.3 * (1 - a)
+		body:Set(ReactiveBody.Mix(POSE.Stagger, POSE.Rest, a))
+	end)
+	body:Release(0.3)
+	camEnd(look)
+end
+
+---------------------------------------------------------------- the ring
+local function release()
+	if state ~= "ring" or not cur or cur.sent then return end
+	local c = cur
+	c.sent = true
+	local stamp = workspace:GetServerTimeNow()
+	local ringCfg = Climb.Ring(c.k)
+	local phase = (stamp - c.begin) / ringCfg.Time
+	local good = phase >= ringCfg.From and phase <= ringCfg.To
+	catcher.Visible = false
+	ringStroke.Color = if good then GREEN else Color3.fromRGB(255, 120, 120)
+	if good then Sfx.Play("Perfect", 1.1, 0.7) end
+	task.spawn(function()
+		local ok, res = pcall(GrappleRF.InvokeServer, GrappleRF, "hit", c.k, stamp)
+		ringFrame.Visible = false
+		if cur ~= c then return end
+		local okAll = pcall(function()
+			if ok and type(res) == "table" and res.ok and res.hit then
+				state = "climb"
+				popResult("GRAPPLE!", GREEN)
+				climb(c)
+			elseif ok and type(res) == "table" and res.slide then
+				state = "slide"
+				cooldownUntil = os.clock() + (res.cooldown or Climb.SlideTime())
+				slide(c, res)
+			else
+				state = "miss"
+				cooldownUntil = os.clock() + (if ok and type(res) == "table" and res.cooldown then res.cooldown else Climb.MISS_COOLDOWN)
+				miss(c)
+			end
+		end)
+		if cur == c then finish() end
+		if not okAll then finish() end
+	end)
+end
+
+local function startRing()
+	if state ~= "idle" or os.clock() < cooldownUntil then return end
+	local hill, g = candidate()
+	if not g then return end
+	local char, root = charParts()
+	if not char then return end
+	local c = { hill = hill, g = g, k = g.k, begin = workspace:GetServerTimeNow() }
+	cur, state = c, "ring"
+	button.Visible = false
+	lock(true)
+	-- turn to the cliff, camera looks up at the cliff top
+	local face = flat(g.anchor.Position - root.Position)
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + face)
+	camStart()
+	cam.rate = 8
+	cam.goal = function()
+		local _, r = charParts()
+		if not r then return nil end
+		local out = flat(g.anchor.Position - g.landing.Position)
+		local p = r.Position
+		return CFrame.lookAt(p + out * cam.dist * 0.75 + UP * 1.5 + out:Cross(UP) * -2, p:Lerp(g.anchor.Position, 0.55))
+	end
+	ringStroke.Color = WHITE
+	ring.Size = UDim2.fromScale(1.8, 1.8)
+	ringFrame.Visible = true
+	catcher.Visible = true
+	Sfx.Play("Pop", 1.3, 0.5)
+	task.spawn(function()
+		local ok, res = pcall(GrappleRF.InvokeServer, GrappleRF, "begin", c.k, c.begin)
+		if cur ~= c then return end
+		if ok and type(res) == "table" and res.ok then
+			if type(res.begin) == "number" then c.begin = res.begin end
+		elseif state == "ring" and not c.sent then
+			local reason = ok and type(res) == "table" and res.reason
+			if reason == "cooldown" then cooldownUntil = os.clock() + (res.wait or 1) end
+			popResult(if reason == "locked" then "Unlock this island first!" elseif reason == "far" then "Get closer to the cliff!" else "Not now!", WHITE)
+			pcall(GrappleRF.InvokeServer, GrappleRF, "cancel", c.k)
+			finish()
+		end
+	end)
+end
+
+RunService.Heartbeat:Connect(function()
+	if state == "ring" and cur then
+		local c = cur
+		local ringCfg = Climb.Ring(c.k)
+		local phase = (workspace:GetServerTimeNow() - c.begin) / ringCfg.Time
+		if not c.sent then
+			ring.Size = UDim2.fromScale(math.max(1.8 - 0.9 * phase, 0.6), math.max(1.8 - 0.9 * phase, 0.6))
+			local good = phase >= ringCfg.From and phase <= ringCfg.To
+			ringStroke.Color = if good then GREEN else WHITE
+			cibleStroke.Color = if good then GREEN else GOLD
+		end
+		local screen, onScreen = camera:WorldToViewportPoint(c.g.anchor.Position)
+		local vs = camera.ViewportSize
+		local x = if onScreen then math.clamp(screen.X, 90, vs.X - 90) else vs.X / 2
+		local y = if onScreen then math.clamp(screen.Y, 90, vs.Y - 160) else vs.Y * 0.4
+		ringFrame.Position = UDim2.fromOffset(x, y)
+		if not c.sent and phase > 1 + Climb.RING_OVERRUN then release() end -- too late = a miss
+		return
+	end
+	if state ~= "idle" then button.Visible = false return end
+	local _, g = candidate()
+	button.Visible = g ~= nil
+	if g then
+		local wait = cooldownUntil - os.clock()
+		buttonText(if wait > 0 then ("WAIT %.1f"):format(wait) else "GRAPPLE!")
+		keyHint.Visible = UserInputService.KeyboardEnabled and wait <= 0
+	end
+end)
+
+button.Activated:Connect(startRing)
+catcher.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then release() end
+end)
+local RELEASE_KEYS = {
+	[Enum.KeyCode.F] = true, [Enum.KeyCode.E] = true, [Enum.KeyCode.Space] = true,
+	[Enum.KeyCode.ButtonA] = true, [Enum.KeyCode.ButtonY] = true, [Enum.KeyCode.ButtonR2] = true,
+}
+UserInputService.InputBegan:Connect(function(input, processed)
+	if state == "ring" then
+		if RELEASE_KEYS[input.KeyCode] then release() end
+		return
+	end
+	if processed or state ~= "idle" then return end
+	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonY then startRing() end
+end)
+
+player.CharacterAdded:Connect(function()
+	if cur then pcall(GrappleRF.InvokeServer, GrappleRF, "cancel", cur.k) end
+	finish()
+	tongueFolder:ClearAllChildren()
+end)
+
+---------------------------------------------------------------- other players' grapples
+GrappleFx.OnClientEvent:Connect(function(who: Player, anchor: Vector3, hit: boolean, slap: Vector3, slid: boolean?)
+	if who == player or not who.Character then return end
+	local char = who.Character
+	if slid then -- their rock slide (cheap: just the rocks, their own client moves them)
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if root and (root.Position - camera.CFrame.Position).Magnitude < 400 then
+			local outward = flat(root.Position - anchor)
+			task.delay(Climb.Slide.Rumble, rockSlide, anchor - outward * 2 + UP * 0.5, outward, root.Position, 8, Climb.Slide.Shield + 0.6, 0.05)
+		end
+	end
+	task.spawn(function()
+		local tongue = newTongue(who)
+		task.wait(A.LookUp)
+		local goal = if hit then anchor else slap
+		play(A.Shoot, function(a)
+			local m = mouthOf(char)
+			if m then tongue:Draw(m, m:Lerp(goal, outQuad(a)), TONGUE_W, 0.15, os.clock()) end
+		end)
+		if hit then
+			play(A.Latch + A.Yank + A.Grab, function()
+				local m = mouthOf(char)
+				if m then tongue:DrawWrap(m, CFrame.new(anchor), 0.5, 0.5, TONGUE_W, 0.05, os.clock(), 1) end
+			end)
+		else
+			play(0.35, function(a)
+				local m = mouthOf(char)
+				if m then tongue:Draw(m, goal - UP * 2.2 * a * a, TONGUE_W, 0.15 + 0.35 * a, os.clock()) end
+			end)
+			goal -= UP * 2.2
+		end
+		play(0.15, function(a)
+			local m = mouthOf(char)
+			if m then tongue:Draw(m, (if hit then anchor else goal):Lerp(m, a), TONGUE_W, 0.1, os.clock()) end
+		end)
+		tongue:Destroy()
+	end)
+end)

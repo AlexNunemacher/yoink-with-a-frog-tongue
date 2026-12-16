@@ -460,6 +460,7 @@ end
 ---------------------------------------------------------------- firing
 local function fire()
 	if tugging or Cinema.Busy() or menuOpen() then return end
+	if player:GetAttribute("GrappleUI") then return end -- 2026-12-15: the grapple ring / climb owns the click (GrappleClient)
 	-- v162f (owner: "make it so you cant lick a critter while in the lolligym"): no yoinks while training on the pad
 	local gymHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if gymHum and gymHum:GetAttribute("GymFrozen") then return end
@@ -501,7 +502,8 @@ local function fire()
 	anneau.Visible = false
 
 	task.spawn(function()
-		local ok, res = pcall(YoinkRemote.InvokeServer, YoinkRemote, m, stamp)
+		-- 2026-12-15 per-player spawns: the model is built on this client only, so send its Id (YoinkSpawnsClient)
+		local ok, res = pcall(YoinkRemote.InvokeServer, YoinkRemote, m:GetAttribute("Id"), stamp)
 		if not ok or type(res) ~= "table" or not res.ok then
 			tugging = false
 			handle.Release()

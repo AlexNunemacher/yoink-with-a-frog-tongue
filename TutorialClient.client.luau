@@ -39,7 +39,7 @@ local LINES = { [9] = "Garden Unlocked!" }
 ---------------------------------------------------------------- headline (Phase 10 style)
 local HEADLINES = {
 	{ "Catch a Rare Critter!", 1 }, { "Yoink a Fly!", 1 }, { "Catch 5 Bugs!", 5 }, { "Go to your Pond!", 1 },
-	{ "Buy a Lollipop!", 1 }, { "Lick to Train!", 1 }, { "Visit Grandpa Toad!", 1 }, { "Get 250 Tongue!", 250 },
+	{ "Buy a Lollipop!", 1 }, { "Lick for Tongue!", 1 }, { "Visit Grandpa Toad!", 1 }, { "Get 250 Tongue!", 250 },
 }
 local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
 local OUTLINE = Color3.fromRGB(18, 18, 26)

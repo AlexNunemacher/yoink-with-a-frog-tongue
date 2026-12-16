@@ -55,6 +55,9 @@ remote("RemoteEvent", "TutorialFx") -- server -> client: ("Gift", tongue) | ("Fr
 -- Phase 9: Robux shop (handled by ShopService)
 remote("RemoteFunction", "Buy") -- client -> server: (productOrPassKey) -> ok, message ("prompt" = Roblox's buy window opened)
 remote("RemoteEvent", "ShopFx") -- server -> client: (key, results) after a purchase is granted
+-- 2026-12-15: Frogedex island set rewards (EconomyConfig.DexSetRewards, handled below)
+local DexClaim = remote("RemoteFunction", "DexClaim") -- client -> server: (zone) -> ok, message
+local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 
 -- codes live on the server only (clients can't see the list)
 local CODES = {
@@ -77,7 +80,6 @@ local function snapshot(data)
 	return {
 		Coins = data.Coins,
 		Tongue = data.Tongue,
-		Strength = data.Strength,
 		Lollipops = data.Lollipops,
 		Evolution = data.Evolution,
 		Stats = data.Stats,
@@ -87,6 +89,7 @@ local function snapshot(data)
 		FreeChestClaimed = data.FreeChestClaimed,
 		Pond = data.Pond,
 		Frogedex = data.Frogedex,
+		DexClaimed = data.DexClaimed or {}, -- island set rewards claimed (2026-12-15)
 		Items = data.Items,
 		Tutorial = data.Tutorial,
 		TutorialProgress = data.TutorialProgress,
@@ -113,6 +116,8 @@ local function makeLeaderstats(player)
 	ls.Name = "leaderstats"
 	local tongue = Instance.new("IntValue"); tongue.Name = "Tongue"; tongue.Parent = ls
 	local coins = Instance.new("IntValue"); coins.Name = "Coins"; coins.Parent = ls
+	-- 2026-12-15: the title of your best claimed Frogedex island set (cosmetic, shows in the player list)
+	local title = Instance.new("StringValue"); title.Name = "Title"; title.Parent = ls
 	ls.Parent = player
 end
 local function updateLeaderstats(player, data)
@@ -120,6 +125,8 @@ local function updateLeaderstats(player, data)
 	if not ls then return end
 	ls.Tongue.Value = math.floor(data.Tongue)
 	ls.Coins.Value = math.floor(math.min(data.Coins, 2 ^ 53))
+	local title = ls:FindFirstChild("Title")
+	if title then title.Value = Econ.DexTitle(data) end
 end
 
 DataService.Changed.Event:Connect(function(player, data)
@@ -159,6 +166,28 @@ RedeemCode.OnServerInvoke = function(player, code)
 	return true, "Redeemed: " .. entry.Text
 end
 
+-- 2026-12-15: claim an island's Frogedex set reward (every critter of that island caught, once per island):
+-- coins + tongue lump and a title (the +% coins & luck works by itself from the moment the set is complete)
+DexClaim.OnServerInvoke = function(player, zone)
+	if not allowed(player, "DexClaim", 0.5) then return false, "Slow down!" end
+	zone = tonumber(zone)
+	if not zone or zone % 1 ~= 0 then return false, "Pick an island" end
+	local r = Econ.DexSetRewards[zone]
+	local data = DataService.Get(player)
+	if not (r and data) then return false, "Pick an island" end
+	if not Econ.DexSetDone(data, zone) then return false, "Catch every critter here first!" end
+	if Econ.DexSetClaimed(data, zone) then return false, "Already claimed!" end
+	DataService.Update(player, function(d)
+		if type(d.DexClaimed) ~= "table" then d.DexClaimed = {} end
+		d.DexClaimed[tostring(zone)] = true
+		d.Coins += r.Coins
+		d.Tongue += r.Tongue
+	end)
+	local rain = remotes:FindFirstChild("LuckyRain")
+	if rain then rain:FireClient(player, "SET REWARD CLAIMED!") end
+	return true, ("+%s coins, +%s tongue! Title: %s"):format(Econ.Short(r.Coins), Econ.Short(r.Tongue), r.Title)
+end
+
 -- start --------------------------------------------------------------------
 PondService.Start({ DataService = DataService }, remotes)
 DataService.Start()
@@ -167,6 +196,8 @@ require(Services:WaitForChild("GateService")).Start({ DataService = DataService 
 require(Services:WaitForChild("TrainingService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("TutorialService")).Start({ DataService = DataService }, remotes)
 require(Services:WaitForChild("ShopService")).Start({ DataService = DataService }, remotes)
+require(Services:WaitForChild("GrappleService")).Start({ DataService = DataService }, remotes) -- 2026-12-15: Garden grapple climb
 require(Services:WaitForChild("LeaderboardService")).Start({ DataService = DataService, PondService = PondService })
+require(Services:WaitForChild("RareCatchService")).Start(remotes) -- 2026-12-15: global rare-catch banner (MessagingService)
 
 -- pond income, deposits and offline earnings now live in PondService (Phase 5)

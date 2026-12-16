@@ -7,7 +7,7 @@
 	    next evolution): icon tile, name, price, green BUY, a timer bar that runs out
 	  - message banners: Remotes.Notice now also shows a bold banner at the top of the screen (not just over your head)
 	  - 🏠 POND button (bottom right): teleports you to your own pond
-	  - money pill: shop menus show how many coins / 👅 / 💪 you have while they are open
+	  - money pill: shop menus show how many coins / 👅 you have while they are open
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,7 +23,8 @@ local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local P = Econ.Pond
 
-local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
+-- 2026-12-15 UI audit: Montserrat Heavy like every Stud UI window (was Fredoka One, the only menus in another font)
+local FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
 local PURPLE = Color3.fromRGB(150, 80, 255)
 local PURPLE_DARK = Color3.fromRGB(90, 40, 170)
 local BODY = Color3.fromRGB(32, 26, 48)
@@ -154,65 +155,145 @@ bl.Padding = UDim.new(0, 8)
 bl.SortOrder = Enum.SortOrder.LayoutOrder
 bl.Parent = bannerList
 local bannerN = 0
+--[[ 2026-12-15 UI audit: the top message banners were a dark rounded box with yellow Fredoka text (and EVERY server
+	notice played the "Fail" blip, good news too). Now a Stud toast: dark glass bar (black, thin white inner line, stroke
+	tinted to its kind), a tilted stud chip overflowing the left edge with the message's real icon, white Montserrat
+	Heavy text with a tinted outline + 2 px extrusion. Kind from the words: refusals ("Need ...", "... first!") are
+	red with the fail blip, good news green with a pop, the rest gold. Emojis in the text become the chip icon. ]]
+local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
+local TextService = game:GetService("TextService")
+local function asset(n: number) return "rbxassetid://" .. n end
+local KINDS = {
+	good = { panel = "green", ink = Color3.fromRGB(22, 40, 4), icon = asset(105103627769338) }, -- Golden Star
+	bad = { panel = ColorSequence.new(Color3.fromRGB(255, 120, 120), Color3.fromRGB(214, 28, 52)), ink = Color3.fromRGB(46, 4, 12), icon = asset(113143163773771) }, -- Exclamation Mark
+	info = { panel = "gold", ink = Color3.fromRGB(64, 34, 0), icon = asset(110199384922279) }, -- Info
+}
+local CHIP_ICON = {
+	["👅"] = asset(85629782587939), ["💰"] = COIN_IMG, ["🪙"] = COIN_IMG, ["🍀"] = asset(83040598127035), ["🎁"] = asset(117389287600152),
+	["⚡"] = asset(127328968787687), ["🧲"] = asset(97793803512411), ["🍯"] = asset(98355645005199), ["💥"] = asset(132160586991855),
+	["📜"] = asset(135470165395528), ["🔒"] = asset(99673707827333), ["🌸"] = asset(134887518393689), ["🤝"] = asset(123551223225225),
+	["📦"] = asset(83533863003498), ["🔨"] = asset(79800053259788), ["✅"] = asset(75340450258025), ["🏆"] = asset(85191169051998),
+	["🍭"] = asset(78177763580385), ["🥚"] = asset(95204264322969), ["🏠"] = asset(113557408634141), ["⏰"] = asset(138525712797372),
+}
+local function bannerKind(text: string): string
+	local low = string.lower(text)
+	if low:find("sold for") or low:find("is open") or low:find("welcome") then return "good" end
+	for _, w in { "^need ", "needs ", "need %d", "not ", "n't", "first!", "already", "full", "too ", "no pond", "come back", "keep playing", "wait", "only ", "locked", "unlock this" } do
+		if low:find(w) then return "bad" end
+	end
+	if low:find("%+") or low:find("!") then return "good" end
+	return "info"
+end
+local function stripEmoji(s: string): string
+	s = s:gsub("[\240-\244][\128-\191][\128-\191][\128-\191]", "")
+	s = s:gsub("\226[\140-\159][\128-\191]", "") -- symbols / dingbats (U+2300-27FF)
+	s = s:gsub("\239\184\143", "")
+	s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+	return s
+end
+local function chipIcon(text: string, kind: string): string
+	local ok, found = pcall(function()
+		for _, cp in utf8.codes(text) do
+			local id = CHIP_ICON[utf8.char(cp)]
+			if id then return id end
+		end
+		return nil
+	end)
+	if ok and found then return found end
+	local low = string.lower(text)
+	if low:find("coin") then return COIN_IMG end
+	if low:find("tongue") then return asset(85629782587939) end
+	if low:find("luck") then return asset(83040598127035) end
+	return KINDS[kind].icon
+end
+local TEXT_SIZE, MAX_TEXT_W = 26, 600
+local function measure(text: string): Vector2
+	local ok, v = pcall(function()
+		local p = Instance.new("GetTextBoundsParams")
+		p.Text = text
+		p.Font = FONT
+		p.Size = TEXT_SIZE
+		p.Width = MAX_TEXT_W
+		return TextService:GetTextBoundsAsync(p)
+	end)
+	if ok and v then return v end
+	return Vector2.new(math.min(MAX_TEXT_W, #text * 15), TEXT_SIZE + 6)
+end
 -- draws one banner and returns how long it is on screen (Notify waits that long before the next message)
 local function banner(text: string, color: Color3?, waiting: number?): number
 	bannerN += 1
 	for _, c in bannerList:GetChildren() do
 		if c:IsA("Frame") and c.LayoutOrder < bannerN - 2 then c:Destroy() end -- 3 at most
 	end
+	local kind = bannerKind(text)
+	local look = KINDS[kind]
+	local words = stripEmoji(text)
+	if words == "" then words = text end
+	local tb = measure(words)
+	local w, h = math.ceil(tb.X) + 4, math.ceil(tb.Y) + 2
 	local f = Instance.new("Frame")
+	f.Name = "Banniere"
 	f.LayoutOrder = bannerN
-	f.AutomaticSize = Enum.AutomaticSize.XY
-	f.Size = UDim2.fromOffset(0, 0)
-	f.BackgroundColor3 = BODY
-	f.BackgroundTransparency = 0.08
-	corner(f, 16)
-	local st = stroke(f, color or GOLD, 4)
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 22), UDim.new(0, 22)
-	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
-	pad.Parent = f
-	local sz = Instance.new("UISizeConstraint"); sz.MaxSize = Vector2.new(620, 200); sz.Parent = f
-	-- session 32: any message about coins gets the coin picture in front
-	local coinImg
-	if string.find(string.lower(text), "coin") then
-		local lay = Instance.new("UIListLayout")
-		lay.FillDirection = Enum.FillDirection.Horizontal
-		lay.VerticalAlignment = Enum.VerticalAlignment.Center
-		lay.Padding = UDim.new(0, 8)
-		lay.SortOrder = Enum.SortOrder.LayoutOrder
-		lay.Parent = f
-		coinImg = Instance.new("ImageLabel")
-		coinImg.BackgroundTransparency = 1
-		coinImg.Image = COIN_IMG
-		coinImg.Size = UDim2.fromOffset(34, 34)
-		coinImg.LayoutOrder = 0
-		coinImg.Parent = f
+	f.Size = UDim2.fromOffset(w + 92, math.max(58, h + 22))
+	f.BackgroundColor3 = Color3.fromRGB(8, 12, 14)
+	f.BackgroundTransparency = 0.28
+	f.BorderSizePixel = 0
+	corner(f, 6)
+	local st = stroke(f, look.ink, 3)
+	st.Transparency = 0.1
+	local inner = Instance.new("Frame")
+	inner.Name = "Lisere"
+	inner.BackgroundTransparency = 1
+	inner.AnchorPoint = Vector2.new(0.5, 0.5)
+	inner.Position = UDim2.fromScale(0.5, 0.5)
+	inner.Size = UDim2.new(1, -6, 1, -6)
+	corner(inner, 4)
+	local ist = Instance.new("UIStroke"); ist.Color = Color3.new(1, 1, 1); ist.Thickness = 1.2; ist.Transparency = 0.72; ist.Parent = inner
+	inner.Parent = f
+	-- the colored stud chip with the icon, tilted and overflowing the left edge
+	local chip = UI.StudPanel(f, { Name = "Pastille", Size = UDim2.fromOffset(60, 60), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, 22, 0.5, 0), Gradient = look.panel, ZIndex = 3 })
+	chip.Rotation = -8
+	local chipStroke = chip:FindFirstChildOfClass("UIStroke")
+	if chipStroke then chipStroke.Color = look.ink end
+	local ic = Instance.new("ImageLabel")
+	ic.Name = "Icone"
+	ic.BackgroundTransparency = 1
+	ic.Image = chipIcon(text, kind)
+	ic.AnchorPoint = Vector2.new(0.5, 0.5)
+	ic.Position = UDim2.fromScale(0.5, 0.5)
+	ic.Size = UDim2.fromOffset(48, 48)
+	ic.Rotation = 4
+	ic.ZIndex = 6
+	ic.Parent = chip
+	-- white extruded text (UI.ShadowText: dark copy 2 px below), outline tinted to the kind
+	UI.ShadowText(f, words, { TextSize = TEXT_SIZE, Font = "Heavy", Stroke = look.ink, Thickness = 2.6,
+		AlignX = Enum.TextXAlignment.Left, AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(w, h),
+		Position = UDim2.new(0, 66, 0.5, 1), ZIndex = 7 })
+	for _, d in f:GetDescendants() do
+		if d:IsA("TextLabel") then d.TextWrapped = true; d:SetAttribute("KeepEmoji", true) end
 	end
-	local t = label(f, text, 28, color or Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.fromOffset(0, 0), TextWrapped = false, LayoutOrder = 1 })
-	t.TextScaled = false
-	local tc = Instance.new("UISizeConstraint"); tc.MaxSize = Vector2.new(576, 200); tc.Parent = t
 	f.Parent = bannerList
-	local sc = Instance.new("UIScale"); sc.Scale = 0.5; sc.Parent = f
-	TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	local stay = 2.6 + #text / 40
+	local sc = Instance.new("UIScale"); sc.Scale = 0.55; sc.Parent = f
+	TweenService:Create(sc, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local cs = Instance.new("UIScale"); cs.Scale = 0.3; cs.Parent = chip
+	TweenService:Create(cs, TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local stay = 2.6 + #words / 40
 	if (waiting or 0) >= 2 then stay = math.max(1.8, stay * 0.65) end -- a long queue (after a catch): a bit quicker each
 	task.delay(stay, function()
 		if not f.Parent then return end
-		TweenService:Create(f, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
-		TweenService:Create(t, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
-		if coinImg then TweenService:Create(coinImg, TweenInfo.new(0.4), { ImageTransparency = 1 }):Play() end
-		TweenService:Create(st, TweenInfo.new(0.4), { Transparency = 1 }):Play()
-		local ts = t:FindFirstChildOfClass("UIStroke")
-		if ts then TweenService:Create(ts, TweenInfo.new(0.4), { Transparency = 1 }):Play() end
-		task.delay(0.45, f.Destroy, f)
+		TweenService:Create(sc, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.4 }):Play()
+		task.delay(0.2, f.Destroy, f)
 	end)
-	return stay + 0.45
+	return stay + 0.22
 end
 Notify.SetBannerRenderer(banner)
--- the "Fail" blip (was played by MovementClient the moment the Notice arrived) now plays when the banner shows
+-- the "Fail" blip (was played by MovementClient the moment the Notice arrived) now plays when the banner shows;
+-- 2026-12-15: only for refusals, good news pops
 remotes:WaitForChild("Notice").OnClientEvent:Connect(function(text)
-	if type(text) == "string" and text ~= "" then Notify.Push(text, Color3.fromRGB(255, 235, 120), { sound = "Fail" }) end
+	if type(text) == "string" and text ~= "" then
+		Notify.Push(text, nil, { sound = if bannerKind(text) == "bad" then "Fail" else "Pop" })
+	end
 end)
 local bannerEvent = Instance.new("BindableEvent") -- other client scripts: ReplicatedStorage.ShowBanner:Fire(text, color)
 bannerEvent.Name = "ShowBanner"
@@ -415,10 +496,10 @@ end)
 ---------------------------------------------------------------- money pill in shop menus
 local SHOPS = {
 	MenuShop = { "Coins" }, MenuPondBuilder = { "Coins" }, MenuEvolve = { "Coins", "Tongue" },
-	MenuWagon = { "Coins" }, MenuTongueTailor = { "Coins" }, MenuCoachCricket = { "Coins", "Strength" },
-	MenuLollipopGym = { "Strength" }, MenuCritters = { "Coins" },
+	MenuWagon = { "Coins" }, MenuTongueTailor = { "Coins" }, MenuCoachCricket = { "Coins" },
+	MenuLollipopGym = { "Coins", "Tongue" }, MenuCritters = { "Coins" }, -- 2026-12-15: lollipops cost coins and train tongue
 }
-local ICON = { Tongue = "👅", Strength = "💪" } -- Coins use the real coin picture (the 🪙 emoji doesn't draw)
+local ICON = { Tongue = "👅" } -- Coins use the real coin picture (the 🪙 emoji doesn't draw)
 -- (COIN_IMG is defined near the top: the banners use it too)
 local pills = {}
 for name, kinds in SHOPS do
@@ -447,7 +528,7 @@ for name, kinds in SHOPS do
 		label(pill, "You have", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = 0 })
 		local amounts = {}
 		for i, k in kinds do
-			-- v162k (owner: "say and if a menu has both strength and coins"): "You have 🪙 12K and 💪 164M Strength"
+			-- v162k (owner: "say and if a menu has both ... and coins"): "You have 🪙 12K and 👅 7.6M studs"
 			if i > 1 then
 				label(pill, "and", 24, Color3.new(1, 1, 1), { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), ZIndex = 31, TextWrapped = false, LayoutOrder = i * 3 - 2 + 10 })
 			end
@@ -474,9 +555,9 @@ local function paintPills(snap)
 	if not snap then return end
 	for _, p in pills do
 		for _, k in p.kinds do
-			-- v162j (owner: "indicate what the number at the top is"): Strength is named after its amount
+			-- v162j (owner: "indicate what the number at the top is"): the amount is named
 			-- v163i (owner: "get rid of the space between the 5.9b and the and"): no trailing spaces; tongue says "studs"
-			p.amounts[k].Text = Econ.Short(math.floor(snap[k] or 0)) .. (if k == "Strength" then " Strength" elseif k == "Tongue" then " studs" else "")
+			p.amounts[k].Text = Econ.Short(math.floor(snap[k] or 0)) .. (if k == "Tongue" then " studs" else "")
 		end
 	end
 end

@@ -326,6 +326,17 @@ local function refreshIslands(snap)
 		local open = snap.Tongue >= isl.zone.Need
 		isl.sub.Text = if open then "OPEN! Hop on in" else ("🔒 %s / %s 👅"):format(Econ.Short(math.min(snap.Tongue, isl.zone.Need)), Econ.Short(isl.zone.Need))
 		isl.sub.TextColor3 = if open then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 220, 230)
+		-- 2026-12-15 (owner: "names of islands grayed out ... before you unlock them"): the island NAME is grey while
+		-- locked and tweens back to white as part of the unlock moment
+		isl.name = isl.name or isl.sub.Parent:FindFirstChild("TextLabel")
+		if isl.name and open ~= isl.open then
+			local col = if open then Color3.new(1, 1, 1) else Color3.fromRGB(150, 150, 155)
+			if isl.open == false and open then
+				TweenService:Create(isl.name, TweenInfo.new(1.2, Enum.EasingStyle.Quad), { TextColor3 = col }):Play()
+			else
+				isl.name.TextColor3 = col
+			end
+		end
 		if isl.open == false and open and not Locks then -- v164: LockedIslands shows it after its unlock show
 			notice(("🌸 The %s is open! 🌸"):format(isl.zone.Name), Color3.fromRGB(255, 222, 60))
 			Sfx.Play("Unlock")
@@ -376,6 +387,15 @@ function refresh(snap)
 		if g.label then
 			g.label.Text = if open then ("🌸 %s: OPEN"):format(g.zone.Name)
 				else ("🔒 %s: %s / %s 👅"):format(g.zone.Name, Econ.Short(math.min(snap.Tongue, g.need)), Econ.Short(g.need))
+			-- 2026-12-15: grey sign while locked, tweens to white on unlock
+			if open ~= g.open then
+				local col = if open then Color3.new(1, 1, 1) else Color3.fromRGB(150, 150, 155)
+				if g.open == false and open then
+					TweenService:Create(g.label, TweenInfo.new(1.2, Enum.EasingStyle.Quad), { TextColor3 = col }):Play()
+				else
+					g.label.TextColor3 = col
+				end
+			end
 		end
 		if open ~= g.open then
 			local wasClosed = g.open == false

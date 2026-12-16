@@ -11,7 +11,7 @@
 	API:
 	  Notify.Push(text, color?, opts?)  : a top banner (its look lives in PopupsClient). opts.sound = a FrogSounds name
 	                                      played when it shows (Remotes.Notice uses "Fail")
-	  Notify.PushShow(show, key?)       : anything else. show(waiting) puts it on screen when its turn comes and returns
+	  Notify.PushShow(show, key?, opts?): anything else. opts.priority = goes ahead of ordinary messages (global rare catch). show(waiting) puts it on screen when its turn comes and returns
 	                                      the seconds it stays (or yields until it's gone and returns nil).
 	                                      waiting = how many more are queued. key: a repeat with the same key is dropped
 	  Notify.SetHold(reason, on)        : e.g. SetHold("IslandUnlock", true) ... SetHold("IslandUnlock", false)
@@ -96,14 +96,25 @@ function Notify.Push(text: string, color: Color3?, opts: { sound: string? }?)
 	pump()
 end
 
-function Notify.PushShow(show: (number) -> number?, key: string?)
+-- opts.priority (2026-12-15, global rare-catch banner): jumps ahead of every ordinary message still waiting (after
+-- earlier priority ones); holds still apply
+function Notify.PushShow(show: (number) -> number?, key: string?, opts: { priority: boolean? }?)
 	if type(show) ~= "function" then return end
 	if key then
 		for _, it in queue do
 			if it.key == key then return end
 		end
 	end
-	table.insert(queue, { show = show, key = key })
+	local item = { show = show, key = key, priority = (opts and opts.priority) or nil }
+	if item.priority then
+		local at = #queue + 1
+		for i, it in queue do
+			if not it.priority then at = i; break end
+		end
+		table.insert(queue, at, item)
+	else
+		table.insert(queue, item)
+	end
 	trim()
 	pump()
 end

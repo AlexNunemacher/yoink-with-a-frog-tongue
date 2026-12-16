@@ -15,13 +15,18 @@
 	               island's rim + 1 under it. Only the FOG_MAX_AREAS nearest areas within FOG_DISTANCE of the camera
 	               emit, so 14 locked islands never all smoke at once. No Lighting/Atmosphere changes.
 	  LOCKED LOOK  every island you have not opened is a pure black silhouette: its
-	               models are moved (on your client only) into one Model, `workspace.LockedSilhouette`, with one
-	               Highlight (black fill, no outline, Occluded). Billboards, SurfaceGuis and particles inside it are
+	               models are moved (on your client only) into its own Model, `workspace.LockedSilhouette.<Island>`
+	               (LockedSilhouette is a Folder), each with its own Highlight `LockedIslandsFx.Silhouette_<Island>`
+	               (black fill, no outline, Occluded). Billboards, SurfaceGuis and particles inside it are
 	               switched off; wild critters, bugs and power-ups standing in a locked area are hidden via LocalHide (and their
 	               rarity tags; the Garden's too, under its fog). The island's lock sign (LockLabel) and the
 	               Garden gate sign stay readable.
-	               (The areas are Folders in the map, and a Highlight only works on a Model or a part, hence the move.
-	               One shared Highlight, not one per area: Roblox draws at most 31 Highlights per client.)
+	               (The areas are Folders in the map, and a Highlight only works on a Model or a part, hence the move.)
+	               Fix 2026-12-15 (owner: "when the garden unlocks the chains are there but its not blackout"): one
+	               shared Highlight over every locked island (~30K parts for a new player) left islands in colour; now
+	               one Highlight per island (14 max, Roblox draws up to 255), and every 0.5 s keepBlack re-checks each
+	               locked island: models that streamed back into the map folder go black again, and its Highlight is
+	               swapped for a fresh one when its parts changed (stream in / out) or it went missing / off.
 	  CHAINS       two gold chains wrap each locked island as tilted rings that cross in an X on the face you walk
 	               up to (MovementConfig ReturnTo side) and again at the back, one chain ring round the waist just
 	               under the rim, and a big padlock where the X crosses. The chains hug the island: their radius
@@ -94,7 +99,8 @@ local fxRoot = Instance.new("Folder")
 fxRoot.Name = "LockedIslandsFx"
 fxRoot.Parent = workspace
 
-local shadow = Instance.new("Model")
+-- a Folder: each locked island gets its own Model + Highlight in it (areaShadow)
+local shadow = Instance.new("Folder")
 shadow.Name = "LockedSilhouette"
 shadow.Parent = workspace
 
@@ -108,8 +114,6 @@ local function newHighlight(adornee: Instance, fill: number): Highlight
 	h.Parent = fxRoot
 	return h
 end
-local shadowHL = newHighlight(shadow, 0)
-shadowHL.Name = "LockedSilhouette"
 
 ---------------------------------------------------------------- fx inside black areas (signs, particles) off
 local FX_CLASSES = { BillboardGui = true, SurfaceGui = true, ParticleEmitter = true, Beam = true, Trail = true }
@@ -333,10 +337,34 @@ local function goesBlack(a, c: Instance): boolean
 	return (c:IsA("Model") or c:IsA("Folder")) and c.Name ~= "Path" -- the walkway up to the island stays in colour
 end
 
+-- the island's own black Model (+ Highlight) inside workspace.LockedSilhouette
+local function freshHighlight(a)
+	local old = a.hl
+	local h = newHighlight(a.shadow, 0)
+	h.Name = "Silhouette_" .. a.name
+	a.hl = h
+	a.hlDirty = false
+	if old then old:Destroy() end -- new one first, so no frame without black
+end
+local function areaShadow(a): Model
+	if not (a.shadow and a.shadow.Parent == shadow) then
+		local m = Instance.new("Model")
+		m.Name = a.name
+		m.Parent = shadow
+		a.shadow = m
+		m.DescendantAdded:Connect(function() a.hlDirty = true end)
+		freshHighlight(a)
+	end
+	return a.shadow
+end
+local function zoneBlack(a): boolean
+	return a.status == "locked" or (a.status == "unlocking" and not a.revealed)
+end
+
 local function moveIn(a, c: Instance)
 	if c.Parent ~= a.folder or not goesBlack(a, c) then return end
 	a.moved[c] = a.folder
-	c.Parent = shadow
+	c.Parent = areaShadow(a)
 	hideFx(c)
 	for _, d in c:GetDescendants() do hideFx(d) end
 end
@@ -704,29 +732,29 @@ task.spawn(function()
 	end
 end)
 
-local function lockArea(a): boolean
-	local folder = areaFolder(a)
-	if not folder then return false end
+-- models streaming in later (or back in) go black too
+local function hookFolder(a, folder: Instance)
 	a.folder = folder
 	for _, c in a.conns do c:Disconnect() end
 	table.clear(a.conns)
-	for _, c in folder:GetChildren() do moveIn(a, c) end
-	-- models streaming in later (or back in) go black too
 	table.insert(a.conns, folder.ChildAdded:Connect(function(c)
-		if a.status == "locked" or (a.status == "unlocking" and not a.revealed) then
-			task.defer(function()
-				if a.status == "locked" or (a.status == "unlocking" and not a.revealed) then
-					local target = if a.status == "unlocking" then a.temp else shadow
-					if c.Parent == a.folder and goesBlack(a, c) and target then
-						a.moved[c] = a.folder
-						c.Parent = target
-						hideFx(c)
-						for _, d in c:GetDescendants() do hideFx(d) end
-					end
-				end
-			end)
-		end
+		if not zoneBlack(a) then return end
+		task.defer(function()
+			if zoneBlack(a) and c.Parent == a.folder and goesBlack(a, c) then
+				a.moved[c] = a.folder
+				c.Parent = areaShadow(a)
+				hideFx(c)
+				for _, d in c:GetDescendants() do hideFx(d) end
+			end
+		end)
 	end))
+end
+
+local function lockArea(a): boolean
+	local folder = areaFolder(a)
+	if not folder then return false end
+	hookFolder(a, folder)
+	for _, c in folder:GetChildren() do moveIn(a, c) end
 	a.rayList = {}
 	for c in a.moved do table.insert(a.rayList, c) end
 	if a.fx then a.fx:Destroy() end
@@ -754,8 +782,15 @@ local function openArea(a)
 	table.clear(a.moved)
 	for _, c in a.conns do c:Disconnect() end
 	table.clear(a.conns)
-	if a.temp then a.temp:Destroy(); a.temp = nil end
-	if a.tempHL then a.tempHL:Destroy(); a.tempHL = nil end
+	if a.hl then a.hl:Destroy(); a.hl = nil end
+	if a.shadow then
+		-- anything still in it (its home went away) goes back to the area folder, never destroyed
+		for _, c in a.shadow:GetChildren() do
+			if a.folder and a.folder.Parent then pcall(function() c.Parent = a.folder end) end
+		end
+		if #a.shadow:GetChildren() == 0 then a.shadow:Destroy() end
+		a.shadow = nil
+	end
 	if a.fx then a.fx:Destroy(); a.fx = nil end
 	if a.fog then clearFog(a, 1.5) end
 	a.pieces, a.lock, a.rayList = nil, nil, nil
@@ -763,6 +798,32 @@ local function openArea(a)
 	a.revealed = true
 	sweepYoinkables()
 end
+
+-- every 0.5 s, each locked island: models that came back into the map folder without being caught go black, and
+-- its Highlight is there, on, black, aimed at its Model, and swapped for a fresh one when its parts changed
+-- (a Highlight could keep drawing only the parts it had when it started)
+local function keepBlack(a)
+	if a.kind ~= "island" or a.status ~= "locked" then return end
+	local folder = areaFolder(a)
+	if folder and folder ~= a.folder then hookFolder(a, folder) end
+	if a.folder then
+		for _, c in a.folder:GetChildren() do moveIn(a, c) end
+	end
+	local m = areaShadow(a)
+	if a.hlDirty or not (a.hl and a.hl.Parent == fxRoot) or a.hl.Adornee ~= m then freshHighlight(a) end
+	local h = a.hl
+	if not h.Enabled and not LocalHide.Has(h) then h.Enabled = true end
+	if h.FillTransparency ~= 0 then h.FillTransparency = 0 end
+end
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for _, a in areas do
+			local ok, err = pcall(keepBlack, a)
+			if not ok then warn("[LockedIslands] keep black " .. a.name .. ": " .. tostring(err)) end
+		end
+	end
+end)
 
 ---------------------------------------------------------------- show helpers
 local gui = Instance.new("ScreenGui")
@@ -1101,13 +1162,10 @@ local function runShow(a)
 			})
 		end
 		-- the black sweeps back to colour behind a ring of light racing out from the lock
-		local temp = Instance.new("Model")
-		temp.Name = "Unlocking_" .. a.name
-		local hl = newHighlight(temp, 0)
-		temp.Parent = workspace
-		a.temp, a.tempHL = temp, hl
-		for c in a.moved do if c.Parent == shadow then c.Parent = temp end end
-		tween(hl, 1.3, { FillTransparency = 1 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+		-- (its own Highlight fades; keepBlack leaves an island alone once it is no longer "locked")
+		if a.hl then
+			tween(a.hl, 1.3, { FillTransparency = 1 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+		end
 		shockwave(Vector3.new(a.lockPos.X, a.groundY, a.lockPos.Z), a.sweepR, 1.3, Color3.fromRGB(255, 236, 170))
 		local cc = Instance.new("ColorCorrectionEffect")
 		cc.Name = "IslandUnlockFlash"

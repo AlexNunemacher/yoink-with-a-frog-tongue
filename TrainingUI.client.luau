@@ -1,11 +1,11 @@
 --[[
 	TrainingUI (StarterPlayer.StarterPlayerScripts, LocalScript)
 	Phase 7: fills three Phase 1 menus from real data and sends the purchases to TrainingService.
-	  MenuLollipopGym : the 6 lollipops (Owned / Available / Locked), your Strength. Buy in order.
+	  MenuLollipopGym : the lollipops (Owned / Available / Locked), your tongue. Buy in order, with coins.
 	  MenuCoachCricket: the 5 stats (level, now -> next, price; red price = can't afford yet).
 	  MenuEvolve      : current and next evolution, tongue + coin bars, Evolve button.
 	Also: F prompts on the gym, Coach Cricket and Grandpa Toad open their menu, and every lick on
-	the gym pad pops "+N 💪" over your head.
+	the gym pad pops "+N 👅" (tongue) over your head. 2026-12-15: the gym trains TONGUE (Strength is gone).
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -115,6 +115,30 @@ do
 		gymList.CanvasSize = UDim2.new()
 	end
 end
+-- 2026-12-15 (UI audit): long names ("Galaxy Gobstopper", "Dino Jawbuster", "Nebula Whirlpop") and long descriptions
+-- were clipped: they shrink to fit now (TextScaled + a max size). The window title gets the header's full width.
+do
+	local function shrinkToFit(label: Instance?, maxSize: number, wrap: boolean)
+		if not (label and label:IsA("TextLabel")) then return end
+		label.TextWrapped = wrap
+		label.TextScaled = true
+		local cap = label:FindFirstChildOfClass("UITextSizeConstraint") or Instance.new("UITextSizeConstraint")
+		cap.MaxTextSize = maxSize
+		cap.MinTextSize = 8
+		cap.Parent = label
+	end
+	for _, card in gymList:GetChildren() do
+		if card.Name:match("^Carte_") then
+			shrinkToFit(card:FindFirstChild("Nom"), 32, false)
+			shrinkToFit(card:FindFirstChild("Description"), 15, true)
+		end
+	end
+	local titre = gym:FindFirstChild("Entete") and gym.Entete:FindFirstChild("Titre")
+	if titre and titre:IsA("TextLabel") then
+		titre.Size = UDim2.fromOffset(math.max(titre.Size.X.Offset, gym.Entete.Size.X.Offset - titre.Position.X.Offset - 76), titre.Size.Y.Offset)
+		shrinkToFit(titre, 50, false)
+	end
+end
 for i in Econ.Lollipops do
 	local card = gymList:FindFirstChild("Carte_" .. i)
 	local btn = card and card:FindFirstChild("AchatArgent")
@@ -124,6 +148,7 @@ end
 -- little 3D lollipop (EconomyConfig.LollipopLooks), big enough to fill the card between the name and the info pill,
 -- turning slowly while the menu is open
 local lollyViews = {}
+local buildLolly -- (look) -> Model: the little 3D lollipop (also shown in the training HUD)
 do
 	local function piece(parent: Instance, shape: Enum.PartType, size: Vector3, cf: CFrame, color: Color3, neon: boolean?)
 		local p = Instance.new("Part")
@@ -177,6 +202,7 @@ do
 		m.PrimaryPart = m:FindFirstChildWhichIsA("BasePart")
 		return m
 	end
+	buildLolly = build
 	for i in Econ.Lollipops do
 		local card = gymList:FindFirstChild("Carte_" .. i)
 		local look = Econ.LollipopLooks and Econ.LollipopLooks[i]
@@ -223,8 +249,10 @@ local function refreshGym(snap)
 		local rar = card:FindFirstChild("Rarete")
 		setText(rar, lolly.Rarity)
 		if rar then rar.TextColor3 = rarityColor(lolly.Rarity) end
-		local tip = if i == owned then "\nGo stand on the 💪 Pad and lick!" else "\n" .. lolly.Blurb
-		setText(card:FindFirstChild("Description"), "Every lick = +" .. short(lolly.Power) .. " 💪 and +" .. short(Econ.LollipopCoins(i)) .. " coins" .. tip)
+		local tip = if i == owned then "\nGo stand on the lick pad!" else "\n" .. lolly.Blurb
+		-- what one lick gives YOU (your evolution's tongue multiplier and the x2 Tongue Training pass included)
+		local perLick = Econ.LickTongue({ Lollipops = i, Evolution = snap.Evolution, Gamepasses = snap.Gamepasses })
+		setText(card:FindFirstChild("Description"), "Every lick = +" .. short(perLick) .. " 👅 and +" .. short(Econ.LollipopCoins(i)) .. " coins" .. tip)
 		local state = if i == owned then "Licking ✓" elseif i < owned then "Owned" elseif i == owned + 1 then "Available" else "Locked"
 		setText(card:FindFirstChild("Stock"), state)
 		local btn = card:FindFirstChild("AchatArgent")
@@ -271,8 +299,8 @@ local function refreshGym(snap)
 		label.TextScaled = true
 		label.TextWrapped = false
 		label.RichText = true
-		label.Text = '💪 <font color="#FFD23F">' .. short(snap.Strength or 1) .. '</font>  ·  Strength = LUCK <font color="#7CFF6B">x'
-			.. string.format("%.2f", Econ.StrengthLuck(snap.Strength)) .. "</font>"
+		label.Text = '👅 <font color="#FFD23F">' .. short(math.floor(snap.Tongue or 0)) .. ' studs</font>  ·  Tongue = LUCK <font color="#7CFF6B">x'
+			.. string.format("%.2f", Econ.TongueAmountLuck(snap.Tongue)) .. "</font>"
 	end
 end
 
@@ -464,35 +492,14 @@ end
 for _, w in windows do w:GetPropertyChangedSignal("Visible"):Connect(syncPrompts) end
 syncPrompts()
 
----------------------------------------------------------------- "+N 💪" every lick
+---------------------------------------------------------------- "+N 👅" (tongue) every lick
 remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function(power)
 	local char = player.Character
 	local head = char and char:FindFirstChild("Head")
 	if not head or type(power) ~= "number" then return end
-	-- session 30c: while training, the "+N 💪" pops rise on the LEFT of the screen (not behind the top text)
+	-- while training, the gym HUD below draws its own pops (by the lollipop) and tongue bursts
 	local gym = pg:FindFirstChild("GymTraining")
-	if gym and gym.Enabled then
-		local t = Instance.new("TextLabel")
-		t.BackgroundTransparency = 1
-		t.AnchorPoint = Vector2.new(0.5, 0.5)
-		t.Position = UDim2.new(0.22 + math.random(-4, 4) / 100, 0, 0.55, 0)
-		t.Size = UDim2.fromOffset(220, 50)
-		t.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
-		t.TextSize = 40
-		t.TextColor3 = Color3.fromRGB(255, 210, 63)
-		t.Text = "+" .. short(power) .. " 💪"
-		local s = Instance.new("UIStroke")
-		s.Thickness = 4
-		s.Color = Color3.fromRGB(25, 15, 35)
-		s.Parent = t
-		t.Parent = gym
-		TweenService:Create(t, TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = t.Position - UDim2.fromScale(0, 0.14) }):Play()
-		TweenService:Create(t, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6), { TextTransparency = 1 }):Play()
-		TweenService:Create(s, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6), { Transparency = 1 }):Play()
-		task.delay(1.05, t.Destroy, t)
-		Sfx.Play("Slurp", 1.5 + math.random() * 0.2, 0.25)
-		return
-	end
+	if gym and gym.Enabled then return end
 	local bb = Instance.new("BillboardGui")
 	bb.Size = UDim2.fromOffset(160, 40)
 	bb.StudsOffset = Vector3.new(math.random(-10, 10) / 10, 2, 0)
@@ -504,7 +511,7 @@ remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function(power)
 	t.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
 	t.TextSize = 26
 	t.TextColor3 = Color3.fromRGB(255, 210, 63)
-	t.Text = "+" .. short(power) .. " 💪"
+	t.Text = "+" .. short(power) .. " 👅"
 	local s = Instance.new("UIStroke")
 	s.Thickness = 3
 	s.Color = Color3.fromRGB(25, 15, 35)
@@ -518,11 +525,12 @@ remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function(power)
 	Sfx.Play("Slurp", 1.5 + math.random() * 0.2, 0.25)
 end)
 
----------------------------------------------------------------- session 30: Strength Pad training mode
--- Step on the 💪 Strength Pad (with a lollipop bought): your frog locks in place facing the big lollipop,
--- the camera holds still and your tongue (your Tongue Tailor colour) licks it. Tap the big purple button
--- for extra licks; tap a floating x2 bubble for 3 s of double licks. LEAVE puts everything back.
--- (Ref: Snipe For Animals' range target: locked view, big tap button, LEAVE.)
+---------------------------------------------------------------- session 30: lick pad training mode
+-- Step on the lick pad (with a lollipop bought): your frog locks in place facing the big lollipop,
+-- the camera holds still and your tongue (your Tongue Tailor colour) licks it, twice a second (server).
+-- 2026-12-15: x2 Tongue = click the lick ring when it turns green (see "the lick ring" below; the free x2 bubbles
+-- and the hidden TAP button are gone). LEAVE puts everything back.
+-- (Ref: Snipe For Animals' range target: locked view, LEAVE.)
 local RunService = game:GetService("RunService")
 local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema")) -- shared "clean screen" while locked in
 local ClearView = require(ReplicatedStorage:WaitForChild("ClearView")) -- v163k: blockers fade while the gym camera films
@@ -557,6 +565,9 @@ do
 		local nl = padModel:FindFirstChild("NewLook")
 		local purple = nl and nl:FindFirstChild("Lolly_HeadPurple")
 		if purple then purple.Color = col end
+		-- 2026-12-15 (new gym model): its second swirl stripe wears the lollipop's swirl colour (LollipopLooks B)
+		local headB = nl and nl:FindFirstChild("Lolly_HeadB")
+		if look and headB then headB.Color = look.B end
 	end
 	ClientData.Changed:Connect(paintCandy)
 	task.spawn(function() paintCandy(ClientData.Get()) end)
@@ -564,125 +575,384 @@ do
 	local lbl = sign and sign:FindFirstChildWhichIsA("TextLabel")
 	if lbl then
 		-- v162c (owner: "condense the text ... to like 4 words")
-		lbl.Text = 'LICK TO GET <font color="#FFE14A">STRONGER!</font>'
+		-- 2026-12-15 (owner: the gym trains tongue now, not strength)
+		lbl.Text = 'LICK TO GROW YOUR <font color="#FFE14A">TONGUE!</font>'
 	end
 end
 
 local training = false
 local mustStepOff = false -- after LEAVE you have to walk off the pad before it grabs you again
 local savedCamType = nil
-local boostEnd = 0
+local boostEnd, boostLen = 0, 1 -- x2 Tongue runs until boostEnd (os.clock), boostLen = its full length (for the bar)
 local lastLick = 0
+
+---------------------------------------------------------------- 2026-12-15 training HUD (Stud UI)
+-- Owner: "improve the UI and looks of when you're in the Lollipop training area. Make it so that you have to use the
+-- clicking at a perfect time mechanic to get the 2 times stat buffs while you're licking the Lollipop."
+-- Top: a stud panel "TONGUE TRAINING" with your lollipop (turning 3D, spinning sunburst), your tongue, tongue per lick,
+-- tongue a second, the x2 timer and a bar to the next island gate. Middle: the lick ring over the lollipop (Perfect
+-- Yoink look), "+N" pops and tongue icons flying into your total, PERFECT! / MISS and a COMBO sticker. Bottom: LEAVE.
+-- Every root is offsets for a 1050x620 screen + one WindowScale (clamp(min(vx/1050, vy/620), 0.52, 1.18)).
+local UserInputService = game:GetService("UserInputService")
+local RING = Econ.LickRing
+local GREEN = Color3.fromRGB(124, 255, 107)
+local GOLD = Color3.fromRGB(255, 210, 63)
+local MISS_RED = Color3.fromRGB(255, 110, 110)
+local TONGUE_ICON = "rbxassetid://85629782587939" -- the game's tongue icon (EmojiIcons' 👅)
+local DARK = UI.Colors.StrokeDark
 
 local gymGui = Instance.new("ScreenGui")
 gymGui.Name = "GymTraining"
 gymGui.ResetOnSpawn = false
 gymGui.DisplayOrder = 30
 gymGui.IgnoreGuiInset = true
+gymGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gymGui.Enabled = false
 gymGui.Parent = pg
-local gymScale = Instance.new("UIScale")
-gymScale.Parent = gymGui
-local function rescale()
+
+local scales = {}
+local function hudScale(): number
 	local v = camera.ViewportSize
-	gymScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1.2)
+	return math.clamp(math.min(v.X / 1050, v.Y / 620), 0.52, 1.18)
 end
-rescale()
+local function addRoot(f: GuiObject)
+	local s = Instance.new("UIScale")
+	s.Name = "WindowScale"
+	s.Scale = hudScale()
+	s.Parent = f
+	table.insert(scales, s)
+end
+local function rescale()
+	local s = hudScale()
+	for _, sc in scales do sc.Scale = s end
+end
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 
-local function glabel(parent, text, size, color, props)
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.FontFace = FONT
-	t.Text = text
-	t.TextSize = size
-	t.TextColor3 = color or WHITE
-	t.RichText = true
-	local s = Instance.new("UIStroke"); s.Thickness = math.max(2, size / 10); s.Color = INK; s.Parent = t
-	for k, v in props or {} do t[k] = v end
-	t.Parent = parent
-	return t
-end
--- top: what you have and what's next (one line each)
-local topLbl = glabel(gymGui, "", 46, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 70), Size = UDim2.fromOffset(700, 52) })
-local nextLbl = glabel(gymGui, "", 30, WHITE, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 126), Size = UDim2.fromOffset(600, 34) })
-local bar = Instance.new("Frame")
-bar.AnchorPoint = Vector2.new(0.5, 0)
-bar.Position = UDim2.new(0.5, 0, 0, 164)
-bar.Size = UDim2.fromOffset(460, 36)
-bar.BackgroundColor3 = Color3.fromRGB(30, 26, 40)
-do local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = bar; local s = Instance.new("UIStroke"); s.Thickness = 3; s.Color = INK; s.Parent = bar end
-bar.Parent = gymGui
-local barFill = Instance.new("Frame")
-barFill.Size = UDim2.fromScale(0.3, 1)
-barFill.BackgroundColor3 = Color3.fromRGB(255, 120, 190)
-do local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = barFill end
-barFill.Parent = bar
-local barText = glabel(bar, "", 22, WHITE, { Size = UDim2.fromScale(1, 1), ZIndex = 3 })
-local boostLabel = glabel(gymGui, "", 34, Color3.fromRGB(255, 225, 70), { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 208), Size = UDim2.fromOffset(400, 40), Visible = false })
+-- while a ring is up, a see-through full-screen catcher takes the click / tap (made first = under the panel and LEAVE)
+local catcher = Instance.new("TextButton")
+catcher.Name = "RingCatcher"
+catcher.Size = UDim2.fromScale(1, 1)
+catcher.BackgroundTransparency = 1
+catcher.Text = ""
+catcher.AutoButtonColor = false
+catcher.Visible = false
+catcher.ZIndex = 1
+catcher.Parent = gymGui
 
--- the big purple TAP button
-local tap = Instance.new("TextButton")
-tap.Name = "Tap"
-tap.AutoButtonColor = false
-tap.AnchorPoint = Vector2.new(0.5, 0.5)
-tap.Position = UDim2.new(0.5, 0, 1, -200)
-tap.Size = UDim2.fromOffset(130, 130)
-tap.BackgroundColor3 = Color3.fromRGB(160, 80, 255)
-tap.Text = ""
+-- the top panel
+local PW = 540
+local panel = Instance.new("Frame")
+panel.Name = "Panneau"
+panel.BackgroundTransparency = 1
+panel.AnchorPoint = Vector2.new(0.5, 0)
+panel.Position = UDim2.new(0.5, 0, 0, 10)
+panel.Size = UDim2.fromOffset(PW, 192)
+panel.ZIndex = 2
+panel.Parent = gymGui
+addRoot(panel)
+local header = UI.StudPanel(panel, { Name = "Entete", Size = UDim2.fromOffset(PW, 46), Gradient = UI.HeaderThemes.pink, ZIndex = 3 })
+UI.ShadowText(header, "TONGUE TRAINING", { Size = UDim2.new(1, -150, 1, -8), Position = UDim2.new(0.5, 0, 0.5, 1), Max = 30,
+	Stroke = Color3.fromRGB(70, 8, 36), Thickness = 3, ZIndex = 8 })
+local sticker = UI.Image(panel, TONGUE_ICON, { Name = "Icone", Size = UDim2.fromOffset(72, 72), Position = UDim2.fromOffset(20, 12), Rotation = -10, ZIndex = 12 })
+Motion.Sway(sticker, 4, 1.4)
+
+local body = Instance.new("Frame")
+body.Name = "Corps"
+body.BackgroundColor3 = UI.Colors.BodyGlass
+body.BackgroundTransparency = 0.45
+body.BorderSizePixel = 0
+body.Position = UDim2.fromOffset(0, 50)
+body.Size = UDim2.fromOffset(PW, 108)
+body.ZIndex = 2
+UI.Corner(body, 6)
+UI.Stroke(body, Color3.new(0, 0, 0), 3)
+body.Parent = panel
 do
-	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = tap
-	local s = Instance.new("UIStroke"); s.Thickness = 6; s.Color = Color3.fromRGB(90, 30, 170); s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = tap
-	local g = Instance.new("UIGradient"); g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)); g.Rotation = 90; g.Parent = tap
+	local line = Instance.new("Frame")
+	line.Name = "Lisere"
+	line.BackgroundTransparency = 1
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.Position = UDim2.fromScale(0.5, 0.5)
+	line.Size = UDim2.new(1, -8, 1, -8)
+	line.ZIndex = 2
+	UI.Corner(line, 4)
+	UI.Stroke(line, Color3.new(1, 1, 1), 1.2, 0.6)
+	line.Parent = body
 end
-glabel(tap, "👆", 80, WHITE, { Size = UDim2.fromScale(1, 0.8), Position = UDim2.fromScale(0, 0.05) })
-glabel(tap, "TAP!", 28, WHITE, { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 6, 1, 4), Size = UDim2.fromOffset(70, 32) })
-local tapScale = Instance.new("UIScale"); tapScale.Parent = tap
-tap.Parent = gymGui
-tap.Visible = false -- session 30b: no TAP button (licking is automatic; pop the x2 bubbles)
 
--- LEAVE (orange: no red buttons)
-local leaveBtn = Instance.new("TextButton")
-leaveBtn.Name = "Leave"
-leaveBtn.AutoButtonColor = false
-leaveBtn.AnchorPoint = Vector2.new(0.5, 1)
-leaveBtn.Position = UDim2.new(0.5, 0, 1, -40)
-leaveBtn.Size = UDim2.fromOffset(300, 84)
-leaveBtn.BackgroundColor3 = Color3.fromRGB(255, 150, 40)
-leaveBtn.FontFace = FONT
-leaveBtn.Text = "LEAVE"
-leaveBtn.TextSize = 50
-leaveBtn.TextColor3 = WHITE
+-- your lollipop: a dark slot with a spinning sunburst and the little 3D lollipop turning in it
+local slot = UI.ItemSlot(body, { Name = "Sucette", Button = false, Size = Vector2.new(96, 96), Position = UDim2.fromOffset(6, 6), Icon = "", Title = "", ZIndex = 3 })
+local slotName = slot:FindFirstChild("Nom")
+if slotName then slotName.Visible = false end
+local lollyVp = Instance.new("ViewportFrame")
+lollyVp.Name = "LollyView"
+lollyVp.AnchorPoint = Vector2.new(0.5, 0.5)
+lollyVp.Position = UDim2.fromScale(0.5, 0.5)
+lollyVp.Size = UDim2.fromOffset(100, 100)
+lollyVp.BackgroundTransparency = 1
+lollyVp.ZIndex = 6
+lollyVp.Ambient = Color3.fromRGB(170, 170, 180)
+lollyVp.LightColor = Color3.new(1, 1, 1)
+lollyVp.LightDirection = Vector3.new(-0.6, -1, -0.8)
+lollyVp.Parent = slot
+local lollyWorld = Instance.new("WorldModel")
+lollyWorld.Parent = lollyVp
 do
-	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 16); c.Parent = leaveBtn
-	local s = Instance.new("UIStroke"); s.Thickness = 4; s.Color = INK; s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; s.Parent = leaveBtn
-	local ts = Instance.new("UIStroke"); ts.Thickness = 3; ts.Color = INK; ts.Parent = leaveBtn
-	local g = Instance.new("UIGradient"); g.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(205, 205, 205)); g.Rotation = 90; g.Parent = leaveBtn
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 40
+	cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.8, 8.2), Vector3.new(0, 0.8, 0))
+	cam.Parent = lollyVp
+	lollyVp.CurrentCamera = cam
 end
-leaveBtn.Parent = gymGui
+local hudLolly, hudLollyBase, hudLollyIndex = nil, nil, -1
+Motion.SpinSunbursts(slot, 18)
 
-local boosted = false -- a x2 bubble is running: a green "x2" sits next to the Strength number
+-- row 1: lollipop name (rarity colour) + your tongue (gold, tongue icon)
+local lollyName = UI.Text(body, "", { Name = "NomSucette", AnchorPoint = Vector2.zero, Position = UDim2.fromOffset(112, 7),
+	Size = UDim2.fromOffset(230, 30), Max = 26, AlignX = Enum.TextXAlignment.Left, Thickness = 3, ZIndex = 6 })
+local total = Instance.new("Frame")
+total.Name = "Total"
+total.BackgroundTransparency = 1
+total.AnchorPoint = Vector2.new(1, 0)
+total.Position = UDim2.fromOffset(PW - 10, 5)
+total.Size = UDim2.fromOffset(190, 34)
+total.ZIndex = 6
+total.Parent = body
+local totalPunch = Instance.new("UIScale")
+totalPunch.Name = "Punch"
+totalPunch.Parent = total
+local totalText = UI.Text(total, "0", { Name = "Valeur", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -38, 0.5, 0),
+	Size = UDim2.new(1, -38, 1, 0), Max = 30, AlignX = Enum.TextXAlignment.Right, Color = GOLD, Stroke = Color3.fromRGB(60, 34, 0), Thickness = 3, ZIndex = 7 })
+local totalIcon = UI.Image(total, TONGUE_ICON, { Name = "Icone", Size = UDim2.fromOffset(34, 34), Position = UDim2.new(1, -16, 0.5, 0), Rotation = -8, ZIndex = 8 })
+
+-- row 2: per lick + per second
+local function chip(name: string, x: number): TextLabel
+	local box = UI.InsetBox(body, { Name = name, Size = UDim2.fromOffset(206, 28), Position = UDim2.fromOffset(x, 41), ZIndex = 4 })
+	UI.Image(box, TONGUE_ICON, { Name = "Icone", Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(18, 14), Rotation = -8, ZIndex = 7 })
+	return UI.Text(box, "", { Name = "Valeur", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 36, 0.5, 0), Size = UDim2.new(1, -44, 1, -6),
+		Max = 19, AlignX = Enum.TextXAlignment.Left, Rich = true, ZIndex = 7 })
+end
+local perLickText = chip("ParLechouille", 112)
+local perSecText = chip("ParSeconde", 324)
+
+-- row 3: the x2 timer (a green bar that drains) / how to get it
+local boostBox = UI.InsetBox(body, { Name = "Boost", Size = UDim2.fromOffset(418, 28), Position = UDim2.fromOffset(112, 73), ZIndex = 4 })
+boostBox.ClipsDescendants = true
+local boostFill = Instance.new("Frame")
+boostFill.Name = "Remplissage"
+boostFill.BackgroundColor3 = Color3.new(1, 1, 1)
+boostFill.BorderSizePixel = 0
+boostFill.Size = UDim2.fromScale(0, 1)
+boostFill.ZIndex = 5
+UI.Corner(boostFill, 5)
+UI.Gradient(boostFill, UI.seq(Color3.fromRGB(190, 255, 120), Color3.fromRGB(70, 200, 40)), 90)
+boostFill.Parent = boostBox
+local boostText = UI.Text(boostBox, "", { Name = "Valeur", Size = UDim2.new(1, -12, 1, -6), Max = 18, Rich = true, ZIndex = 7 })
+
+-- the bar to the next island gate
+local gateBar = UI.ProgressBar(panel, { Name = "Barre", Size = UDim2.fromOffset(PW, 30), Position = UDim2.fromOffset(0, 162), Progress = 0, Text = "", Max = 20, ZIndex = 4 })
+local gateText = gateBar:FindFirstChild("Valeur")
+
+-- COMBO sticker, tilted, overflowing the panel's right edge
+local comboHolder = Instance.new("Frame")
+comboHolder.Name = "Combo"
+comboHolder.BackgroundTransparency = 1
+comboHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+comboHolder.Position = UDim2.fromOffset(PW - 6, 2)
+comboHolder.Size = UDim2.fromOffset(170, 42)
+comboHolder.Rotation = 8
+comboHolder.ZIndex = 14
+comboHolder.Visible = false
+comboHolder.Parent = panel
+local comboPop = Instance.new("UIScale")
+comboPop.Parent = comboHolder
+local comboText, comboShadow = UI.ShadowText(comboHolder, "COMBO x2", { Max = 32, Stroke = Color3.fromRGB(70, 30, 0), Thickness = 3,
+	Gradient = UI.seq(Color3.fromRGB(255, 250, 170), Color3.fromRGB(255, 200, 40)), ZIndex = 14 })
+
+-- PERFECT! / MISS (middle, above the lollipop)
+local resultHolder = Instance.new("Frame")
+resultHolder.Name = "Resultat"
+resultHolder.BackgroundTransparency = 1
+resultHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+resultHolder.Position = UDim2.fromScale(0.5, 0.42)
+resultHolder.Size = UDim2.fromOffset(460, 90)
+resultHolder.ZIndex = 20
+resultHolder.Parent = gymGui
+addRoot(resultHolder)
+local resultInner = Instance.new("Frame")
+resultInner.BackgroundTransparency = 1
+resultInner.Size = UDim2.fromScale(1, 1)
+resultInner.ZIndex = 20
+resultInner.Parent = resultHolder
+local resultPop = Instance.new("UIScale")
+resultPop.Parent = resultInner
+local resultText, resultShadow = UI.ShadowText(resultInner, "", { Size = UDim2.new(1, 0, 0, 62), Position = UDim2.new(0.5, 0, 0, 31), Max = 56,
+	Thickness = 4, ZIndex = 21, Offset = 3 })
+local resultSub = UI.Text(resultInner, "", { Name = "Sous", Size = UDim2.new(1, 0, 0, 28), Position = UDim2.new(0.5, 0, 0, 74), Max = 24, Rich = true, Thickness = 3, ZIndex = 21 })
+resultInner.Visible = false
+local resultToken = 0
+local function showResult(text: string, color: Color3, stroke: Color3, sub: string, big: boolean)
+	resultToken += 1
+	local my = resultToken
+	resultText.Text, resultShadow.Text = text, text
+	resultText.TextColor3 = color
+	resultShadow.TextColor3 = stroke
+	for _, l in { resultText, resultShadow } do
+		local st = l:FindFirstChildOfClass("UIStroke")
+		if st then st.Color = stroke end
+	end
+	resultSub.Text = sub
+	resultInner.Visible = true
+	resultInner.Position = UDim2.new()
+	resultPop.Scale = if big then 1.6 else 1.25
+	TweenService:Create(resultPop, TweenInfo.new(if big then 0.3 else 0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = if big then 1 else 0.8 }):Play()
+	if not big then Motion.Shake(resultInner) end
+	task.delay(if big then 1.1 else 0.7, function()
+		if my ~= resultToken then return end
+		TweenService:Create(resultInner, TweenInfo.new(0.25), { Position = UDim2.fromOffset(0, -18) }):Play()
+		TweenService:Create(resultPop, TweenInfo.new(0.25), { Scale = 0.6 }):Play()
+		task.delay(0.25, function() if my == resultToken then resultInner.Visible = false end end)
+	end)
+end
+
+-- LEAVE (orange stud button, bottom middle). "Leave" = the holder (TutorialClient points its hand at it)
+local leaveHolder = Instance.new("Frame")
+leaveHolder.Name = "Leave"
+leaveHolder.BackgroundTransparency = 1
+leaveHolder.AnchorPoint = Vector2.new(0.5, 1)
+leaveHolder.Position = UDim2.new(0.5, 0, 1, -14)
+leaveHolder.Size = UDim2.fromOffset(220, 70)
+leaveHolder.ZIndex = 30
+leaveHolder.Parent = gymGui
+addRoot(leaveHolder)
+local leaveBtn = UI.Button(leaveHolder, { Name = "Bouton", Theme = "orange", Size = Vector2.new(210, 64), Position = UDim2.fromScale(0.5, 0.5),
+	Text = "LEAVE", TextSize = 38, ZIndex = 30 })
+Motion.BindButton(leaveBtn, 1.05)
+-- gamepad: (B) on the button's corner
+local padHint = UI.Pill(leaveHolder, "B", { Width = 34, Height = 30, Position = UDim2.new(1, -4, 0, 4), TextSize = 18, ZIndex = 40 })
+padHint.Visible = false
+
+-- the lick ring (the Perfect Yoink ring: a white ring shrinking onto a gold target, both green inside the window)
+local ringFrame
+do
+	local tug = pg:FindFirstChild("TugMeter")
+	local src = tug and tug:FindFirstChild("Anneau")
+	if src and src:FindFirstChild("Retrecit") and src:FindFirstChild("Cible") then
+		ringFrame = src:Clone()
+	else
+		ringFrame = Instance.new("Frame")
+		ringFrame.BackgroundTransparency = 1
+		for _, n in { "Cible", "Retrecit" } do
+			local f = Instance.new("Frame")
+			f.Name = n
+			f.BackgroundTransparency = 1
+			f.AnchorPoint = Vector2.new(0.5, 0.5)
+			f.Position = UDim2.fromScale(0.5, 0.5)
+			f.Size = UDim2.fromScale(1, 1)
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(0.5, 0)
+			c.Parent = f
+			local st = Instance.new("UIStroke")
+			st.Name = "Contour"
+			st.Thickness = if n == "Cible" then 6 else 4
+			st.Color = if n == "Cible" then GOLD else WHITE
+			st.Parent = f
+			f.Parent = ringFrame
+		end
+	end
+	for _, d in ringFrame:GetDescendants() do
+		if d:IsA("TextLabel") then d:Destroy() end
+	end
+	ringFrame.Name = "LickRing"
+	ringFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	ringFrame.Size = UDim2.fromOffset(130, 130)
+	ringFrame.Visible = false
+	ringFrame.ZIndex = 10
+	ringFrame.Parent = gymGui
+	ringFrame.Retrecit.AnchorPoint = Vector2.new(0.5, 0.5)
+	ringFrame.Retrecit.Position = UDim2.fromScale(0.5, 0.5)
+end
+local ringShrink = ringFrame.Retrecit
+local ringStroke = ringShrink:WaitForChild("Contour")
+local targetStroke = ringFrame.Cible:WaitForChild("Contour")
+local ringPop = Instance.new("UIScale")
+ringPop.Parent = ringFrame
+local ringHint = UI.Text(ringFrame, "", { Name = "Hint", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 14),
+	Size = UDim2.fromOffset(380, 32), TextSize = 26, Rich = true, Thickness = 3, ZIndex = 12 })
+local function inputKind(): string
+	local ok, pref = pcall(function() return UserInputService.PreferredInput end)
+	if ok and pref == Enum.PreferredInput.Gamepad then return "Gamepad" end
+	if ok and pref == Enum.PreferredInput.Touch then return "Touch" end
+	if ok and pref == Enum.PreferredInput.KeyboardAndMouse then return "KeyboardAndMouse" end
+	return if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "Touch" else "KeyboardAndMouse"
+end
+local function paintInputHints()
+	local kind = inputKind()
+	ringHint.Text = if kind == "Gamepad" then 'PRESS <font color="#7CFF6B">A</font> ON GREEN!'
+		elseif kind == "Touch" then 'TAP ON <font color="#7CFF6B">GREEN</font>!'
+		else 'CLICK ON <font color="#7CFF6B">GREEN</font>!'
+	padHint.Visible = kind == "Gamepad"
+end
+paintInputHints()
+pcall(function() UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(paintInputHints) end)
+
+---------------------------------------------------------------- HUD numbers
+local boosted = false
+local comboN = 0
+local function setLolly(index: number)
+	if index == hudLollyIndex then return end
+	hudLollyIndex = index
+	if hudLolly then hudLolly:Destroy(); hudLolly = nil end
+	local look = Econ.LollipopLooks and Econ.LollipopLooks[index]
+	if look and buildLolly then
+		hudLolly = buildLolly(look)
+		hudLolly.Parent = lollyWorld
+		hudLollyBase = hudLolly:GetPivot()
+	end
+end
 local lastTopSnap
 local function paintTop(snap)
 	if not snap then return end
 	lastTopSnap = snap
-	local s = snap.Strength or 1
-	topLbl.Text = '💪 STRENGTH: <font color="#FFD23F">' .. short(s) .. "</font>"
-		.. (if boosted then ' <font color="#7CFF6B">x2</font>' else "")
-	-- next goal: the next Strength tier. v157: Strength = luck, so the goal shows the luck you'll have there
-	local tier = Econ.StrengthTier(s)
-	local goal = Econ.StrengthTiers[tier + 1]
-	if goal then
-		nextLbl.Text = ('LUCK x%.2f · NEXT: <font color="#7CFF6B">x%.2f LUCK</font>'):format(Econ.StrengthLuck(s), Econ.StrengthLuck(goal))
-		barFill.Size = UDim2.fromScale(math.clamp(s / goal, 0.02, 1), 1)
-		barText.Text = short(s) .. " / " .. short(goal)
+	local s = math.floor(snap.Tongue or 0)
+	local index = snap.Lollipops or 0
+	local lollyInfo = Econ.Lollipops[index]
+	setLolly(index)
+	lollyName.Text = if lollyInfo then lollyInfo.Name:upper() else "NO LOLLIPOP"
+	lollyName.TextColor3 = if lollyInfo then rarityColor(lollyInfo.Rarity) else WHITE
+	totalText.Text = short(s)
+	local per = Econ.LickTongue(snap) * (if boosted then 2 else 1)
+	local x2 = if boosted then ' <font color="#7CFF6B">x2</font>' else ""
+	perLickText.Text = "+" .. short(per) .. ' <font color="#B9C6D2">/ lick</font>' .. x2
+	perSecText.Text = "+" .. short(per * Econ.LICKS_PER_SECOND) .. ' <font color="#B9C6D2">/ sec</font>' .. x2
+	-- the goal: the next island's tongue gate
+	local nextZone
+	for _, z in Econ.Zones do
+		if (z.Gate or 0) > s then nextZone = z break end
+	end
+	local fill = gateBar:FindFirstChild("Remplissage")
+	if nextZone then
+		if fill then fill.Size = UDim2.new(math.clamp(s / nextZone.Gate, 0.02, 1), 0, 1, 0) end
+		if gateText then
+			gateText.Text = 'NEXT ISLAND: <font color="#FFD23F">' .. nextZone.Name:upper() .. "</font>  " .. short(s) .. " / " .. short(nextZone.Gate)
+		end
 	else
-		nextLbl.Text = ("MAX TIER! LUCK x%.2f"):format(Econ.StrengthLuck(s))
-		barFill.Size = UDim2.fromScale(1, 1)
-		barText.Text = short(s)
+		if fill then fill.Size = UDim2.fromScale(1, 1) end
+		if gateText then gateText.Text = 'EVERY ISLAND OPEN!  LUCK <font color="#7CFF6B">x' .. string.format("%.2f", Econ.TongueAmountLuck(s)) .. "</font>" end
 	end
 end
 ClientData.Changed:Connect(paintTop)
+
+local function setCombo(n: number)
+	comboN = n
+	comboHolder.Visible = n >= 2
+	if n >= 2 then
+		comboText.Text, comboShadow.Text = "COMBO x" .. n, "COMBO x" .. n
+		comboPop.Scale = 1.5
+		TweenService:Create(comboPop, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
+end
+local onRingStart, lickPop -- (set at the end of this script: the lick ring and the lick feedback)
 
 local function padCenter(): (Vector3?, number)
 	if not padTopPart then return nil, 0 end
@@ -928,9 +1198,17 @@ local function lickOnce()
 	lolly.lickT0 = os.clock()
 	lolly.hit = false
 end
-remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function()
+remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function(power, a, b)
+	if power == "Ring" then
+		-- the server started a lick ring (id a) at server time b
+		if training and onRingStart and type(a) == "number" and type(b) == "number" then onRingStart(a, b) end
+		return
+	end
 	lastLick = os.clock()
-	if training then lickOnce() end
+	if training then
+		lickOnce()
+		if lickPop and type(power) == "number" then lickPop(power, a == true) end
+	end
 end)
 
 -- v163d (owner: "change the angle so theres no portal in the way"): the hub Travel portal stands 25 studs from the gym,
@@ -984,12 +1262,25 @@ local function enter()
 	-- side view: the frog on one side, the lollipop on the other, both in the top half of the screen
 	local right = dir:Cross(Vector3.yAxis)
 	-- v161 (owner: "have the lollipop gym zoom out more so you can see the whole thing"): frame the whole pad AND the
-	-- whole lollipop, from further out, aimed a little above their middle so they sit below the Strength labels
+	-- whole lollipop, from further out, aimed a little above their middle so they sit below the tongue labels
 	local top = candy.Position.Y + candy.Size.Y / 2
 	local low = c.Y
-	local mid = Vector3.new((c.X + candy.Position.X) / 2, (top + low) / 2 + 2, (c.Z + candy.Position.Z) / 2)
-	-- v162f (owner: "zoom out the lollipop gym a little further so the whole lollipop is in view"): 21 -> 33 out
-	local camPos = mid + right * 33 - dir * 6 + Vector3.new(0, 6, 0) -- v163d: other side (was mid - right * 33)
+	-- v162f: 21 -> 33 out. 2026-12-15b: the pad moved east (Bucky's old spot), far from the portal: film from the -right
+	-- side (the +right side looks through a big StudTree whose leaves ClearView can't fade).
+	-- 2026-12-15c (new gym model, a 34-stud lollipop, + the Stud UI HUD): the distance and aim are FITTED to the screen,
+	-- so the pad and the whole lollipop fill the band between the TONGUE TRAINING panel and LEAVE on every device
+	-- (phones are short: a fixed 33-40 studs left the candy's top under the panel).
+	local vy = camera.ViewportSize.Y
+	local hs = hudScale()
+	local bandTop = 10 + 192 * hs + 6 -- under the top panel
+	local bandBot = vy - (14 + 70 * hs) - 6 -- above LEAVE
+	local tanH = math.tan(math.rad(camera.FieldOfView) / 2)
+	local span = top - low + 2.5
+	local dist = math.clamp(vy / (2 * tanH * (math.max(bandBot - bandTop, 120) / span)), 30, 70)
+	local px = vy / (2 * tanH * dist) -- pixels per stud at that distance
+	local aimY = (top + low) / 2 + ((bandTop + bandBot) / 2 - vy / 2) / px
+	local mid = Vector3.new((c.X + candy.Position.X) / 2, aimY, (c.Z + candy.Position.Z) / 2)
+	local camPos = mid - right * dist - dir * 6 + Vector3.new(0, 5, 0) -- v163d had mid + right * 33
 	hidePortal(true)
 	TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{ CFrame = CFrame.lookAt(camPos, mid) }):Play()
@@ -1020,7 +1311,6 @@ local function leave()
 	gymGui.Enabled = false
 	Cinema.Focus(false)
 	lollyStop()
-	for _, c in gymGui:GetChildren() do if c.Name == "Bubble" then c:Destroy() end end
 	for _, b in padModel.Parent:GetDescendants() do
 		if b:IsA("BillboardGui") and b:GetAttribute("GymHid") then b:SetAttribute("GymHid", nil); b.Enabled = true end
 	end
@@ -1052,53 +1342,215 @@ player.CharacterAdded:Connect(function()
 	lollyStop()
 end)
 
-local lastTapAt = 0
-tap.Activated:Connect(function()
-	if not training or os.clock() - lastTapAt < 0.26 then return end
-	lastTapAt = os.clock()
-	tapScale.Scale = 0.88
-	TweenService:Create(tapScale, TweenInfo.new(0.15, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	task.spawn(function() pcall(function() Train:InvokeServer("Tap") end) end)
-end)
-
--- x2 bubbles (3 s of double licks)
-local function spawnBubble()
-	local b = Instance.new("TextButton")
-	b.Name = "Bubble"
-	b.AutoButtonColor = false
-	b.AnchorPoint = Vector2.new(0.5, 0.5)
-	local side = if math.random() < 0.5 then math.random(18, 32) else math.random(68, 82)
-	b.Position = UDim2.fromScale(side / 100, math.random(38, 62) / 100)
-	b.Size = UDim2.fromOffset(96, 96)
-	b.BackgroundColor3 = Color3.fromRGB(255, 120, 190)
-	b.BackgroundTransparency = 0.1
-	b.FontFace = FONT
-	b.Text = "x2"
-	b.TextSize = 40
-	b.TextColor3 = WHITE
-	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0.5, 0); c.Parent = b
-	local st = Instance.new("UIStroke"); st.Thickness = 4; st.Color = WHITE; st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = b
-	local ts = Instance.new("UIStroke"); ts.Thickness = 3; ts.Color = Color3.fromRGB(120, 20, 80); ts.Parent = b
-	local sc = Instance.new("UIScale"); sc.Scale = 0; sc.Parent = b
-	b.Parent = gymGui
-	TweenService:Create(sc, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	TweenService:Create(b, TweenInfo.new(4, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), { Position = b.Position - UDim2.fromScale(0, 0.15) }):Play()
-	local popped = false
-	b.Activated:Connect(function()
-		if popped then return end
-		popped = true
-		TweenService:Create(sc, TweenInfo.new(0.15), { Scale = 1.5 }):Play()
-		TweenService:Create(b, TweenInfo.new(0.15), { BackgroundTransparency = 1, TextTransparency = 1 }):Play()
-		task.delay(0.16, b.Destroy, b)
-		Sfx.Play("Slurp", 2, 0.5)
-		local ok, okServer = pcall(function() return Train:InvokeServer("Bubble") end)
-		if ok and okServer then boostEnd = os.clock() + 3 end
+---------------------------------------------------------------- lick feedback: "+N" pops and tongue icons into your total
+local function candyScreen(): Vector2?
+	if not candy then return nil end
+	local p, onScreen = camera:WorldToViewportPoint(candy.Position)
+	if not onScreen then return nil end
+	return Vector2.new(p.X, p.Y)
+end
+local function punchTotal()
+	totalPunch.Scale = 1.18
+	TweenService:Create(totalPunch, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+end
+local function flyIcon(from: Vector2, size: number, delay: number)
+	local to = totalIcon.AbsolutePosition + totalIcon.AbsoluteSize / 2
+	local img = Instance.new("ImageLabel")
+	img.BackgroundTransparency = 1
+	img.Image = TONGUE_ICON
+	img.AnchorPoint = Vector2.new(0.5, 0.5)
+	img.Size = UDim2.fromOffset(size, size)
+	img.Rotation = math.random(-25, 25)
+	img.ZIndex = 25
+	local burst = from + Vector2.new(math.random(-70, 70), math.random(-60, 10)) * hudScale()
+	img.Position = UDim2.fromOffset(from.X, from.Y)
+	img.Parent = gymGui
+	TweenService:Create(img, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(burst.X, burst.Y) }):Play()
+	task.delay(0.22 + delay, function()
+		if not img.Parent then return end
+		local t = TweenService:Create(img, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+			{ Position = UDim2.fromOffset(to.X, to.Y), Size = UDim2.fromOffset(size * 0.6, size * 0.6), Rotation = 0 })
+		t:Play()
+		t.Completed:Connect(function()
+			img:Destroy()
+			punchTotal()
+		end)
 	end)
-	task.delay(4, function() if b.Parent and not popped then b:Destroy() end end)
+end
+lickPop = function(power: number, x2: boolean)
+	local at = candyScreen() or Vector2.new(camera.ViewportSize.X * 0.6, camera.ViewportSize.Y * 0.5)
+	local s = hudScale()
+	-- "+N" (gold; green with a x2 tag while the buff runs) rising from where the tongue hits
+	local holder = Instance.new("Frame")
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Size = UDim2.fromOffset(260 * s, 54 * s)
+	local start = at + Vector2.new(math.random(-50, 50), math.random(-30, 10)) * s
+	holder.Position = UDim2.fromOffset(start.X, start.Y)
+	holder.ZIndex = 22
+	holder.Parent = gymGui
+	local txt = "+" .. short(power) .. (if x2 then " x2" else "")
+	local label = UI.Text(holder, txt, { TextSize = math.floor((if x2 then 44 else 36) * s), Color = if x2 then GREEN else GOLD,
+		Stroke = if x2 then Color3.fromRGB(12, 50, 0) else Color3.fromRGB(60, 34, 0), Thickness = 3, ZIndex = 23 })
+	local pop = Instance.new("UIScale")
+	pop.Scale = 0.4
+	pop.Parent = holder
+	TweenService:Create(pop, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(holder, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(start.X, start.Y - 90 * s) }):Play()
+	local fade = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.6)
+	TweenService:Create(label, fade, { TextTransparency = 1 }):Play()
+	local st = label:FindFirstChildOfClass("UIStroke")
+	if st then TweenService:Create(st, fade, { Transparency = 1 }):Play() end
+	task.delay(0.95, holder.Destroy, holder)
+	-- tongue icons burst off the lollipop and fly into your tongue total
+	for i = 1, (if x2 then 4 else 2) do
+		flyIcon(at, math.floor(30 * s), i * 0.04)
+	end
+	Sfx.Play("Slurp", 1.5 + math.random() * 0.2, 0.22)
 end
 
+---------------------------------------------------------------- the lick ring (2026-12-15)
+-- The server starts a ring now and then while you lick (TrainFx "Ring", id, begin). It shrinks onto the gold target over
+-- RING.Time; press while it's green (phase From..To) = PERFECT! x2 Tongue. The click's server time stamp goes to the
+-- server, which decides. Early / late / no press = MISS, no buff, combo back to 0.
+local ring = nil -- { id, begin, sent }
+local function ringHide(r)
+	if ring ~= r then return end
+	ring = nil
+	catcher.Visible = false
+	TweenService:Create(ringPop, TweenInfo.new(0.14), { Scale = 0.01 }):Play()
+	task.delay(0.15, function() if not ring then ringFrame.Visible = false; ringPop.Scale = 1 end end)
+end
+local function onMiss(why: string)
+	setCombo(0)
+	showResult("MISS", MISS_RED, Color3.fromRGB(50, 6, 6), '<font color="#E2E6EC">' .. why .. "</font>", false)
+	Sfx.Play("Fail", 1.1, 0.35)
+	-- a little fizz: grey puffs off the ring
+	local c = ringFrame.AbsolutePosition + ringFrame.AbsoluteSize / 2
+	for _ = 1, 6 do
+		local d = Instance.new("Frame")
+		d.AnchorPoint = Vector2.new(0.5, 0.5)
+		d.BackgroundColor3 = Color3.fromRGB(200, 200, 210)
+		d.BorderSizePixel = 0
+		d.Size = UDim2.fromOffset(12, 12)
+		d.Position = UDim2.fromOffset(c.X, c.Y)
+		d.ZIndex = 11
+		UI.Corner(d, 6)
+		d.Parent = gymGui
+		local a = math.random() * math.pi * 2
+		local r = math.random(40, 80) * hudScale()
+		TweenService:Create(d, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = UDim2.fromOffset(c.X + math.cos(a) * r, c.Y + math.sin(a) * r), BackgroundTransparency = 1, Size = UDim2.fromOffset(4, 4) }):Play()
+		task.delay(0.42, d.Destroy, d)
+	end
+end
+local function onPerfect(n: number, secs: number)
+	boostEnd, boostLen = os.clock() + secs, secs
+	setCombo(n)
+	showResult("PERFECT!", GREEN, Color3.fromRGB(12, 50, 0), ('x2 TONGUE FOR <font color="#FFD23F">%gs</font>'):format(secs), true)
+	Sfx.Play("Perfect", 1.1, 0.7)
+	if lolly then lolly.omega += 2.2; lolly.spinV += 14 end -- the lollipop rocks
+	local c = ringFrame.AbsolutePosition + ringFrame.AbsoluteSize / 2
+	for i = 1, 8 do flyIcon(c, math.floor(34 * hudScale()), i * 0.03) end
+end
+local function release()
+	local r = ring
+	if not r or r.sent then return end
+	r.sent = true
+	local stamp = workspace:GetServerTimeNow()
+	local phase = (stamp - r.begin) / RING.Time
+	local good = phase >= RING.From and phase <= RING.To
+	ringStroke.Color = if good then GREEN else MISS_RED
+	catcher.Visible = false
+	ringPop.Scale = if good then 1.25 else 0.9
+	TweenService:Create(ringPop, TweenInfo.new(0.12), { Scale = 1 }):Play()
+	task.spawn(function()
+		local ok, okServer, res = pcall(function() return Train:InvokeServer("Perfect", r.id, stamp) end)
+		task.delay(0.12, ringHide, r)
+		if ok and okServer and type(res) == "table" and res.hit then
+			onPerfect(tonumber(res.combo) or 1, tonumber(res.boost) or RING.Boost)
+		else
+			onMiss(if phase < RING.From then "TOO EARLY" else "TOO LATE")
+		end
+	end)
+end
+onRingStart = function(id: number, begin: number)
+	ring = { id = id, begin = begin, sent = false }
+	ringShrink.Size = UDim2.fromScale(1.8, 1.8)
+	ringStroke.Color = WHITE
+	ringPop.Scale = 0.3
+	TweenService:Create(ringPop, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	ringFrame.Visible = true
+	catcher.Visible = true
+	Sfx.Play("Pop", 1.3, 0.4)
+end
+RunService.RenderStepped:Connect(function()
+	if not gymGui.Enabled then return end
+	local s = hudScale()
+	-- the ring follows the lollipop's face on screen
+	if ringFrame.Visible then
+		local at = candyScreen()
+		local vs = camera.ViewportSize
+		local x = if at then math.clamp(at.X, 100 * s, vs.X - 100 * s) else vs.X / 2
+		local y = if at then math.clamp(at.Y, 230 * s, vs.Y - 150 * s) else vs.Y * 0.5
+		ringFrame.Position = UDim2.fromOffset(x, y)
+		ringFrame.Size = UDim2.fromOffset(130 * s, 130 * s)
+		ringHint.TextSize = math.floor(26 * s)
+		ringHint.Position = UDim2.new(0.5, 0, 1, 12 * s)
+	end
+	local r = ring
+	if r and not r.sent then
+		local phase = (workspace:GetServerTimeNow() - r.begin) / RING.Time
+		local k = math.clamp(1.8 - 0.9 * math.max(phase, 0), 0.6, 1.8)
+		ringShrink.Size = UDim2.fromScale(k, k)
+		local good = phase >= RING.From and phase <= RING.To
+		ringStroke.Color = if good then GREEN else WHITE
+		targetStroke.Color = if good then GREEN else GOLD
+		if phase > 1 + RING.Overrun then
+			r.sent = true
+			ringHide(r)
+			onMiss("TOO LATE")
+		end
+	end
+	-- the x2 bar drains
+	local left = boostEnd - os.clock()
+	if left > 0 then
+		boostFill.Size = UDim2.fromScale(math.clamp(left / boostLen, 0, 1), 1)
+		boostText.Text = ('x2 TONGUE  <font color="#FFD23F">%.1fs</font>'):format(left)
+	else
+		boostFill.Size = UDim2.fromScale(0, 1)
+		boostText.Text = 'HIT THE <font color="#7CFF6B">GREEN RING</font> FOR x2 TONGUE!'
+	end
+	-- the little lollipop turns in its slot
+	if hudLolly and hudLollyBase then
+		local t = os.clock()
+		hudLolly:PivotTo(hudLollyBase * CFrame.Angles(0, math.sin(t * 1.1) * 0.55, math.rad(-10) + math.sin(t * 1.7) * 0.05))
+	end
+end)
+catcher.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then release() end
+end)
+local RING_KEYS = {
+	[Enum.KeyCode.Space] = true, [Enum.KeyCode.E] = true, [Enum.KeyCode.F] = true,
+	[Enum.KeyCode.ButtonA] = true, [Enum.KeyCode.ButtonX] = true, [Enum.KeyCode.ButtonR2] = true,
+}
+UserInputService.InputBegan:Connect(function(input)
+	if not training then return end
+	if ring and RING_KEYS[input.KeyCode] then release() return end
+	if input.KeyCode == Enum.KeyCode.ButtonB then leave() end
+end)
+local function ringReset()
+	ring = nil
+	ringFrame.Visible, catcher.Visible = false, false
+	resultInner.Visible = false
+	setCombo(0)
+	boostEnd = 0
+end
+gymGui:GetPropertyChangedSignal("Enabled"):Connect(function()
+	if not gymGui.Enabled then ringReset() end
+end)
+
 task.spawn(function()
-	local nextBubble = os.clock() + 4
 	while true do
 		task.wait(0.15)
 		local char = player.Character
@@ -1117,18 +1569,11 @@ task.spawn(function()
 				if hum.JumpHeight > 0 then hum:SetAttribute("GymJump", hum.JumpHeight); hum.JumpHeight = 0 end
 				if hum.JumpPower > 0 then hum:SetAttribute("GymJumpP", hum.JumpPower); hum.JumpPower = 0 end
 			end
-			if os.clock() >= nextBubble then
-				nextBubble = os.clock() + math.random(55, 80) / 10
-				spawnBubble()
-			end
 			local left = boostEnd - os.clock()
-			boostLabel.Visible = false -- (session 30c: no "x2 LICKS" text; the x2 sits by the Strength number)
 			if (left > 0) ~= boosted then
 				boosted = left > 0
 				paintTop(lastTopSnap)
 			end
-		else
-			nextBubble = os.clock() + 4
 		end
 	end
 end)

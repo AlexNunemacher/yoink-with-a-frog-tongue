@@ -187,10 +187,10 @@ local function giveLine(player, line, lines)
 		local coins = Econ.CoinPackAmount(Econ.Shop.CoinPacks[line.Pack], Econ.Income(DataService.Get(player)))
 		DataService.Update(player, function(d) d.Coins += coins end)
 		table.insert(lines, "💰 +" .. Econ.Short(coins) .. " coins")
-	elseif line.Kind == "StrengthPack" then -- v161c
+	elseif line.Kind == "StrengthPack" then -- v161c; 2026-12-15: Strength removed, these packs (hidden) give tongue
 		local n = Shop.PackAmount(line, DataService.Get(player))
-		DataService.Update(player, function(d) d.Strength = (d.Strength or 0) + n end)
-		table.insert(lines, "💪 +" .. Econ.Short(n) .. " Strength")
+		DataService.Update(player, function(d) d.Tongue = (d.Tongue or 0) + n end)
+		table.insert(lines, "👅 +" .. Econ.Short(n) .. " tongue")
 	elseif line.Kind == "TonguePack" then -- v161c
 		local n = Shop.PackAmount(line, DataService.Get(player))
 		DataService.Update(player, function(d) d.Tongue = (d.Tongue or 0) + n end)
@@ -201,7 +201,7 @@ local function giveLine(player, line, lines)
 			d.Lollipops = math.max(d.Lollipops or 0, line.Index)
 			if d.Tutorial == 4 then d.Tutorial = 5; d.TutorialProgress = 0 end -- "BUY A LOLLIPOP!" counts
 		end)
-		table.insert(lines, "🍭 " .. lolly.Name .. ": +" .. Econ.Short(lolly.Power) .. " 💪 per lick")
+		table.insert(lines, "🍭 " .. lolly.Name .. ": +" .. Econ.Short(lolly.Power) .. " 👅 per lick")
 	elseif line.Kind == "Luck" then
 		YoinkService.Extend(player, "luck", line.Seconds)
 		table.insert(lines, "🍀 x2 Luck for " .. math.floor(line.Seconds / 60) .. " minutes")
@@ -492,8 +492,9 @@ function ShopService.Start(services, remoteFolder)
 		for _, reward in due do
 			for _, line in reward.Contents do giveLine(player, line, lines) end
 		end
-		remotes.ShopFx:FireClient(player, "Daily", lines)
-		notice(player, "📜 Daily Quest complete! " .. table.concat(lines, "  "))
+		-- 2026-12-15 UI audit: one reward banner titled "Quest Complete!" (was the "Daily Reward" box + a second
+		-- yellow text banner repeating the same rewards)
+		remotes.ShopFx:FireClient(player, "QuestTask", lines)
 	end
 	-- quests finished before per-quest rewards existed get paid once the save is loaded
 	local function payLater(plr)
@@ -569,7 +570,8 @@ function ShopService.Start(services, remoteFolder)
 		if not reward then return false, msg or "" end
 		local lines = {}
 		for _, line in reward.Contents do giveLine(player, line, lines) end
-		remotes.ShopFx:FireClient(player, "Daily", lines)
+		-- 2026-12-15 UI audit: the reward banner is titled by where it came from (was always "Daily Reward")
+		remotes.ShopFx:FireClient(player, if what == "Quest" then "Quest" else "Playtime", lines)
 		return true
 	end
 

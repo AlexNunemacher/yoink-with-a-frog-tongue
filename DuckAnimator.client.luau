@@ -9,6 +9,12 @@
 	Session 35b: every other critter emoji too (Garden, Farm, Jungle, Safari, Arctic): its in-game model from
 	CritterModels (now in ReplicatedStorage) spins in the card instead of the flat emoji. Icons are framed by
 	the model's size, looking down a little more on long, low critters (Newt, Crayfish...) so they fill the card.
+	2026-12-15 (owner: "make the spin of the critters more frequently, right now it looks like it has like 10 frames per
+	second"): the icons used to turn by MOVING the model's parts every frame (PivotTo + the limb animation). Roblox only
+	re-uploads a limited number of moved parts inside ViewportFrames per frame, so with a menu full of critters each one
+	got a new picture only every few frames (~10 fps). Now the model stays still and the icon's CAMERA orbits around it
+	(a camera move costs nothing to re-render), in one PreRender loop, only for icons that are on screen. Smooth 60 fps.
+	A label with the attribute Silhouette = true shows its critter as a black shape (Frogedex: not caught yet).
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -46,13 +52,23 @@ workspace.DescendantRemoving:Connect(function(d) ducks[d] = nil end)
 local pg = Players.LocalPlayer:WaitForChild("PlayerGui")
 local icons = {} -- label -> { vf, model, transparency }
 
-local function visible(g: GuiObject): boolean
-	local x = g
-	while x and not x:IsA("ScreenGui") do
-		if x:IsA("GuiObject") and not x.Visible then return false end
-		x = x.Parent
-	end
-	return x ~= nil and x.Enabled
+-- on screen? (memo: one walk up the tree per container per frame, shared by every icon in it)
+local seen = {}
+local function visible(g: Instance): boolean
+	local v = seen[g]
+	if v ~= nil then return v end
+	if g:IsA("ScreenGui") then v = g.Enabled
+	elseif g:IsA("GuiObject") and not g.Visible then v = false
+	elseif g.Parent and (g:IsA("GuiBase2d") or g:IsA("Folder")) then v = visible(g.Parent)
+	else v = false end
+	seen[g] = v
+	return v
+end
+local BLACK, WHITE = Color3.new(0, 0, 0), Color3.new(1, 1, 1)
+local function paintSilhouette(label, vf)
+	local s = label:GetAttribute("Silhouette") == true
+	vf.ImageColor3 = if s then BLACK else WHITE
+	vf.ImageTransparency = if s then 0.1 else 0
 end
 
 local function detach(label)
@@ -105,12 +121,15 @@ local function attach(label, kind)
 	local center = Vector3.new(0, ext.Y * 0.45, 0)
 	local cam = Instance.new("Camera")
 	cam.FieldOfView = 30
-	cam.CFrame = CFrame.lookAt(center + Vector3.new(0, math.sin(elev), -math.cos(elev)) * dist, center)
+	-- the camera's resting place (the critter faces it); the loop turns this around the critter's up axis
+	local base = CFrame.lookAt(center + Vector3.new(0, math.sin(elev), -math.cos(elev)) * dist, center)
+	cam.CFrame = base
 	cam.Parent = vf
 	vf.CurrentCamera = cam
 	model.Parent = vf
+	paintSilhouette(label, vf)
 	vf.Parent = label
-	icons[label] = { vf = vf, model = model, transparency = orig, kind = kind }
+	icons[label] = { vf = vf, model = model, transparency = orig, kind = kind, cam = cam, base = base }
 	label.TextTransparency = 1
 end
 
@@ -126,6 +145,10 @@ local function track(d)
 	if d:IsA("TextLabel") or d:IsA("TextButton") then
 		check(d)
 		d:GetPropertyChangedSignal("Text"):Connect(function() check(d) end)
+		d:GetAttributeChangedSignal("Silhouette"):Connect(function()
+			local it = icons[d]
+			if it then paintSilhouette(d, it.vf) end
+		end)
 	end
 end
 for _, d in pg:GetDescendants() do track(d) end
@@ -147,11 +170,31 @@ RunService.Heartbeat:Connect(function()
 			if MeshCritters.Kinds[m.Name] then MeshCritters.Animate(m, t) elseif m.Name == "Duckling" then DuckModel.Animate(m, t) elseif BrickBugs.Kinds[m.Name] or BrickBugs.ItemKinds[m.Name] then BrickBugs.Animate(m, t) else BrickCritters.Animate(m, t) end
 		end
 	end
+end)
+
+-- UI icons: every rendered frame (PreRender = just before the frame is drawn), only the ones on screen.
+-- The model never moves: the camera circles it (spin) and bobs (the old hop), which re-renders smoothly.
+local SPIN = 1.6 -- radians per second, the same turn speed as before
+local iconUpdates = 0
+local renderSignal = RunService.PreRender or RunService.RenderStepped
+renderSignal:Connect(function()
+	local t = os.clock()
+	table.clear(seen)
+	local turn = CFrame.Angles(0, -t * SPIN, 0)
+	local bob = CFrame.new(0, -math.sin(t * 3) * 0.08, 0)
+	local rig = bob * turn
 	for label, it in icons do
 		if not label.Parent then icons[label] = nil; continue end
-		if visible(label) then
-			it.model:PivotTo(CFrame.new(0, 0.95 + math.sin(t * 3) * 0.08, 0) * CFrame.Angles(0, t * 1.6, 0))
-			if MeshCritters.Kinds[it.kind] then MeshCritters.Animate(it.model, t) elseif it.kind == "Duckling" then DuckModel.Animate(it.model, t) else BrickCritters.Animate(it.model, t) end
+		if it.cam and visible(label) then
+			it.cam.CFrame = rig * it.base
+			iconUpdates += 1
 		end
+	end
+end)
+-- for tests: icon camera moves so far (read with the attribute "IconUpdates" on this script)
+task.spawn(function()
+	while script.Parent do
+		task.wait(1)
+		script:SetAttribute("IconUpdates", iconUpdates)
 	end
 end)

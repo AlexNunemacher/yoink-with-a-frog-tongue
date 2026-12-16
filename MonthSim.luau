@@ -4,7 +4,9 @@
 	Run from the command bar:  print(require(game.ServerStorage.MonthSim).Run())
 	Knobs (optional, set before Run): _G.MonthPatch = function(E, Y, S) ... end, _G.MonthMinutes = {7 numbers}, _G.MonthSeed,
 	_G.MonthSpendMinutes (3 = buy what costs under 3 min of income; math.huge = spends everything),
-	_G.MonthRevisit (minutes a day spent finishing old island sets, default 15; 0 = only the newest island)
+	_G.MonthRevisit (minutes a day spent finishing old island sets, default 15; 0 = only the newest island),
+	_G.MonthTrain (part of the play time spent licking in the Lollipop Gym, default 0.25; 2026-12-15: the gym trains
+	TONGUE now, and your tongue gives luck: EconomyConfig.LollipopTongue / TongueAmountLuck)
 	Each day: offline coins, daily pad, play, quests + playtime rewards. Every first (island, evolution, lollipop,
 	pond size, tongue tier, Frogedex critter, rarity, size, best mutation, island set) is logged; a day with no big
 	first and under 2 small ones is BORED.
@@ -23,6 +25,7 @@ function M.Run()
 	local MIN = _G.MonthMinutes or { 45, 35, 40, 30, 40, 75, 80 } -- Mon..Sun-ish, weekends longer
 	local rng = Random.new(_G.MonthSeed or 11)
 	local BUG_OVERHEAD, CRITTER_EVERY, CRITTER_OVERHEAD = 3.0, 6, 6
+	local TRAIN, BUBBLE = _G.MonthTrain or 0.25, 1.2 -- gym share of play time; popped x2 bubbles (like PacingSim)
 
 	-- zone bug averages
 	local zoneAvg = {}
@@ -143,10 +146,19 @@ function M.Run()
 			bugs += 1
 			if bugs % CRITTER_EVERY == 0 then
 				local luck = E.Evolutions[st.evo].LuckMult * E.TongueLuck(st.L) * (if st.luckT > 0 then 2 else 1) * (1 + SETB * st.sets)
+					* (if E.TongueAmountLuck then E.TongueAmountLuck(st.tongue) else 1)
 				if (st.lucky or 0) > 0 then st.lucky -= 1; luck *= 3 end
 				local rate, rar = catchCritter(z, luck)
 				dt += CRITTER_OVERHEAD + (Y.TugByRarity[rar] or 5) * E.TongueTug(st.L)
 				addCritter(rate)
+			end
+			-- gym time to go with it (TRAIN of all play time), licking the best lollipop for tongue + a few coins
+			if st.lolly > 0 and TRAIN > 0 and E.LollipopTongue then
+				local gd = dt * TRAIN / (1 - TRAIN)
+				local licks = gd * E.LICKS_PER_SECOND
+				st.tongue += licks * E.LollipopTongue(st.lolly) * E.Evolutions[st.evo].TongueMult * BUBBLE
+				st.coins += licks * E.LollipopCoins(st.lolly)
+				dt += gd
 			end
 			st.luckT = math.max(0, st.luckT - dt)
 			st.coins += income() * dt

@@ -51,7 +51,7 @@ local KINDS = {
 	honey = { 5, "🍯", Color3.fromRGB(255, 170, 30) },
 	lucky = { 6, "🌟", Color3.fromRGB(255, 210, 60) },
 	friend = { 7, "🤝", Color3.fromRGB(120, 200, 255) }, -- session 36: a Roblox friend in the server
-	strength = { 8, "💪", Color3.fromRGB(255, 200, 90) }, -- v157: Strength = luck
+	tongue = { 8, "👅", Color3.fromRGB(255, 200, 90) }, -- 2026-12-15: tongue = luck (was the Strength luck pill)
 	Coins = { 10, "COIN", Color3.fromRGB(255, 210, 60) }, -- session 32: the coin picture, not 💰
 	Luck = { 11, "🍀", Color3.fromRGB(110, 235, 80) },
 	Size = { 12, "🍄", Color3.fromRGB(255, 140, 110) },
@@ -155,11 +155,11 @@ while true do
 	if panel and panel:IsA("GuiObject") then
 		local top = panel.AbsolutePosition.Y + panel.AbsoluteSize.Y + 8
 		list.Position = UDim2.fromOffset(14, top)
-		-- never run down over the 💪 / studs / coins rows: stop just above the highest of them
+		-- never run down over the studs / coins rows: stop just above the highest of them
 		local hud = pg:FindFirstChild("HudStats") and pg.HudStats:FindFirstChild("Hud")
 		local bottom = v.Y - 160
 		if hud then
-			for _, n in { "Strength", "Tongue" } do
+			for _, n in { "Tongue" } do
 				local row = hud:FindFirstChild(n)
 				if row and row:IsA("GuiObject") and row.Visible then bottom = math.min(bottom, row.AbsolutePosition.Y - 6) end
 			end
@@ -180,8 +180,8 @@ while true do
 	set("friend", if player:GetAttribute("FriendBoost") then "FRIEND x1.5" else nil, nil)
 	if snap then
 		local items = snap.Items or {}
-		local sl = Econ.StrengthLuck(snap.Strength)
-		set("strength", if sl > 1.005 then ("x%.2f LUCK"):format(sl) else nil, math.floor(sl * 100))
+		local sl = Econ.TongueAmountLuck(snap.Tongue)
+		set("tongue", if sl > 1.005 then ("x%.2f LUCK"):format(sl) else nil, math.floor(sl * 100))
 		set("honey", if (items.StickyHoney or 0) > 0 then "STICKY x" .. items.StickyHoney else nil, items.StickyHoney)
 		set("lucky", if (items.LuckyYoinks or 0) > 0 then "LUCKY YOINK x" .. items.LuckyYoinks else nil, items.LuckyYoinks)
 		if snap.Pond and snap.Pond.Decor then

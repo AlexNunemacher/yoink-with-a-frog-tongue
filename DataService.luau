@@ -100,6 +100,13 @@ local function loadKey(key)
 		if not lockedByOther and record then
 			local data = record.Data or deepCopy(Template)
 			reconcile(data, Template)
+			-- 2026-12-15 (owner: "remove strength in its entirety"): old saves drop Strength (it gave luck; your tongue
+			-- gives that luck now). The x2 Strength Training pass perk becomes x2 Tongue Training (same Roblox pass id).
+			data.Strength = nil
+			if data.Gamepasses and data.Gamepasses.x2Strength then
+				data.Gamepasses.x2Training = true
+				data.Gamepasses.x2Strength = nil
+			end
 			return data
 		end
 		task.wait(5)

@@ -8,9 +8,9 @@ return {
 
 	-- currencies / growth
 	Coins = 0,
-	Tongue = 0, -- tongue length in studs (+1 per bug)
-	Strength = 1, -- grows by licking lollipops at the Lollipop Gym (Phase 7)
-	Lollipops = 0, -- best lollipop owned (index in EconomyConfig.Lollipops, bought in order)
+	Tongue = 0, -- tongue length in studs: from bugs and from licking lollipops at the Lollipop Gym (never spent)
+	-- (2026-12-15: Strength removed; DataService drops it from old saves)
+	Lollipops = 0, -- best lollipop owned (index in EconomyConfig.Lollipops, bought in order with coins)
 	Evolution = "Tadpole", -- EconomyConfig.Evolutions; Frog is free at 100 👅 (unlocks Super Hop)
 	Stats = { TongueSpeed = 1, Stickiness = 1, JumpPower = 1, HopSpeed = 1, BellySize = 1 }, -- 1 = nothing bought yet
 
@@ -21,6 +21,7 @@ return {
 	Pond = { Slots = 6, Size = "Lily Pond", Critters = {}, Decor = {}, Upgrades = {} }, -- Phase 5: EconomyConfig.Pond
 	LastSeen = 0, -- os.time() of the last income tick (offline earnings)
 	Frogedex = {}, -- [critterName or decorName] = true
+	DexClaimed = {}, -- 2026-12-15: ["<zone>"] = true once that island's set reward was claimed (EconomyConfig.DexSetRewards)
 	-- Pond.Decor = owned decorations: { Id, Name, Rarity, Mutation? } (Phase 6). The best ones count (EconomyConfig.ActiveDecor)
 	Pity = { Rare = 0, Epic = 0, Legendary = 0 }, -- catches since the last critter of that rarity or better
 	Items = { LuckyYoinks = 0, StickyHoney = 0 }, -- StickyHoney: next tugs are instant wins (Phase 6 item)

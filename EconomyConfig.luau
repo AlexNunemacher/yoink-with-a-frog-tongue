@@ -15,13 +15,17 @@
 	  - 2026-12-15 (owner): tugs are TAP FAST fights (no holding). A Common at a comfy 6 taps/s takes what it always
 	    took (5 s); every rarity up needs faster tapping (TugCurves). Perfect Yoink is a bonus.
 	  - You never lose progress (no reset on evolve, failed tugs cost nothing).
+  - 2026-12-15 (owner: "remove strength in its entirety ... coins ... used to purchase everything ... the lollipop
+    train ... you train and get tongue"): there are TWO currencies. Coins buy everything. Tongue (👅, "studs") is
+    earned by catching bugs AND by licking lollipops in the Lollipop Gym; it is never spent: it opens islands (Gate)
+    and evolutions ("need X tongue", the coins are spent). Tongue also gives luck (TongueAmountLuck), which
+    replaced the old Strength luck.
 ]]
 local EconomyConfig = {}
 
 ---------------------------------------------------------------- zones
 -- Gate = tongue needed. BugGain = tongue per normal bug there (Golden x5).
 -- CritterRate = coins/s of a Common critter there (Uncommon x2, Rare x4, Epic x10, Legendary x30).
--- Strength = the Strength a player usually has on arrival (tug difficulty is tuned to it).
 -- v163b (owner: "rebalance the game so that it takes 30 hours total to beat"): first 30-hour fit (replaced by v163c):
 -- with PacingSim (average player, active play) to: Garden 4 min, Farm 12, Jungle 29, Bullfrog 46, Safari 1h07,
 -- King 1h49, Arctic 2h18, Desert 3h17, Cosmic 4h19, Haunted 4h57, Reef 6h55, Dino 9h29, Magma Frog 11h05,
@@ -33,51 +37,44 @@ local EconomyConfig = {}
 -- Garden 5 min, Farm 11, Jungle 21, Bullfrog 28, Safari 36, King 46, Arctic 57, Desert 1h28, Cosmic 1h48,
 -- Haunted 2h10, Reef 3h11, Dino 4h37, Magma Frog 5h34, Circus 6h38, Magma Forge 9h28, Sakura 13h23, Nebula 18h51,
 -- Celestial Frog 23h40, Celestial Kingdom 29h48 (= beaten).
+-- 2026-12-15 (Strength removed, the gym trains tongue): gates re-fitted with PacingSim (25% of the time licking in the
+-- gym, the rest catching) so every island still opens at the same minute as before: Garden 4 min, Farm 11, Jungle 21,
+-- Safari 35, Arctic 56, Desert 1h26, Haunted 2h07, Reef 3h10, Dino 4h36, Circus 6h41, Forge 9h30, Sakura 12h38,
+-- Nebula 16h41, Celestial Kingdom 22h36 (a player who never trains: 21h03). Was: Farm 1.7K, Jungle 8.7K, Safari 50K, Arctic 330K, Desert 1.9M,
+-- Haunted 12M, Reef 64M, Dino 290M, Circus 1.5B, Forge 7.6B, Sakura 28B, Nebula 110B, Celestial Kingdom 450B.
 EconomyConfig.Zones = {
-	{ Name = "Lily Marsh", Gate = 0, BugGain = 1, CritterRate = 1, Strength = 1 },
+	{ Name = "Lily Marsh", Gate = 0, BugGain = 1, CritterRate = 1 },
 	-- gates x2.5 on 2026-12-08: bugs now give 1-20 tongue each (avg ~2.5), so the old gates came too fast
-	{ Name = "Garden", Gate = 250, BugGain = 3, CritterRate = 4, Strength = 30 }, -- v163j (owner: "make the garden unlock at 200 for the tutorial"): was 300; v163k (owner: "change it to 250 for the garden"): 250
+	{ Name = "Garden", Gate = 250, BugGain = 3, CritterRate = 4 }, -- v163j (owner: "make the garden unlock at 200 for the tutorial"): was 300; v163k (owner: "change it to 250 for the garden"): 250
 	-- gates (2026-12-08 v2): Garden 250 -> Farm 750 (x3), then ~x7-8 per zone
 	-- session 35 (15-hour game): Farm 750 -> 1.5K, Jungle 6K -> 15K, Safari 50K -> 150K, Arctic 400K -> 2M
-	{ Name = "Farm", Gate = 1_700, BugGain = 10, CritterRate = 16, Strength = 300 },
-	{ Name = "Jungle", Gate = 8_700, BugGain = 30, CritterRate = 65, Strength = 3_000 },
-	{ Name = "Safari", Gate = 50_000, BugGain = 90, CritterRate = 260, Strength = 30_000 },
-	{ Name = "Arctic", Gate = 330_000, BugGain = 270, CritterRate = 1_050, Strength = 300_000 },
+	{ Name = "Farm", Gate = 1_500, BugGain = 10, CritterRate = 16 },
+	{ Name = "Jungle", Gate = 7_300, BugGain = 30, CritterRate = 65 },
+	{ Name = "Safari", Gate = 44_000, BugGain = 90, CritterRate = 260 },
+	{ Name = "Arctic", Gate = 260_000, BugGain = 270, CritterRate = 1_050 },
 	-- v158: 9 new islands up the spiral. Gates x6, bugs x3, critters x4 per island.
-	{ Name = "Sunscorch Desert", Gate = 1_900_000, BugGain = 810, CritterRate = 4_200, Strength = 3_000_000 },
-	{ Name = "Haunted Hollow", Gate = 12_000_000, BugGain = 2_400, CritterRate = 17_000, Strength = 30_000_000 },
-	{ Name = "Coral Reef", Gate = 64_000_000, BugGain = 7_300, CritterRate = 67_000, Strength = 300_000_000 },
-	{ Name = "Dino Valley", Gate = 290_000_000, BugGain = 22_000, CritterRate = 270_000, Strength = 3_000_000_000 },
-	{ Name = "Candy Circus", Gate = 1_500_000_000, BugGain = 66_000, CritterRate = 1_070_000, Strength = 30_000_000_000 },
-	{ Name = "Magma Forge", Gate = 7_600_000_000, BugGain = 200_000, CritterRate = 4_300_000, Strength = 300_000_000_000 },
+	{ Name = "Sunscorch Desert", Gate = 1_700_000, BugGain = 810, CritterRate = 4_200 },
+	{ Name = "Haunted Hollow", Gate = 11_000_000, BugGain = 2_400, CritterRate = 17_000 },
+	{ Name = "Coral Reef", Gate = 60_000_000, BugGain = 7_300, CritterRate = 67_000 },
+	{ Name = "Dino Valley", Gate = 270_000_000, BugGain = 22_000, CritterRate = 270_000 },
+	{ Name = "Candy Circus", Gate = 1_400_000_000, BugGain = 66_000, CritterRate = 1_070_000 },
+	{ Name = "Magma Forge", Gate = 7_100_000_000, BugGain = 200_000, CritterRate = 4_300_000 },
 	-- v163h (month-of-play sim, MonthSim: the last island never came in 30 days of play; 4-7 day gaps): last three gates lowered
-	{ Name = "Sakura Temple", Gate = 28_000_000_000, BugGain = 600_000, CritterRate = 17_000_000, Strength = 3_000_000_000_000 },
-	{ Name = "Cosmic Nebula", Gate = 110_000_000_000, BugGain = 1_800_000, CritterRate = 69_000_000, Strength = 30_000_000_000_000 },
-	{ Name = "Celestial Kingdom", Gate = 450_000_000_000, BugGain = 5_400_000, CritterRate = 275_000_000, Strength = 300_000_000_000_000 },
+	{ Name = "Sakura Temple", Gate = 26_000_000_000, BugGain = 600_000, CritterRate = 17_000_000 },
+	{ Name = "Cosmic Nebula", Gate = 100_000_000_000, BugGain = 1_800_000, CritterRate = 69_000_000 },
+	{ Name = "Celestial Kingdom", Gate = 420_000_000_000, BugGain = 5_400_000, CritterRate = 275_000_000 },
 }
--- session 30b: Strength TIERS. Every tier you reach makes bigger critters (Big, Huge, Giant...) more
--- likely: +15% weight on every size above normal per tier. Shown in the gym as "NEXT TIER".
-EconomyConfig.StrengthTiers = { 30, 300, 3_000, 30_000, 300_000, 3_000_000, 30_000_000, 300_000_000, 3_000_000_000, 30_000_000_000, 300_000_000_000, 3_000_000_000_000, 30_000_000_000_000, 300_000_000_000_000, 3_000_000_000_000_000, 30_000_000_000_000_000 } -- v159: + 5 tiers for the new lollipops
-EconomyConfig.TIER_SIZE_BONUS = 0.15
-function EconomyConfig.StrengthTier(strength: number): number
-	local t = 0
-	for i, need in EconomyConfig.StrengthTiers do if (strength or 0) >= need then t = i end end
-	return t
-end
--- v157 (owner: "make it so that strength increases your luck instead"): Strength no longer makes tugs faster or
--- critters bigger. It's LUCK: x(1 + 0.3 per x10 strength). Strength 1 = x1, 30 = x1.44, 3K = x2.04,
--- 300K = x2.64, 30M = x3.24, 3B = x3.84. Multiplies with tongue, evolution, decor and clover luck.
+-- 2026-12-15 (Strength removed): the luck Strength used to give now comes from your TONGUE (the amount you have,
+-- from bugs and gym licks): x(1 + 0.55 per x10 tongue above 20). It follows the old Strength luck at each island:
+-- Garden 250 = x1.60 (Strength gave ~x1.59), Farm 1.5K = x2.03 (1.99), Safari 44K = x2.84 (2.79),
+-- Desert 1.7M = x3.72 (3.59), Dino 270M = x4.92 (4.79), Celestial Kingdom 420B = x6.68 (6.79).
+-- Multiplies with tongue-upgrade, evolution, decor, clover, x2 Luck and island-set luck.
 -- Luck makes mutations likelier AND nudges sizes above Normal (LuckSizeBonus).
-function EconomyConfig.StrengthLuck(strength: number?): number
-	-- v159 (owner: "make the luck scale a little more in the gym"): 0.3 -> 0.4 per x10 strength.
-	-- Strength 30 = x1.59, 3K = x2.39, 300K = x3.19, 30M = x3.99, 3B = x4.79
-	return 1 + 0.4 * math.log10(math.max(strength or 1, 1))
+function EconomyConfig.TongueAmountLuck(tongue: number?): number
+	return 1 + 0.55 * math.log10(math.max((tongue or 0) / 20, 1))
 end
 function EconomyConfig.LuckSizeBonus(luck: number?): number
 	return math.max((luck or 1) - 1, 0) * 0.25
-end
-function EconomyConfig.StrengthSizeBonus(_strength: number): number
-	return 0 -- v157: strength is luck now (kept so old callers don't break)
 end
 EconomyConfig.RarityRate = { Common = 1, Uncommon = 2, Rare = 4, Epic = 10, Legendary = 30, Mythic = 100 }
 EconomyConfig.RarityPull = { Common = 1, Uncommon = 1.15, Rare = 1.3, Epic = 1.5, Legendary = 1.75, Mythic = 2 }
@@ -209,8 +206,59 @@ function EconomyConfig.DexSetsDone(data): number
 	for z = 1, #EconomyConfig.Zones do if EconomyConfig.DexSetDone(data, z) then n += 1 end end
 	return n
 end
+-- 2026-12-15 (owner: "make the set reward more obvious ... make sure the reward is worth it for completing the set of
+-- every island"): every island's set has its OWN reward (was a flat +5% each):
+--   Boost  : +coins AND +luck for good, from the moment the set is complete (stacks: all 15 = +105%, was +75%).
+--            Automatic, so players who finished sets before this change got the new % straight away.
+--   Coins  : a lump you CLAIM in the Frogedex (Remotes.DexClaim): ~15 min of the income you make while on that island
+--            (PacingSim: geometric mean of the income on arriving there and on arriving at the next island).
+--   Tongue : a lump of tongue, 25-40% of the way to the next island's gate, so it never skips more than one gate.
+--   Title  : a cosmetic title (the best one you claimed shows as "Title" in the player list).
+-- Old sets (finished before claims existed) can be claimed once like any other.
+EconomyConfig.DexSetRewards = {
+	{ Boost = 0.04, Coins = 2_500, Tongue = 100, Title = "Marsh Master" }, -- Lily Marsh (Garden gate 250)
+	{ Boost = 0.04, Coins = 15_000, Tongue = 500, Title = "Garden Guardian" }, -- Farm 1.5K
+	{ Boost = 0.05, Coins = 150_000, Tongue = 2_500, Title = "Farm Hero" }, -- Jungle 7.3K
+	{ Boost = 0.05, Coins = 1_500_000, Tongue = 12_000, Title = "Jungle King" }, -- Safari 44K
+	{ Boost = 0.06, Coins = 25_000_000, Tongue = 70_000, Title = "Safari Star" }, -- Arctic 260K
+	{ Boost = 0.06, Coins = 150_000_000, Tongue = 400_000, Title = "Arctic Ace" }, -- Desert 1.7M
+	{ Boost = 0.07, Coins = 1_200_000_000, Tongue = 2_500_000, Title = "Desert Legend" }, -- Haunted 11M
+	{ Boost = 0.07, Coins = 8_000_000_000, Tongue = 15_000_000, Title = "Ghost Catcher" }, -- Reef 60M
+	{ Boost = 0.07, Coins = 40_000_000_000, Tongue = 60_000_000, Title = "Reef Ruler" }, -- Dino 270M
+	{ Boost = 0.08, Coins = 250_000_000_000, Tongue = 300_000_000, Title = "Dino Tamer" }, -- Circus 1.4B
+	{ Boost = 0.08, Coins = 1_500_000_000_000, Tongue = 1_500_000_000, Title = "Circus Boss" }, -- Forge 7.1B
+	{ Boost = 0.09, Coins = 9_000_000_000_000, Tongue = 6_000_000_000, Title = "Forge Master" }, -- Sakura 26B
+	{ Boost = 0.09, Coins = 50_000_000_000_000, Tongue = 20_000_000_000, Title = "Sakura Sage" }, -- Nebula 100B
+	{ Boost = 0.10, Coins = 250_000_000_000_000, Tongue = 80_000_000_000, Title = "Star Voyager" }, -- Celestial 420B
+	{ Boost = 0.10, Coins = 600_000_000_000_000, Tongue = 300_000_000_000, Title = "Celestial Champion" }, -- last island
+}
+-- claimed sets are saved as data.DexClaimed["<zone>"] = true
+function EconomyConfig.DexSetClaimed(data, zone: number): boolean
+	return data ~= nil and type(data.DexClaimed) == "table" and data.DexClaimed[tostring(zone)] == true
+end
+function EconomyConfig.DexSetClaimable(data, zone: number): boolean
+	return EconomyConfig.DexSetRewards[zone] ~= nil and EconomyConfig.DexSetDone(data, zone) and not EconomyConfig.DexSetClaimed(data, zone)
+end
+-- total permanent bonus from finished sets (0.13 = +13% coins and +13% luck)
+function EconomyConfig.DexSetBonus(data): number
+	local sum = 0
+	for z = 1, #EconomyConfig.Zones do
+		if EconomyConfig.DexSetDone(data, z) then
+			local r = EconomyConfig.DexSetRewards[z]
+			sum += if r then r.Boost else EconomyConfig.DEX_SET_BONUS
+		end
+	end
+	return sum
+end
+-- the title of the best (highest island) set you claimed, "" if none
+function EconomyConfig.DexTitle(data): string
+	for z = #EconomyConfig.DexSetRewards, 1, -1 do
+		if EconomyConfig.DexSetClaimed(data, z) then return EconomyConfig.DexSetRewards[z].Title end
+	end
+	return ""
+end
 function EconomyConfig.DexSetMult(data): number
-	return 1 + EconomyConfig.DEX_SET_BONUS * EconomyConfig.DexSetsDone(data)
+	return 1 + EconomyConfig.DexSetBonus(data)
 end
 function EconomyConfig.Income(data): number
 	local sum = 0
@@ -262,7 +310,7 @@ local function curve(level, start, max) return start + (max - start) * (1 - 0.88
 -- v159: stat levels 25 -> 35 (Belly 8 -> 12) so Coach Cricket still has things to sell on the new islands
 EconomyConfig.Stats = {
 	HopSpeed = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 32, 60) end, Unit = "walk speed" }, -- 2026-12-15 (owner: "2x the current player speed"): was curve(l, 16, 30)
-	JumpPower = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 7.2, 15) end, Unit = "jump height" },
+	JumpPower = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 3.6, 7.5) end, Unit = "jump height" }, -- 2026-12-15 (owner: "1/2 the current jump height at max upgrade so that you can't jump up from part of the mountain to part of the mountain"): halved, was curve(l, 7.2, 15)
 	TongueSpeed = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 0.35, 0.19) end, Unit = "s cooldown" },
 	Stickiness = { Base = 40, Growth = 1.6, MaxLevel = 35, Effect = function(l) return curve(l, 0, 8) end, Unit = "+ studs reach" }, -- was swing range (swing removed in Phase 6)
 	BellySize = { Base = 80, Growth = 2.6, MaxLevel = 12, Effect = function(l) return 4 + l end, Unit = "critters carried" }, -- +1 every level (4 -> 16)
@@ -304,29 +352,47 @@ function EconomyConfig.HasAbility(data, ability: string): boolean
 	return false
 end
 
----------------------------------------------------------------- Lollipop Gym strength + tug-of-war (Phase 7)
--- Lollipops: buy once, then each lick gives Power strength. ~x10 power per tier, ~x12 price.
+---------------------------------------------------------------- Lollipop Gym (trains TONGUE) + tug-of-war (Phase 7)
+-- Lollipops: buy once with coins, then each lick on the gym pad gives Power TONGUE (x your evolution's tongue
+-- multiplier, x2 with the x2 Tongue Training pass, x2 during a popped bubble).
+-- 2026-12-15 (owner: "you train and get tongue ... scale with the amount of coins you should be making at each
+-- island"): ONE LOLLIPOP PER ISLAND. Lollipop n costs about 2-5 minutes of the coins/s you make when you reach
+-- island n (PacingSim), and licking it gives about 60% of the tongue a minute that catching bugs gives on island n
+-- (popping the x2 bubbles: ~75%; Lil' Lolly is generous for the tutorial). So training is a real second way to grow
+-- (and it works while you rest), but catching (which also brings critters and coins) stays the fastest. Was Strength per lick (1 ... 5.2T) and costs 1 ... 50Qa (x12 a step).
 EconomyConfig.Lollipops = {
-	{ Name = "Lil' Lolly", Cost = 1, Power = 1, Rarity = "Common", Blurb = "Your very first lolly!" },
-	{ Name = "Swirl Pop", Cost = 150, Power = 6, Rarity = "Uncommon", Blurb = "Swirly and strong." },
-	{ Name = "Jawbreaker", Cost = 2_000, Power = 50, Rarity = "Rare", Blurb = "Crunchy power." },
-	{ Name = "Mega Sucker", Cost = 25_000, Power = 450, Rarity = "Epic", Blurb = "Bigger than your head." },
-	{ Name = "Rainbow Whirl", Cost = 300_000, Power = 4_000, Rarity = "Legendary", Blurb = "So many colors." },
-	{ Name = "Cosmic Candy", Cost = 4_000_000, Power = 35_000, Rarity = "Mythic", Blurb = "Tastes like stars." },
+	{ Name = "Lil' Lolly", Cost = 1, Power = 0.5, Rarity = "Common", Blurb = "Your very first lolly!" }, -- Lily Marsh
+	{ Name = "Swirl Pop", Cost = 900, Power = 1.5, Rarity = "Uncommon", Blurb = "Swirly and stretchy." }, -- Garden
+	{ Name = "Jawbreaker", Cost = 30_000, Power = 4, Rarity = "Rare", Blurb = "Crunchy power." }, -- Farm
+	{ Name = "Mega Sucker", Cost = 120_000, Power = 12, Rarity = "Epic", Blurb = "Bigger than your head." }, -- Jungle
+	{ Name = "Rainbow Whirl", Cost = 1_300_000, Power = 40, Rarity = "Legendary", Blurb = "So many colors." }, -- Safari
+	{ Name = "Cosmic Candy", Cost = 10_000_000, Power = 120, Rarity = "Mythic", Blurb = "Tastes like stars." }, -- Arctic
 	-- v157 (owner: "coins can buy a better lollipop to lick in the gym and make more coins"): 4 more, for the
 	-- late game, and every lick now also pays coins (LollipopCoins)
-	{ Name = "Galaxy Gobstopper", Cost = 60_000_000, Power = 300_000, Rarity = "Mythic", Blurb = "A whole galaxy, jawbreaker-hard." },
-	{ Name = "Sunburst Swirl", Cost = 900_000_000, Power = 2_500_000, Rarity = "Mythic", Blurb = "Licks like sunshine." },
-	{ Name = "Dragon Drop", Cost = 14_000_000_000, Power = 20_000_000, Rarity = "Mythic", Blurb = "Spicy. Very spicy." },
-	{ Name = "Infinity Lolly", Cost = 200_000_000_000, Power = 160_000_000, Rarity = "Mythic", Blurb = "It never runs out." },
+	{ Name = "Galaxy Gobstopper", Cost = 120_000_000, Power = 400, Rarity = "Mythic", Blurb = "A whole galaxy, jawbreaker-hard." }, -- Desert
+	{ Name = "Sunburst Swirl", Cost = 1_400_000_000, Power = 1_200, Rarity = "Mythic", Blurb = "Licks like sunshine." }, -- Haunted
+	{ Name = "Dragon Drop", Cost = 5_000_000_000, Power = 3_800, Rarity = "Mythic", Blurb = "Spicy. Very spicy." }, -- Reef
+	{ Name = "Infinity Lolly", Cost = 32_000_000_000, Power = 11_000, Rarity = "Mythic", Blurb = "It never runs out." }, -- Dino
 	-- v159 (owner: "add more items to shops to correspond with the new amount of total things"): 5 more for the
-	-- 9 new islands, x12 price and x8 power each, so the top one lands around the Celestial Kingdom
-	{ Name = "Spooky Swirl", Cost = 2_400_000_000_000, Power = 1_300_000_000, Rarity = "Mythic", Blurb = "Glows in the dark. Boo!" },
-	{ Name = "Coral Crunch", Cost = 29_000_000_000_000, Power = 10_000_000_000, Rarity = "Mythic", Blurb = "Salty-sweet, from the deep." },
-	{ Name = "Dino Jawbuster", Cost = 350_000_000_000_000, Power = 82_000_000_000, Rarity = "Mythic", Blurb = "Fossil-hard. Roar-strong." },
-	{ Name = "Nebula Whirlpop", Cost = 4_200_000_000_000_000, Power = 650_000_000_000, Rarity = "Mythic", Blurb = "Swirls like a star cloud." },
-	{ Name = "Halo Lolly", Cost = 50_000_000_000_000_000, Power = 5_200_000_000_000, Rarity = "Mythic", Blurb = "The sweetest thing in the sky." },
+	-- 9 new islands
+	{ Name = "Spooky Swirl", Cost = 170_000_000_000, Power = 35_000, Rarity = "Mythic", Blurb = "Glows in the dark. Boo!" }, -- Circus
+	{ Name = "Coral Crunch", Cost = 1_300_000_000_000, Power = 100_000, Rarity = "Mythic", Blurb = "Salty-sweet, from the deep." }, -- Forge
+	{ Name = "Dino Jawbuster", Cost = 7_000_000_000_000, Power = 300_000, Rarity = "Mythic", Blurb = "Fossil-hard. Roar-tough." }, -- Sakura
+	{ Name = "Nebula Whirlpop", Cost = 44_000_000_000_000, Power = 950_000, Rarity = "Mythic", Blurb = "Swirls like a star cloud." }, -- Nebula
+	{ Name = "Halo Lolly", Cost = 130_000_000_000_000, Power = 2_800_000, Rarity = "Mythic", Blurb = "The sweetest thing in the sky." }, -- Celestial Kingdom
 }
+-- tongue one lick gives with lollipop `index` (before the evolution / pass / bubble multipliers)
+function EconomyConfig.LollipopTongue(index: number?): number
+	local l = EconomyConfig.Lollipops[index or 0]
+	return if l then l.Power else 0
+end
+-- tongue one lick gives THIS player right now: lollipop x evolution tongue multiplier x2 Tongue Training pass
+-- (TrainingService adds the x2 bubble on top)
+function EconomyConfig.LickTongue(data): number
+	if not data then return 0 end
+	return EconomyConfig.LollipopTongue(data.Lollipops) * EconomyConfig.TongueMult(data.Evolution)
+		* (if data.Gamepasses and data.Gamepasses.x2Training then 2 else 1)
+end
 -- v161b (owner: "fix all the [lollipops] having 1 texture"): each lollipop's own look, drawn as a little 3D lollipop on
 -- its Lollipop Gym card (TrainingUI) and on the big pad lollipop. Shape: Disc (flat swirl), Ball (gobstopper), Halo (ring).
 -- A = main colour, B = swirl colour, C = middle, Neon = it glows, Dots = sprinkles
@@ -355,27 +421,31 @@ function EconomyConfig.LollipopCoins(index: number?): number
 end
 -- buy them in order; you always lick with the best one you own. Licking = standing on the gym pad.
 EconomyConfig.LICKS_PER_SECOND = 2
--- tug: each tap adds TapPower(strength); critters pull back Pull(zone, rarity) per second.
-EconomyConfig.HOLD_TAP_RATE = 6 -- holding the button taps this fast (all ages); mashing can go up to 14/s
-function EconomyConfig.TapPower(strength: number): number
-	return 0.075 * (1 + 0.35 * math.log(math.max(strength, 1)))
+-- 2026-12-15 (owner: "you have to use the clicking at a perfect time mechanic to get the 2 times stat buffs while you're
+-- licking the Lollipop"): the x2 Tongue no longer comes from free bubbles. While you lick, the SERVER starts a timing ring
+-- over the lollipop every EveryMin..EveryMax s (the Perfect Yoink / grapple ring look: shrinks 1.8x -> 0.9x over Time s).
+-- Click / tap / Space / gamepad A while its phase is inside From..To (it turns green) = x2 Tongue for Boost s, +ComboStep s
+-- per perfect hit in a row (up to +ComboMax s). A miss (early, late, or no press) = "MISS", no buff, combo back to 0.
+-- Window = (To - From) x Time = 0.29 s, like the easiest grapple ring. TrainingService checks the click's server time stamp.
+EconomyConfig.LickRing = {
+	FirstDelay = 2.5, -- first ring this long after you start licking
+	EveryMin = 4.5, EveryMax = 6.5, -- then one every 4.5-6.5 s after the last ring ends
+	Time = 1.25, From = 0.74, To = 0.97,
+	Overrun = 0.25, -- the ring keeps shrinking to phase 1.25, then it's gone (a miss)
+	Boost = 4, -- seconds of x2 Tongue per perfect hit
+	ComboStep = 0.5, ComboMax = 3, -- +0.5 s per hit in a row, at most +3 s (x2 for 7 s at combo 7+)
+	LagSlack = 0.3, -- + 2x ping: how old a click stamp may be when it reaches the server
+}
+function EconomyConfig.LickRingBoost(combo: number): number
+	local r = EconomyConfig.LickRing
+	return r.Boost + math.min(math.max(combo - 1, 0) * r.ComboStep, r.ComboMax)
 end
--- tuned so HOLDING wins a Common in ~3 s at the zone's usual strength (start 0.35 -> 1.0).
--- Real holding lands ~5.5 taps/s after frame timing, hence the 0.30 margin. Floor 0.16 keeps the
--- very first tutorial duckling (Strength 1) a real tug instead of an instant win.
-function EconomyConfig.Pull(zone: number, rarity: string?): number
-	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
-	local base = math.max(EconomyConfig.HOLD_TAP_RATE * EconomyConfig.TapPower(z.Strength) - 0.30, 0.16)
-	return base * (EconomyConfig.RarityPull[rarity or "Common"] or 1)
-end
--- Phase 10 tugs: every catch is a fight of about `seconds` of holding (YoinkConfig Tug / TugByRarity).
--- Your Strength vs the zone's usual Strength nudges it: up to 15% faster, or up to 40% slower if you're weak.
--- Holding taps ~5.5x a second; letting go loses TUG_DRAIN per second. Mashing (up to 14/s) wins faster.
+EconomyConfig.HOLD_TAP_RATE = 6 -- the comfy tapping speed the Common tug is tuned for; the server caps taps at 14/s
+-- Phase 10 tugs: every catch is a fight of about `seconds` (YoinkConfig Tug / TugByRarity), shortened only by
+-- tongue upgrades (2026-12-15: Strength, which once nudged it, is gone; the TapPower/Pull helpers went with it).
 EconomyConfig.TUG_DRAIN = 0.12
 EconomyConfig.HOLD_TAPS_REAL = 5.5
-function EconomyConfig.TugSeconds(seconds: number, zone: number, strength: number, tongueLevel: number?): number
-	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
-	-- v157: Strength is luck now; tugs only get faster from tongue upgrades
+function EconomyConfig.TugSeconds(seconds: number, tongueLevel: number?): number
 	return seconds * EconomyConfig.TongueTug(tongueLevel)
 end
 

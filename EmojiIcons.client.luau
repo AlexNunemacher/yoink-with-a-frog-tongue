@@ -40,7 +40,6 @@ local ICON = {
 	["👅"] = id(85629782587939), -- Red Trail (the game's tongue icon)
 	["💰"] = id(81781760189273), ["🪙"] = id(81781760189273), -- Golden Coin
 	["🍀"] = id(83040598127035), -- Clover
-	["💪"] = id(101715782250286), -- Arm
 	["🎁"] = id(117389287600152), -- Red Gift
 	["⭐"] = STAR, ["🌟"] = STAR, ["✨"] = STAR, ["✦"] = STAR,
 	["✓"] = id(75340450258025), ["✅"] = id(75340450258025), ["✔"] = id(75340450258025), -- Checkmark
@@ -72,7 +71,7 @@ local ICON = {
 }
 local PLANTS = "🌸🌹🌻🌷🪷🌱🌾🍄🌴🌳🌲🍃"
 -- a word for emojis in the middle of a sentence
-local WORD = { ["👅"] = "Tongue", ["💰"] = "Coins", ["🪙"] = "Coins", ["🍀"] = "Luck", ["💪"] = "Strength", ["🎁"] = "Gift" }
+local WORD = { ["👅"] = "Tongue", ["💰"] = "Coins", ["🪙"] = "Coins", ["🍀"] = "Luck", ["🎁"] = "Gift" }
 
 local function isEmojiCp(cp: number): boolean
 	return (cp >= 0x1F300 and cp <= 0x1FAFF) or (cp >= 0x2600 and cp <= 0x27BF) or cp == 0x2B50 or cp == 0x2B06
