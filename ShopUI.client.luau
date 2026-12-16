@@ -5,7 +5,8 @@
 	    the Big Frog Bundle after the tutorial). "separately <s>414</s>" and "SAVE 88%" are computed from
 	    real shop prices (ShopConfig.Worth), never made up.
 	  - gamepasses show OWNED once you have them; coin packs show how many coins YOU would get.
-	  - ODDS: Bug Jar / Decor Crate odds come from ShopConfig (the same table the server rolls).
+	  - ODDS: Bug Jar odds come from ShopConfig (the same table the server rolls).
+	  2026-12-16: the crate card and its odds are gone (removed from the game).
 	  - after a purchase: a "You got" panel lists exactly what was given (Remotes.ShopFx).
 ]]
 local Players = game:GetService("Players")
@@ -18,6 +19,7 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local YC = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -323,7 +325,35 @@ end
 local function bind(btn: Instance?, keyOf: () -> string?)
 	if btn and btn:IsA("GuiButton") then
 		btn.Activated:Connect(function() buy(keyOf()) end)
+		-- 2026-12-16 (UI audit): the Robux buttons are 41 tall = ~24 px on a phone; touch gets a 44 px+ tap zone
+		Responsive.MinTap(btn, function() buy(keyOf()) end)
 	end
+end
+-- 2026-12-16 (UI audit): the item names in the small cases (starter pack, bug jar, odds) were TextScaled down to
+-- 7-8 px at 1024x768 and ~5 px on phones. They wrap on 2 lines now, with a minimum size worth at least 9 screen px
+-- at the window's current scale (WindowScale), kept in step when the screen size changes. The minimum is capped at
+-- 10 units: more does not fit a 63-unit case (TextFits false), so phones (window scale ~0.6) get ~6 px, not 9.
+local function readableName(nom: Instance?)
+	if not (nom and nom:IsA("TextLabel")) or nom:GetAttribute("Readable") then return end
+	nom:SetAttribute("Readable", true)
+	nom.TextScaled = true
+	nom.TextWrapped = true
+	nom.AnchorPoint = Vector2.new(0.5, 1)
+	nom.Position = UDim2.new(0.5, 0, 1, -2)
+	nom.Size = UDim2.new(1, -4, 0, 32)
+	local ic = nom.Parent and (nom.Parent:FindFirstChild("Emoji") or nom.Parent:FindFirstChild("Icone"))
+	if ic and ic:IsA("GuiObject") then nom.ZIndex = math.max(nom.ZIndex, ic.ZIndex + 1) end
+	local c = nom:FindFirstChildOfClass("UITextSizeConstraint") or Instance.new("UITextSizeConstraint")
+	c.Parent = nom
+	local fen = nom:FindFirstAncestor("Fenetre")
+	local ws = fen and fen:FindFirstChild("WindowScale")
+	local function fit()
+		local s = if ws and ws:IsA("UIScale") and ws.Scale > 0 then ws.Scale else 1
+		c.MinTextSize = math.clamp(math.ceil(9 / s), 9, 10)
+		c.MaxTextSize = 13
+	end
+	fit()
+	if ws then ws:GetPropertyChangedSignal("Scale"):Connect(fit) end
 end
 
 ---------------------------------------------------------------- featured offer (shop card + popup)
@@ -394,6 +424,7 @@ end
 local function fillCase(c: Instance, line, withWorth: boolean)
 	local name, tag, worthText, icon, emoji, tint = lineLook(line)
 	setText(c:FindFirstChild("Nom"), name)
+	readableName(c:FindFirstChild("Nom"))
 	if c:FindFirstChild("Quantite") then
 		setText(c.Quantite, tag)
 		setText(c:FindFirstChild("Etiquette"), "")
@@ -485,7 +516,7 @@ for i, key in Shop.PassOrder do
 		bind(card:FindFirstChild("AchatRobux"), function() return key end)
 	end
 end
-for _, cardName in { "BugJar", "DecorCrate" } do
+for _, cardName in { "BugJar" } do
 	local card = shopList:FindFirstChild(cardName)
 	if card then
 		for _, sz in { "x1", "x3", "x10" } do
@@ -593,69 +624,12 @@ local function jarRows(jarKey: string)
 	end
 	return rows, Econ.Zones[zone].Name
 end
-local function crateRows()
-	local rows = {}
-	for _, o in Shop.CrateOdds do
-		local d = YC.Decor[o[1]]
-		table.insert(rows, { Name = d.Display, Rarity = d.Rarity, Pct = o[2], Emoji = d.Emoji, Key = o[1] })
-	end
-	return rows
-end
--- v162z (owner: "in that menu make it render"): most decor emojis have no icon (EmojiIcons drops them), so the
--- crate card and the ODDS menu showed empty slots. Decor rows now show the real 3D model (as in the Index menu).
-local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
-local decorCache = {}
-local function setDecor3D(holder: Instance, emojiLabel: Instance?, key: string?): boolean
-	local old = holder:FindFirstChild("Vue3D")
-	if old then old:Destroy() end
-	if not key or not (emojiLabel and emojiLabel:IsA("GuiObject")) then return false end
-	local m = decorCache[key]
-	if m == nil then
-		local ok, built = pcall(CritterModels.BuildDecor, key, CFrame.new())
-		m = if ok and built then built else false
-		if m then
-			for _, d in m:GetDescendants() do
-				if d:IsA("ParticleEmitter") or d:IsA("Light") or d:IsA("Sparkles") or d:IsA("Fire") then d:Destroy() end
-			end
-		end
-		decorCache[key] = m
-	end
-	if not m then return false end
-	-- an icon EmojiIcons left from the Bug Jar odds (the paw) would sit behind the model
-	for _, n in { "_EmojiL", "_EmojiR", "_EmojiW" } do
-		local e = emojiLabel:FindFirstChild(n)
-		if e then e:Destroy() end
-	end
-	local vp = Instance.new("ViewportFrame")
-	vp.Name = "Vue3D"
-	vp.BackgroundTransparency = 1
-	vp.Ambient = Color3.fromRGB(190, 190, 190)
-	vp.LightColor = Color3.new(1, 1, 1)
-	vp.LightDirection = Vector3.new(-1, -2, -1.5)
-	vp.AnchorPoint, vp.Position, vp.Size = emojiLabel.AnchorPoint, emojiLabel.Position, emojiLabel.Size
-	vp.ZIndex = emojiLabel.ZIndex
-	local world = Instance.new("WorldModel")
-	world.Parent = vp
-	local clone = m:Clone()
-	clone.Parent = world
-	local cf, size = clone:GetBoundingBox()
-	local r = math.max(size.X, size.Y, size.Z) * 0.62 + 0.1
-	local cam = Instance.new("Camera")
-	cam.FieldOfView = 40
-	local dir = (CFrame.Angles(0, math.rad(35), 0) * CFrame.Angles(math.rad(-22), 0, 0)).LookVector
-	cam.CFrame = CFrame.lookAt(cf.Position - dir * (r / math.tan(math.rad(20)) * 1.05), cf.Position)
-	cam.Parent = vp
-	vp.CurrentCamera = cam
-	vp.Parent = holder
-	return true
-end
 local function pct(n: number): string
 	return (if n % 1 == 0 then tostring(n) else string.format("%.1f", n)) .. "%"
 end
 local function fillOdds(kind: string)
-	local rows, zoneName
-	if kind == "DecorCrate" then rows = crateRows() else rows, zoneName = jarRows("BugJar") end
-	setText(oddsWin.Entete:FindFirstChild("Titre"), if kind == "DecorCrate" then "Decor Crate Odds" else "Bug Jar Odds")
+	local rows, zoneName = jarRows("BugJar")
+	setText(oddsWin.Entete:FindFirstChild("Titre"), "Bug Jar Odds")
 	for i = 1, 5 do
 		local c = oddsWin.Corps.Chances:FindFirstChild("Case_" .. i)
 		local r = rows[i]
@@ -663,23 +637,22 @@ local function fillOdds(kind: string)
 			c.Visible = r ~= nil
 			if r then
 				setText(c:FindFirstChild("Nom"), r.Name)
+				readableName(c:FindFirstChild("Nom"))
 				setText(c:FindFirstChild("Etiquette"), pct(r.Pct))
-				local shown = setDecor3D(c, c:FindFirstChild("Emoji"), r.Key)
-				setText(c:FindFirstChild("Emoji"), if shown then "" else r.Emoji)
+				setText(c:FindFirstChild("Emoji"), r.Emoji)
 				setText(c:FindFirstChild("Rarete"), r.Rarity)
 				if c:FindFirstChild("Rarete") then c.Rarete.TextColor3 = rarityColor(r.Rarity) end
 			end
 		end
 	end
-	setText(oddsWin.Corps:FindFirstChild("Note"), if kind == "DecorCrate"
-		then "Exact odds. Luck boosts can also make it <font color=\"#FFD23F\">Golden</font> or <font color=\"#FF7BE0\">Rainbow</font>."
-		else "Exact odds. Critters come from the best zone you've opened (" .. tostring(zoneName) .. "). Luck boosts only raise Golden / Rainbow chances.")
+	setText(oddsWin.Corps:FindFirstChild("Note"),
+		"Exact odds. Critters come from the best zone you've opened (" .. tostring(zoneName) .. "). Luck boosts only raise Golden / Rainbow chances.")
 end
 -- the shop cards show the same rows
 local function fillCard(cardName: string)
 	local card = shopList:FindFirstChild(cardName)
 	if not card then return end
-	local rows = if cardName == "DecorCrate" then crateRows() else (jarRows("BugJar"))
+	local rows = (jarRows("BugJar"))
 	local cases = {}
 	for _, c in card:GetChildren() do
 		if c:IsA("GuiObject") and c.Name:sub(1, 5) == "Case_" then table.insert(cases, c) end
@@ -692,6 +665,7 @@ local function fillCard(cardName: string)
 		if chance then chance.Visible = r ~= nil end
 		if r then
 			setText(c:FindFirstChild("Nom"), r.Name)
+			readableName(c:FindFirstChild("Nom"))
 			setText(c:FindFirstChild("Etiquette"), r.Rarity)
 			if c:FindFirstChild("Etiquette") then c.Etiquette.TextColor3 = rarityColor(r.Rarity) end
 			setText(chance, pct(r.Pct))
@@ -707,14 +681,11 @@ local function fillCard(cardName: string)
 				em.Parent = c
 				ic.Visible = false
 			end
-			if em then
-				local shown = setDecor3D(c, em, r.Key)
-				em.Text = if shown then "" else r.Emoji
-			end
+			if em then em.Text = r.Emoji end
 		end
 	end
 end
-for _, cardName in { "BugJar", "DecorCrate" } do
+for _, cardName in { "BugJar" } do
 	local card = shopList:FindFirstChild(cardName)
 	local odds = card and card:FindFirstChild("Odds")
 	if odds then odds.Activated:Connect(function() fillOdds(cardName) end) end
@@ -767,7 +738,6 @@ local function refresh(snap)
 	local title = shopList:FindFirstChild("Titre_Lucky Yoinks")
 	setText(title and title:FindFirstChild("Texte"), "Lucky Yoinks  (you have " .. ((snap.Items and snap.Items.LuckyYoinks) or 0) .. ")")
 	fillCard("BugJar")
-	fillCard("DecorCrate")
 end
 ClientData.Changed:Connect(refresh)
 refresh(ClientData.Get())
