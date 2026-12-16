@@ -38,6 +38,7 @@ local sessions = {} -- [player] = { k, begin, hill }
 local climbing = {} -- [player] = { k, untilT, g, hill } or { slide = true, untilT, feet, look }
 local cooldown = {} -- [player] = os.clock() when you may try again
 local lastWarn = {}
+local ISLET_FALL_RADIUS = 40 -- the route fall check only counts this close (flat) to the islet you were on
 
 local function rootOf(plr)
 	local char = plr.Character
@@ -205,9 +206,13 @@ local function check()
 			local hill = Climb.HillNear(root.Position, plr:GetAttribute("ClimbHill"))
 			local allowed = Climb.Allowed(plr, hill)
 			-- fell off a route islet: back to the start island
+			-- (2026-12-15b: only while you are still over / beside that islet; a ClimbTier left over after a portal trip
+			-- or a walk onto the island must not count as a fall)
 			if hill and hill.kind == "Route" and allowed > 0 then
 				local g = hill.grapples[allowed]
-				if g and root.Position.Y < topOf(g.landing).Y - Climb.ROUTE_FALL then
+				local t = hill.tiers[allowed]
+				local nearIslet = t == nil or flatDist(root.Position, t.cf.Position) <= ISLET_FALL_RADIUS
+				if g and nearIslet and root.Position.Y < topOf(g.landing).Y - Climb.ROUTE_FALL then
 					local feet, out = startSpot(hill)
 					placeAt(char, root, hum, feet, out)
 					setClimb(plr, nil, 0)
@@ -217,7 +222,13 @@ local function check()
 			end
 			if hum.FloorMaterial ~= Enum.Material.Air then
 				local tier = if hill then Climb.TierAt(hill, root.Position) else 0
-				if hill and tier > allowed and onHillFloor(hill, root, hum) then
+				if hill and hill.kind == "Route" and tier > allowed and tier == hill.top
+					and Econ.ZoneOpen(DataService.Get(plr), hill.zone) then
+					-- 2026-12-15b: the last islet reaches over the island it leads to (10 studs up, a normal hop):
+					-- stepping up onto it from that island is fine, not a skipped grapple (it used to send you back
+					-- to the start island)
+					setClimb(plr, hill, tier)
+				elseif hill and tier > allowed and onHillFloor(hill, root, hum) then
 					-- up a ledge without grappling: back to the foot of the cliff you skipped
 					local g = hill.grapples[allowed + 1]
 					if g then
@@ -227,6 +238,9 @@ local function check()
 				elseif tier < allowed then
 					setClimb(plr, hill, tier)
 				elseif not hill and (plr:GetAttribute("ClimbTier") or 0) > 0 then
+					setClimb(plr, nil, 0)
+				elseif hill and tier == 0 and (plr:GetAttribute("ClimbTier") or 0) > 0 and plr:GetAttribute("ClimbHill") ~= hill.id then
+					-- standing on the ground near another hill / route: the old climb is over
 					setClimb(plr, nil, 0)
 				end
 			end

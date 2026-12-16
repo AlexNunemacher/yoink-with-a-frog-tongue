@@ -75,14 +75,18 @@ local ISLAND_LOCK_WIDTH = 30 -- padlock body width on a 184-stud island (studs)
 local ISLAND_CHAIN_WIDTH = 3.2 -- chain thickness on islands (studs)
 local X_MID = 6 -- the X crosses this high over the island's top (studs)
 local X_AMP = 26 -- the X rings rise/fall this much at the island's sides
-local WAIST_H = -5 -- waist ring height (under the rim)
+local WAIST_H = -7 -- waist ring height (under the rim). 2026-12-15b: was -5, which ran through the hanging roots of
+-- the islet-route arrival islet (islet 3 overhangs every island's rim 4 studs, 10 up); padlocks were already clear
 local RING_STEP = 4 -- degrees between chain path samples
 -- how far (degrees, round the island's up axis) the lock face is turned from the approach side. Checked in Studio
 -- 2026-12-15 with box tests (lock box grown 4 studs each way) against every visible part near each island: at 0 the
 -- padlock hit the rope bridge / islets on Jungle..Celestial; at 30 nothing (Jungle: -30, as +30 puts a chain
 -- through an islet). Farm: -12 and 3 studs up clears the Garden terrace edge next to its face.
-local LOCK_TURN_DEFAULT = 30
-local LOCK_TURN = { [3] = -12, [4] = -30 }
+-- 2026-12-15b (islet routes, islands moved): at +-30 the two X chains crossed the arrival islet 3 (it reaches 4 studs
+-- over every island's rim, 10 up) through its hanging roots; at -60 the X passes 28 over / 16 under it (Jungle to
+-- Celestial), and the padlock sits ~150 degrees from the departure route. Bounding-box checked in Play (client).
+local LOCK_TURN_DEFAULT = -60
+local LOCK_TURN = { [3] = -12 }
 local LOCK_LIFT = { [3] = 3 } -- extra studs up for the padlock only (the X stays put)
 -- fog
 local FOG_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"

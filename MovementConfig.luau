@@ -72,7 +72,6 @@ do
 		prev = hub
 	end
 end
-
 ---------------------------------------------------------------- 2026-12-15: islet routes (layout v2)
 -- Owner: "change the way you get from new island to new island. Have there be 3 slightly bigger than right now islands
 -- in between each island, and use the grapple system to get to them ... grapple 1 time per island, and have the
