@@ -70,12 +70,24 @@ ClimbConfig.Hills = {} -- = HillDefs() once it has run (kept for old callers)
 -- knocks you back to the start island (3 hits in a row or nothing), a locked destination refuses grapple 1, falling
 -- off sends you back to the start island too.
 ClimbConfig.ROUTES_FOLDER = { "Map", "IsletRoutes" }
+-- 2026-12-16c (owner: "make the rockslide animation longer when falling, have bigger rocks and debrie"): 2.45 s -> 3.8 s,
+-- the fall 1.25 -> 2.3 s (the server's slide timer, cooldown and fallback move all follow SlideTime())
 ClimbConfig.Slide = {
-	Rumble = 0.35, -- the cliff above shakes, first pebbles
-	Shield = 0.3, -- rocks tumble down at you, arms up
-	Fall = 1.25, -- knocked off: tumbling, flailing, falling away
-	Land = 0.55, -- back on the start island: thump, stagger
+	Rumble = 0.45, -- the cliff above shakes, dust + first pebbles off the lip
+	Shield = 0.45, -- boulders, rocks and debris pour down at you, arms up
+	Fall = 2.3, -- a boulder hits: swept off the edge, tumbling down the gap with the debris (another one clips you)
+	Land = 0.6, -- back on the start island: thump, dust, stagger
 	COOLDOWN = 1, -- extra wait after you're back before you can grapple again
+}
+-- rocks per wave (GrappleClient): big boulders / medium rocks / small debris + the camera kick on a boulder hit
+ClimbConfig.SlideRocks = {
+	Trickle = { Big = 0, Mid = 2, Small = 8 }, -- the rumble: off the lip
+	Wave = { Big = 3, Mid = 7, Small = 18 }, -- at you (the first boulder hits you as the fall starts)
+	Chase = { Big = 1, Mid = 4, Small = 12 }, -- down the gap with you (the boulder clips you mid-fall)
+	Others = { Big = 2, Mid = 4, Small = 10 }, -- someone else's rock slide
+	Miss = { Big = 1, Mid = 3, Small = 10 }, -- a missed hill ledge (Garden / island hills): down the cliff, you stay
+	MAX = 90, -- rocks + debris alive at once (all slides on screen together)
+	KICK = 1.1, -- camera shake (studs) when a boulder hits you
 }
 function ClimbConfig.SlideTime(): number
 	local s = ClimbConfig.Slide
@@ -194,7 +206,7 @@ ClimbConfig.Camera = {
 	MAX_DIST = 150,
 	ROUTE_BELOW = 16, -- islet routes: this far under the lip must be in view (the rock slide's fall space)
 	FOLLOW = 0.15, -- during the flight the aim drifts this much toward the frog
-	SLIDE_FOLLOW = 0.6, -- knocked off by a rock slide: the aim follows you down this much
+	SLIDE_FOLLOW = 0.8, -- knocked off by a rock slide: the aim follows you down this much
 	IN = 0.6, -- seconds to ease out to the shot
 	OUT = 0.6, -- seconds to ease back to your own camera
 }

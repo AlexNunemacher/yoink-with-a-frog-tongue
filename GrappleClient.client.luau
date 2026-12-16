@@ -30,6 +30,11 @@ grappling up ledges in the garden. also while grappling up ledges in garden, don
     It eases out at the start and back to your own camera (same angle + zoom) at the end; never inside rock
     (ClearView.SafeCamera), small blockers in front of the frog fade (ClearView "Grapple")
   - Garden ledges keep the decor on screen (SceneDeclutter keepDecor); critters, bugs and their tags still hide
+2026-12-16c (owner: "make the rockslide animation longer when falling, have bigger rocks and debrie"):
+  - the rock slide is 3.8 s (was 2.45; the fall 2.3 s, was 1.25; ClimbConfig.Slide): big boulders, medium rocks and
+    small debris (ClimbConfig.SlideRocks), dust clouds + pebbles where they land, a camera kick when a boulder hits
+    you; you're swept off your ledge's edge and tumble down the gap with the debris (not back through the island)
+  - a missed hill ledge (Garden + island hills) shakes a few rocks loose down the cliff in front of you; you stay
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,6 +43,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local GuiService = game:GetService("GuiService")
+local Debris = game:GetService("Debris")
 
 local Climb = require(ReplicatedStorage:WaitForChild("ClimbConfig"))
 local ShopConfig = require(ReplicatedStorage:WaitForChild("ShopConfig"))
@@ -333,7 +339,15 @@ RunService:BindToRenderStep("GrappleCam", Enum.RenderPriority.Camera.Value + 2, 
 	local goal = cam.goal()
 	if not goal then return end
 	cam.cf = if cam.direct then goal else cam.cf:Lerp(goal, 1 - math.exp(-dt * cam.rate))
-	camera.CFrame = cam.cf
+	-- shake (rock slide rumble + boulder hits) on top, never smoothed away and never kept in cam.cf
+	local s = if cam.shake then cam.shake() else 0
+	if s > 0.01 then
+		local t = os.clock() * 23
+		camera.CFrame = cam.cf * CFrame.new(math.noise(t, 1.7) * 2 * s, math.noise(t, 5.3) * 2 * s, 0)
+			* CFrame.Angles(math.noise(t, 9.1) * 0.025 * s, math.noise(t, 13.7) * 0.025 * s, 0)
+	else
+		camera.CFrame = cam.cf
+	end
 end)
 -- an eased move from the camera's current spot to goalFn() (which may move) over dur seconds, then goalFn() as is
 -- (stays direct until the next phase sets its own goal)
@@ -374,7 +388,7 @@ local function camEnd(face: Vector3)
 	task.wait(Climb.Camera.OUT)
 	local g = home()
 	if g then camera.CFrame = g end
-	cam.on, cam.goal, cam.direct = false, nil, false
+	cam.on, cam.goal, cam.direct, cam.shake = false, nil, false, nil
 	camera.CameraType = Enum.CameraType.Custom
 end
 local camRay = RaycastParams.new()
@@ -552,7 +566,7 @@ local function finish(restoreCam: boolean?)
 	lock(false)
 	SceneDeclutter.Stop("Grapple") -- HUD, critters, bugs, decor and tags come back (no-op if never hidden)
 	ClearView.Stop("Grapple")
-	cam.direct = false
+	cam.direct, cam.shake = false, nil
 	if cam.on then
 		cam.on, cam.goal = false, nil
 		camera.CameraType = Enum.CameraType.Custom
@@ -724,61 +738,22 @@ local function climb(c)
 	camEnd(inward)
 end
 
-local function miss(c)
-	local char, root, hum = charParts()
-	if not char then return end
-	local g = c.g
-	local anchor = g.anchor.Position
-	local outward = flat(anchor - g.landing.Position)
-	local start = root.Position
-	local face = flat(anchor - start)
-	local slap = anchor - UP * 3 + outward * 0.4
-	local tongue = newTongue(player)
-	local lookPitch = math.clamp(math.atan2(anchor.Y - start.Y, flatDist(anchor, start)), 0.2, 0.75)
-	hum.PlatformStand = true
-	local function put(pitch, yaw)
-		root.CFrame = CFrame.lookAt(start, start + face) * CFrame.Angles(0, yaw or 0, 0) * CFrame.Angles(pitch, 0, 0)
-		root.AssemblyLinearVelocity = Vector3.zero
-	end
-	local body = ReactiveBody.new(char)
-	activeBody = body
-	body:Set(POSE.Crouch)
-	body:Blend(1, 10)
-	play(A.LookUp, function(a) put(lookPitch * outQuad(a)) end)
-	Sfx.Play("Thwip", 0.8)
-	body:Set(POSE.Reach)
-	play(A.Shoot, function(a)
-		put(lookPitch)
-		local m = mouthOf(char) or start
-		tongue:Draw(m, m:Lerp(slap, outQuad(a)), TONGUE_W, 0.15, os.clock())
-	end)
-	-- slap! on the rock, it droops and slides off
-	Sfx.Play("Fail")
-	FxLayers.Burst(slap, { color = ROCK, size = 1.6, dir = outward + UP * 0.3, normal = outward, count = 0.7, light = false })
-	popResult("MISSED!", Color3.fromRGB(255, 120, 120))
-	body:Set(POSE.Stagger) -- the slap jolts back through the body
-	play(0.35, function(a)
-		local m = mouthOf(char) or start
-		tongue:Draw(m, slap - UP * 2.2 * a * a + outward * 0.6 * a, TONGUE_W, 0.15 + 0.35 * a, os.clock())
-		put(lookPitch * (1 - a), math.sin(a * math.pi * 4) * 0.12 * (1 - a))
-	end)
-	local droop = slap - UP * 2.2 + outward * 0.6
-	play(0.18, function(a)
-		local m = mouthOf(char) or start
-		tongue:Draw(m, droop:Lerp(m, a), TONGUE_W, 0.2 * (1 - a), os.clock())
-		put(0)
-	end)
-	tongue:Destroy()
-	hum.PlatformStand = false
-	body:Release(0.3)
-	camEnd(face)
-end
-
----------------------------------------------------------------- rock slide (islet routes)
+---------------------------------------------------------------- rock slide (islet routes) + falling rocks (hill misses)
 -- Owner: "if you fail one of the 3 grapples ... a rock slide that will come down and knock you back to the old island
 -- ... have an animation of the character like kind of falling, and then move them back".
+-- 2026-12-16c owner: "make the rockslide animation longer when falling, have bigger rocks and debrie": three sizes
+-- (big boulders 5-8 studs that bounce on your ledge with a dust cloud + a pebble spray, medium rocks 2-3.5, small
+-- debris 0.5-1.2), dust clouds, a camera kick when a boulder hits you, and you fall down the gap with them for longer.
+-- A missed hill ledge (Garden, island hills) gets a small fall of rocks down the cliff in front of you (you stay).
+-- Cheap + client-side only: anchored, no collide / query / touch, all moved by ONE Heartbeat loop (BulkMoveTo); stud
+-- debris parts are pooled, kit rocks destroyed when done; never more than Climb.SlideRocks.MAX alive.
 -- Rocks: ReplicatedStorage.GrappleRockSlide (copied by GrappleService from ServerStorage.GrappleIsletKit.RockSlide,
--- the Blender debris kit) or plain stud rocks if it isn't there. They tumble off the islet's lip in an arc at `aim`.
+-- the Blender debris kit) or plain stud rocks if it isn't there.
+local RK = Climb.SlideRocks
+local ROCK_DARK = Color3.fromRGB(96, 84, 74)
+local rockFolder = Instance.new("Folder")
+rockFolder.Name = "GrappleRockFx"
+rockFolder.Parent = workspace
 local rockKit = nil
 local rockTheme: string? = nil -- the route's kit theme (Grass / Snow / Sand / Fantasy) for the slide being played
 local function rockTemplate(): Instance?
@@ -795,8 +770,20 @@ local function rockTemplate(): Instance?
 	for _, x in from:GetChildren() do if x:IsA("Model") or x:IsA("BasePart") then table.insert(list, x) end end
 	return if #list > 0 then list[math.random(1, #list)] else nil
 end
-local function newRock(size: number): (Instance, (CFrame) -> ())
-	local tpl = rockTemplate()
+local live = {} -- rocks in the air: { obj, part?, pooled?, t0, life, at(a, t) -> (CFrame, scale?), hits = { { a, fn } } }
+local partPool = {}
+local driver: RBXScriptConnection? = nil
+local function freeRock(r)
+	if r.pooled and r.part.Parent then
+		r.part.Parent = nil
+		if #partPool < RK.MAX then table.insert(partPool, r.part) else r.part:Destroy() end
+	else
+		r.obj:Destroy()
+	end
+end
+-- a rock `size` studs across: a kit piece (boulders + medium rocks) or a pooled stud rock (debris, or no kit)
+local function newRock(size: number, debris: boolean?)
+	local tpl = if debris then nil else rockTemplate()
 	if tpl and (tpl:IsA("Model") or tpl:IsA("BasePart")) then
 		local r = tpl:Clone()
 		for _, d in r:GetDescendants() do
@@ -805,52 +792,343 @@ local function newRock(size: number): (Instance, (CFrame) -> ())
 		if r:IsA("BasePart") then
 			r.Anchored, r.CanCollide, r.CanQuery, r.CanTouch = true, false, false, false
 			r.Size = r.Size * (size / math.max(r.Size.X, r.Size.Y, r.Size.Z))
-			r.Parent = tongueFolder
-			return r, function(cf) r.CFrame = cf end
+			r.Parent = rockFolder
+			return { obj = r, part = r }
 		end
 		pcall(function() r:ScaleTo(r:GetScale() * size / math.max(r:GetExtentsSize().X, 0.5)) end)
-		r.Parent = tongueFolder
-		return r, function(cf) r:PivotTo(cf) end
+		r.Parent = rockFolder
+		return { obj = r }
 	end
-	local p = Instance.new("Part")
-	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
-	p.Material = Enum.Material.Slate
-	p.Color = ROCK:Lerp(Color3.fromRGB(96, 84, 74), math.random())
-	p.Size = Vector3.new(size, size * (0.7 + math.random() * 0.4), size * (0.8 + math.random() * 0.4))
-	p.Parent = tongueFolder
-	return p, function(cf) p.CFrame = cf end
+	local p = table.remove(partPool)
+	if not p then
+		p = Instance.new("Part")
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+		p.Material = Enum.Material.Slate
+		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+	end
+	p.Color = ROCK:Lerp(ROCK_DARK, math.random())
+	p.Size = Vector3.new(size, size * (0.6 + math.random() * 0.4), size * (0.7 + math.random() * 0.5))
+	p.CastShadow = size > 1.5
+	p.Parent = rockFolder
+	return { obj = p, part = p, pooled = true }
 end
--- n rocks from `lip` (the islet top edge) tumbling down past `aim` over `dur` s (non-blocking); dust where they go over
-local function rockSlide(lip: Vector3, outward: Vector3, aim: Vector3, n: number, dur: number, delayEach: number?)
-	local side = outward:Cross(UP).Unit
-	FxLayers.Burst(lip, { color = Color3.fromRGB(170, 150, 120), size = 3, dir = outward + UP * 0.5, normal = outward, count = 1, light = false })
-	for i = 1, n do
-		task.delay((i - 1) * (delayEach or 0.06), function()
-			local size = 1.2 + math.random() * 2.4
-			local rock, put = newRock(size)
-			local from = lip + side * (math.random() * 8 - 4) + UP * (0.5 + math.random())
-			local to = aim + side * (math.random() * 5 - 2.5) - UP * (10 + math.random() * 14) + outward * (4 + math.random() * 6)
-			local ctrl = from + outward * (3 + math.random() * 3) + UP * (1 + math.random() * 2)
-			local spin = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 18
-			local t0 = os.clock()
-			local life = dur * (0.85 + math.random() * 0.3)
-			local conn
-			conn = RunService.Heartbeat:Connect(function()
-				local a = (os.clock() - t0) / life
-				if a >= 1 or not rock.Parent then
-					conn:Disconnect()
-					rock:Destroy()
-					return
-				end
-				local e = a * a -- falls faster and faster
-				local t = os.clock() - t0
-				put(CFrame.new(bezier(from, ctrl, to, e)) * CFrame.Angles(spin.X * t, spin.Y * t, spin.Z * t))
-			end)
-		end)
+local function stepRocks()
+	local now = os.clock()
+	local parts, cfs = {}, {}
+	for i = #live, 1, -1 do
+		local r = live[i]
+		local a = (now - r.t0) / r.life
+		if a >= 1 or not r.obj.Parent then
+			live[i] = live[#live]
+			live[#live] = nil
+			freeRock(r)
+			continue
+		end
+		while r.hits[1] and a >= r.hits[1].a do
+			local h = table.remove(r.hits, 1)
+			task.spawn(pcall, h.fn)
+		end
+		local cf, s = r.at(a, now - r.t0)
+		if s and s ~= r.s then
+			r.s = s
+			if r.part then r.part.Size = r.size0 * s else pcall(r.obj.ScaleTo, r.obj, r.scale0 * s) end
+		end
+		if r.part then
+			parts[#parts + 1] = r.part
+			cfs[#cfs + 1] = cf
+		else
+			r.obj:PivotTo(cf)
+		end
 	end
+	if #parts > 0 then workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged) end
+	if #live == 0 and driver then
+		driver:Disconnect()
+		driver = nil
+	end
+end
+-- r = newRock(...) + life + at(a, t) (+ hits): off it goes (or straight back to the pool when there are too many)
+local function launch(r): boolean
+	if #live >= RK.MAX then freeRock(r) return false end
+	r.t0 = os.clock()
+	r.hits = r.hits or {}
+	if r.part then r.size0 = r.part.Size else r.scale0 = r.obj:GetScale() end
+	local cf0 = r.at(0, 0)
+	r.obj:PivotTo(cf0)
+	table.insert(live, r)
+	if not driver then driver = RunService.Heartbeat:Connect(stepRocks) end
+	return true
+end
+local function randomSpin(k: number): Vector3
+	return Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * k
+end
+-- a CFrame at `at` whose top faces `dir` (particle emitters shoot out of the top)
+local function upTo(at: Vector3, dir: Vector3): CFrame
+	local d = if dir.Magnitude > 1e-3 then dir.Unit else UP
+	if math.abs(d.Y) > 0.97 then return if d.Y > 0 then CFrame.new(at) else CFrame.new(at) * CFrame.Angles(math.pi, 0, 0) end
+	return CFrame.lookAt(at, at + d) * CFrame.Angles(-math.pi / 2, 0, 0)
+end
+-- dust cloud (rolls out, rises, fades) + grit (small dark specks that fly out and drop) at `at`; cleaned up by Debris
+local KP = NumberSequenceKeypoint.new
+local dustTpl, gritTpl
+local function puff(at: Vector3, size: number, dir: Vector3?, grit: number?)
+	if not dustTpl then
+		dustTpl = Instance.new("ParticleEmitter")
+		dustTpl.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		dustTpl.Color = ColorSequence.new(Color3.fromRGB(224, 210, 184), Color3.fromRGB(158, 140, 114))
+		dustTpl.Transparency = NumberSequence.new({ KP(0, 0.15), KP(0.5, 0.45), KP(1, 1) })
+		dustTpl.Lifetime = NumberRange.new(1.4, 2.6)
+		dustTpl.SpreadAngle = Vector2.new(80, 80)
+		dustTpl.Drag = 2.2
+		dustTpl.Rotation = NumberRange.new(0, 360)
+		dustTpl.RotSpeed = NumberRange.new(-40, 40)
+		dustTpl.LightInfluence = 0.6
+		dustTpl.Rate = 0
+		dustTpl.EmissionDirection = Enum.NormalId.Top
+		gritTpl = dustTpl:Clone()
+		gritTpl.Color = ColorSequence.new(Color3.fromRGB(112, 98, 84), Color3.fromRGB(68, 58, 50))
+		gritTpl.Transparency = NumberSequence.new({ KP(0, 0), KP(0.8, 0), KP(1, 1) })
+		gritTpl.Size = NumberSequence.new({ KP(0, 0.5), KP(1, 0.3) })
+		gritTpl.Lifetime = NumberRange.new(0.7, 1.3)
+		gritTpl.Speed = NumberRange.new(14, 30)
+		gritTpl.SpreadAngle = Vector2.new(55, 55)
+		gritTpl.Acceleration = Vector3.new(0, -80, 0)
+		gritTpl.Drag = 0.4
+		gritTpl.RotSpeed = NumberRange.new(-300, 300)
+		gritTpl.LightInfluence = 1
+	end
+	local att = Instance.new("Attachment")
+	att.Name = "RockDust"
+	att.Parent = workspace.Terrain
+	att.WorldCFrame = upTo(at, dir or UP)
+	local dust = dustTpl:Clone()
+	dust.Size = NumberSequence.new({ KP(0, size * 0.35), KP(1, size * 1.25) })
+	dust.Speed = NumberRange.new(size * 0.8, size * 2)
+	dust.Acceleration = Vector3.new(0, size * 0.25, 0)
+	dust.Parent = att
+	dust:Emit(math.clamp(math.floor(size * 2.2), 4, 18))
+	if (grit or 0) > 0 then
+		local g = gritTpl:Clone()
+		g.Parent = att
+		g:Emit(grit)
+	end
+	Debris:AddItem(att, 3)
+end
+-- n pebbles (pooled stud bits) thrown out from `at` along `dir`, falling under gravity
+local function spray(at: Vector3, dir: Vector3, n: number)
+	local d = if dir.Magnitude > 1e-3 then dir.Unit else UP
+	for _ = 1, n do
+		local r = newRock(0.35 + math.random() * 0.45, true)
+		local v = (d * (0.6 + math.random() * 0.6) + UP * (0.6 + math.random() * 0.8)
+			+ Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 1.4) * (10 + math.random() * 10)
+		local spin = randomSpin(24)
+		r.life = 0.9 + math.random() * 0.5
+		r.at = function(_, t)
+			return CFrame.new(at + v * t - UP * (40 * t * t)) * CFrame.Angles(spin.X * t, spin.Y * t, spin.Z * t)
+		end
+		launch(r)
+	end
+end
+local groundRay = RaycastParams.new()
+groundRay.FilterType = Enum.RaycastFilterType.Exclude
+local function groundIgnore()
+	local list = { rockFolder, tongueFolder }
+	for _, p in Players:GetPlayers() do if p.Character then table.insert(list, p.Character) end end
+	groundRay.FilterDescendantsInstances = list
+end
+-- the ground height at `pos` near height `y` (visible ground only; `y` if there's none)
+local function groundAt(pos: Vector3, y: number): number
+	local hit = workspace:Raycast(Vector3.new(pos.X, y + 6, pos.Z), Vector3.new(0, -14, 0), groundRay)
+	if hit and (hit.Instance:IsA("Terrain") or (hit.Instance :: BasePart).Transparency < 0.9) then return hit.Position.Y end
+	return y
+end
+-- where your ledge ends going `dir` from `from` (feet at `feetY`): the edge over the gap (nil = none within 30 studs)
+local function ledgeEdge(from: Vector3, dir: Vector3, feetY: number): Vector3?
+	groundIgnore()
+	for d = 2, 30, 2 do
+		local p = from + dir * d
+		if not workspace:Raycast(Vector3.new(p.X, feetY + 3, p.Z), Vector3.new(0, -8, 0), groundRay) then
+			return Vector3.new(p.X, feetY, p.Z) - dir
+		end
+	end
+	return nil
+end
+-- the first visible ground under `at` (the floor of the gap, if it has one within 120 studs)
+local function floorUnder(at: Vector3): number?
+	local hit = workspace:Raycast(at, Vector3.new(0, -120, 0), groundRay)
+	return hit and hit.Position.Y
+end
+
+-- one wave of rocks, non-blocking. o = {
+--   big, mid, small = how many of each size, dur = s until the first rock reaches `aim`, stagger = s between rocks,
+--   atYou = { big, mid, small } share of each size that comes at `aim` (the rest falls straight down the gap),
+--   edge = your ledge's edge (rocks that hit your ledge go on over it), down = deep in the gap, floor = y of the gap's
+--   floor (rocks stop there), ground = y (a hill miss: rocks land on the ground in front of the cliff and crumble away,
+--   never closer than 4 studs to `aim`), hit = fn() when the first boulder reaches `aim`, kick = fn(studs) camera kick }
+local function rockSlide(lip: Vector3, outward: Vector3, aim: Vector3, o)
+	groundIgnore()
+	local side = outward:Cross(UP)
+	side = if side.Magnitude > 1e-3 then side.Unit else Vector3.xAxis
+	local dur = o.dur or 0.6
+	local down = o.down or (aim - UP * 30 + outward * 6)
+	local share = o.atYou or { big = 1, mid = 0.5, small = 0.3 }
+	puff(lip, 4 + (o.big or 0), outward + UP * 0.6, 8)
+	local function one(kind: string, i: number)
+		local size = if kind == "big" then 5 + math.random() * 3 elseif kind == "mid" then 2 + math.random() * 1.5
+			else 0.5 + math.random() * 0.7
+		local r = newRock(size, kind == "small")
+		local from = lip + side * (math.random() * 10 - 5) + UP * (size * 0.4 + math.random()) - outward * (size * 0.3)
+		local spin = randomSpin(if kind == "big" then 5 elseif kind == "mid" then 10 else 18)
+		local function turn(t) return CFrame.Angles(spin.X * t, spin.Y * t, spin.Z * t) end
+		local first = kind == "big" and i == 1
+		local fallT = if first then dur else dur * (0.85 + math.random() * 0.4)
+		if o.ground then
+			-- a hill miss: tips over the lip, drops down the face, a hop on the ground, then it crumbles away
+			local reach = math.max(0.5, flatDist(lip, aim) - 5.5)
+			local land = Vector3.new(lip.X, o.ground, lip.Z) + outward * (1.5 + math.random() * reach) + side * (math.random() * 12 - 6)
+			land = Vector3.new(land.X, groundAt(land, o.ground) + size * 0.4, land.Z)
+			local ctrl = from + outward * (1.5 + math.random() * 2)
+			local hop = land + outward * (size * 0.4 + math.random() * 1.5)
+			r.life = fallT + 0.9
+			local f1 = fallT / r.life
+			r.at = function(a, t)
+				if a < f1 then
+					local u = a / f1
+					return CFrame.new(bezier(from, ctrl, land, u * u)) * turn(t)
+				end
+				local u = (a - f1) / (1 - f1)
+				local hu = math.min(1, u * 2.5)
+				local p = land:Lerp(hop, outQuad(hu)) + UP * (math.sin(hu * math.pi) * size * 0.25)
+				return CFrame.new(p) * turn(fallT + (t - fallT) * 0.3), if u > 0.45 then math.max(0.05, 1 - (u - 0.45) / 0.55) else nil
+			end
+			if kind ~= "small" then
+				r.hits = { { a = f1, fn = function()
+					puff(land - UP * size * 0.4, size, UP, if kind == "big" then 14 else 5)
+					if kind == "big" then
+						spray(land, outward, 6)
+						if o.kick then o.kick(0.35) end
+					end
+				end } }
+			end
+		elseif math.random() < (share[kind] or 0) then
+			-- at you: across onto your ledge (a boulder bounces there: dust, pebbles, kick), then on over the edge with you
+			local spread = if first then 0 elseif kind == "big" then 4 else 6
+			local hitAt = aim + side * ((math.random() * 2 - 1) * spread) + outward * (math.random() * 3 - 1) + UP * (size * 0.2)
+			local bottom = down + side * (math.random() * 14 - 7) - UP * (math.random() * 12)
+			if o.floor then bottom = Vector3.new(bottom.X, math.max(bottom.Y, o.floor + size * 0.4), bottom.Z) end
+			local ctrl1 = from + outward * (2 + math.random() * 3) + UP * (1 + math.random() * 2)
+			local ctrl2 = if o.edge then hitAt:Lerp(o.edge, 0.6) + UP * (4 + size * 0.3) else hitAt + UP * 2 - outward * 2
+			local downT = 1.1 + math.random() * 0.5
+			r.life = fallT + downT
+			local f1 = fallT / r.life
+			r.at = function(a, t)
+				if a < f1 then
+					local u = a / f1
+					return CFrame.new(bezier(from, ctrl1, hitAt, u * u * 0.6 + u * 0.4)) * turn(t)
+				end
+				local u = (a - f1) / (1 - f1)
+				return CFrame.new(bezier(hitAt, ctrl2, bottom, u * u * 0.5 + u * 0.5)) * turn(t), if u > 0.85 then math.max(0.05, (1 - u) / 0.15) else nil
+			end
+			if kind ~= "small" then
+				r.hits = { { a = f1, fn = function()
+					puff(hitAt - UP * size * 0.3, size * (if kind == "big" then 1.2 else 0.7), UP + outward * 0.3, if kind == "big" then 16 else 6)
+					if kind == "big" then
+						spray(hitAt, -outward, 7)
+						if first and o.hit then o.hit() end
+						if o.kick then o.kick(if first then RK.KICK else 0.45) end
+					end
+				end } }
+			end
+		else
+			-- straight down the face of the cliff into the gap
+			local bottom = down + side * (math.random() * 16 - 8) - outward * (math.random() * 4) - UP * (math.random() * 14)
+			if o.floor then bottom = Vector3.new(bottom.X, math.max(bottom.Y, o.floor + size * 0.4), bottom.Z) end
+			local ctrl = from + outward * (2 + math.random() * 4) + UP * (0.5 + math.random() * 1.5)
+			r.life = fallT + 0.9 + math.random() * 0.5
+			r.at = function(a, t)
+				return CFrame.new(bezier(from, ctrl, bottom, a * a)) * turn(t), if a > 0.85 then math.max(0.05, (1 - a) / 0.15) else nil
+			end
+		end
+		launch(r)
+	end
+	-- boulders first in line (the first one is the one that hits you), then the rest at random through the wave
+	for i = 1, o.big or 0 do
+		if i == 1 then one("big", 1) else task.delay((i - 1) * 0.12 + math.random() * 0.1, one, "big", i) end
+	end
+	local rest = (o.mid or 0) + (o.small or 0)
+	local span = math.max(o.stagger or 0.05, 0.01) * rest
+	for i = 1, o.mid or 0 do task.delay(math.random() * span, one, "mid", i) end
+	for i = 1, o.small or 0 do task.delay(math.random() * span, one, "small", i) end
+end
+
+local function miss(c)
+	local char, root, hum = charParts()
+	if not char then return end
+	local g = c.g
+	local anchor = g.anchor.Position
+	local outward = flat(anchor - g.landing.Position)
+	local start = root.Position
+	local face = flat(anchor - start)
+	local slap = anchor - UP * 3 + outward * 0.4
+	local tongue = newTongue(player)
+	local lookPitch = math.clamp(math.atan2(anchor.Y - start.Y, flatDist(anchor, start)), 0.2, 0.75)
+	hum.PlatformStand = true
+	local function put(pitch, yaw)
+		root.CFrame = CFrame.lookAt(start, start + face) * CFrame.Angles(0, yaw or 0, 0) * CFrame.Angles(pitch, 0, 0)
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+	-- camera kick when a boulder lands (2026-12-16c)
+	local kickAmt, kickAt = 0, 0
+	cam.shake = function() return kickAmt * math.exp(-(os.clock() - kickAt) * 6) end
+	local function kick(n: number)
+		local now = os.clock()
+		kickAmt, kickAt = math.max(kickAmt * math.exp(-(now - kickAt) * 6), n), now
+	end
+	local body = ReactiveBody.new(char)
+	activeBody = body
+	body:Set(POSE.Crouch)
+	body:Blend(1, 10)
+	play(A.LookUp, function(a) put(lookPitch * outQuad(a)) end)
+	Sfx.Play("Thwip", 0.8)
+	body:Set(POSE.Reach)
+	play(A.Shoot, function(a)
+		put(lookPitch)
+		local m = mouthOf(char) or start
+		tongue:Draw(m, m:Lerp(slap, outQuad(a)), TONGUE_W, 0.15, os.clock())
+	end)
+	-- slap! on the rock, it droops and slides off, and the slap shakes rocks loose down the cliff (2026-12-16c)
+	Sfx.Play("Fail")
+	FxLayers.Burst(slap, { color = ROCK, size = 1.6, dir = outward + UP * 0.3, normal = outward, count = 0.7, light = false })
+	popResult("MISSED!", Color3.fromRGB(255, 120, 120))
+	local lip = Vector3.new(anchor.X, topOf(g.landing).Y + 0.5, anchor.Z) - outward * 1.5
+	local M = RK.Miss
+	rockSlide(lip, outward, start, { big = M.Big, mid = M.Mid, small = M.Small, dur = 0.75, stagger = 0.04,
+		ground = start.Y - standOffset(root, hum), kick = kick })
+	body:Set(POSE.Stagger) -- the slap jolts back through the body
+	play(0.35, function(a)
+		local m = mouthOf(char) or start
+		tongue:Draw(m, slap - UP * 2.2 * a * a + outward * 0.6 * a, TONGUE_W, 0.15 + 0.35 * a, os.clock())
+		put(lookPitch * (1 - a), math.sin(a * math.pi * 4) * 0.12 * (1 - a))
+	end)
+	local droop = slap - UP * 2.2 + outward * 0.6
+	play(0.18, function(a)
+		local m = mouthOf(char) or start
+		tongue:Draw(m, droop:Lerp(m, a), TONGUE_W, 0.2 * (1 - a), os.clock())
+		put(0)
+	end)
+	tongue:Destroy()
+	-- arms up while the rocks come down in front of you
+	body:Set(POSE.Shield)
+	play(0.45, function(a) put(-0.12 * math.sin(a * math.pi)) end)
+	hum.PlatformStand = false
+	body:Release(0.3)
+	camEnd(face)
 end
 
 -- the whole slide for the local player: res = the server's answer (feet = where you end up, look, slideTime)
+-- Rumble: the cliff top shakes, dust + pebbles off the lip. Shield: boulders, rocks and debris pour at you, arms up.
+-- Fall: the first boulder hits you (dust, pebbles, camera kick): you're swept off your ledge's edge and tumble down the
+-- gap with the debris for Fall s (a second boulder clips you on the way; the gap's floor, if it has one, stops you),
+-- fading out. Land: cut under the fade to your feet on the start island, thump, dust, stagger.
 local function slide(c, res)
 	local char, root, hum = charParts()
 	if not char then return end
@@ -861,8 +1139,31 @@ local function slide(c, res)
 	local outward = flat(anchor - g.landing.Position) -- from the islet out over the gap (toward us)
 	local start = root.Position
 	local face = flat(anchor - start)
+	local sideV = face:Cross(UP).Unit
 	local lookPitch = math.clamp(math.atan2(anchor.Y - start.Y, flatDist(anchor, start)), 0.2, 0.9)
 	local lip = Vector3.new(anchor.X, topOf(g.landing).Y + 0.5, anchor.Z) - outward * 2.5
+	local so = standOffset(root, hum)
+	local feetY = start.Y - so
+	-- where you fall: off your ledge's edge into the gap (half way to the next islet's face), down to its floor if any
+	local edge = ledgeEdge(start, face, feetY)
+	local xEnd = -12 -- (no gap in front: knocked back, as before)
+	local floorY = nil
+	if edge then
+		local dE = flatDist(start, edge)
+		xEnd = math.clamp((dE + flatDist(start, anchor) - 2) / 2, dE + 2, dE + 5)
+		floorY = floorUnder(Vector3.new(start.X, feetY - 2, start.Z) + face * xEnd)
+	end
+	local down = Vector3.new(start.X, feetY, start.Z) + face * xEnd - UP * 45
+	if floorY then down = Vector3.new(down.X, math.max(down.Y, floorY + 1), down.Z) end
+	local VY, GRAV, TERM = 15, 42, -28
+	local tTerm = (VY - TERM) / GRAV
+	local function fallAt(t: number): Vector3 -- where the frog is t s into the fall
+		local tt = math.min(t, tTerm)
+		local y = VY * tt - 0.5 * GRAV * tt * tt + TERM * math.max(0, t - tTerm)
+		local p = start + face * (xEnd * outQuad(math.min(1, t / 0.9))) + UP * y + sideV * (math.sin(t * 2.2) * 1.2)
+		if floorY then p = Vector3.new(p.X, math.max(p.Y, floorY + so), p.Z) end
+		return p
+	end
 	local tongue = newTongue(player)
 	local body = ReactiveBody.new(char)
 	activeBody = body
@@ -874,60 +1175,86 @@ local function slide(c, res)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 	end
-	local shake = 0
+	local shake = 0 -- the rumble (studs), plus kicks (a boulder hits)
+	local kickAmt, kickAt = 0, 0
+	local function kick(n: number)
+		local now = os.clock()
+		kickAmt, kickAt = math.max(kickAmt * math.exp(-(now - kickAt) * 6), n), now
+	end
 	local follow = Climb.Camera.FOLLOW
 	-- camera: the same wide shot (the rocks come down the islet's face in view); while you're knocked off, its aim
-	-- follows you down (2026-12-16)
+	-- follows you down (2026-12-16); the shake goes on top (2026-12-16c)
 	cam.rate, cam.direct = 9, false
-	cam.goal = function()
-		local j = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * shake
-		return shotCF(c, follow, j)
+	cam.goal = function() return shotCF(c, follow) end
+	cam.shake = function() return math.max(shake, kickAmt * math.exp(-(os.clock() - kickAt) * 6)) end
+	local W = RK
+	local function wave(n, aim, extra)
+		local o = { big = n.Big, mid = n.Mid, small = n.Small, edge = edge, down = down, floor = floorY, kick = kick }
+		for k, v in extra do o[k] = v end
+		rockSlide(lip, outward, aim, o)
 	end
 
-	-- 1) the tongue slaps the cliff, the cliff top rumbles, first pebbles
+	-- 1) the tongue slaps the cliff, the cliff top rumbles, dust and the first pebbles come off the lip
 	Sfx.Play("Thwip", 0.8)
 	Sfx.Play("Fail")
 	popResult("ROCK SLIDE!", Color3.fromRGB(255, 160, 90))
 	local slap = anchor - UP * 3 + outward * 0.4
+	local trickled = false
 	play(S.Rumble, function(a)
-		shake = 0.25 + 0.35 * a
+		shake = 0.08 + 0.12 * a
 		put(start, lookPitch, 0)
 		local m = mouthOf(char) or start
 		local r = if a < 0.5 then outQuad(a * 2) else 1 - (a - 0.5) * 2
 		if r > 0.02 then tongue:Draw(m, m:Lerp(slap, r), TONGUE_W, 0.15, os.clock()) else tongue:Hide() end
+		if a >= 0.3 and not trickled then
+			trickled = true
+			wave(W.Trickle, start, { dur = 0.7, stagger = 0.04, atYou = { big = 0, mid = 0, small = 0 } })
+		end
 	end)
 	tongue:Destroy()
-	rockSlide(lip, outward, start, 4, S.Shield + 0.35, 0.03)
-	-- 2) rocks tumble down at you: arms up over the head
+	-- 2) boulders, rocks and debris pour down at you: arms up over the head (the first boulder lands as 3 starts)
 	body:Set(POSE.Shield)
 	Sfx.Play("Pop", 0.5, 0.8)
-	rockSlide(lip, outward, start, 7, S.Shield + S.Fall * 0.6, 0.05)
+	wave(W.Wave, start + UP * 0.5, { dur = S.Shield, stagger = 0.035 })
 	play(S.Shield, function(a)
-		shake = 0.6 + 0.4 * a
+		shake = 0.2 + 0.12 * a
 		put(start - UP * 0.3 * a, lookPitch * (1 - a) - 0.2 * a, math.sin(a * 30) * 0.04)
 	end)
-	-- 3) hit! knocked off, tumbling and flailing as you fall away
+	-- 3) hit! swept off the edge, tumbling and flailing down the gap with the debris
 	Sfx.Play("Swoosh", 0.7)
 	Sfx.Play("Pop", 0.4, 1)
-	FxLayers.Burst(start + UP, { color = Color3.fromRGB(180, 160, 130), size = 3, dir = -face + UP * 0.4, normal = -face, count = 1.2, light = false })
 	body:Set(POSE.Hit)
-	local vel = -face * 16 + UP * 12
-	local pos = start
-	local spinAxis = face:Cross(UP).Unit
-	local spin = 0
+	local BONK = math.min(0.95, S.Fall * 0.45) -- the chase boulder clips you this long into the fall
+	local bonked, floored = false, false
+	wave(W.Chase, fallAt(BONK), { dur = BONK, stagger = 0.05, edge = false,
+		atYou = { big = 1, mid = 0.25, small = 0.15 }, hit = function() bonked = true end })
+	local spinAxis = Vector3.xAxis
+	local spin, spinRate = 0, 6
 	local tPrev = os.clock()
 	local t0 = tPrev
 	play(S.Fall, function(a)
 		local now = os.clock()
 		local dt = math.min(now - tPrev, 1 / 20)
 		tPrev = now
-		vel += Vector3.new(0, -70 * dt, 0)
-		pos += vel * dt
-		spin += dt * 7
-		shake = 0.6 * (1 - a)
-		follow = Climb.Camera.FOLLOW + (Climb.Camera.SLIDE_FOLLOW - Climb.Camera.FOLLOW) * math.min(1, a * 2)
-		body:Set(ReactiveBody.Mix(POSE.Hit, ReactiveBody.Flail(now - t0, 1), math.min(1, a * 3)))
-		root.CFrame = CFrame.lookAt(pos, pos + face) * CFrame.fromAxisAngle(Vector3.xAxis, -spin)
+		local t = now - t0
+		local pos = fallAt(t)
+		if bonked then
+			bonked = false
+			spinRate = 11
+			Sfx.Play("Pop", 0.35, 0.9)
+		end
+		spinRate += (5 - spinRate) * math.min(1, dt * 1.5)
+		if floorY and not floored and pos.Y <= floorY + so + 0.05 then
+			floored = true -- the gap has a floor: thump, it's where you stop
+			puff(Vector3.new(pos.X, floorY, pos.Z), 5, UP, 10)
+			kick(0.5)
+			Sfx.Play("Boing", 0.5, 0.6)
+		end
+		if not floored then spin += dt * spinRate end
+		shake = 0.25 * math.max(0, 1 - a * 2)
+		follow = Climb.Camera.FOLLOW + (Climb.Camera.SLIDE_FOLLOW - Climb.Camera.FOLLOW) * math.min(1, a / 0.4)
+		body:Set(ReactiveBody.Mix(POSE.Hit, ReactiveBody.Flail(t, 1), math.min(1, a * 3)))
+		root.CFrame = CFrame.lookAt(pos, pos + face) * CFrame.fromAxisAngle(spinAxis, -spin)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero
 		if a > 0.75 then fade((a - 0.75) / 0.25) end
@@ -935,7 +1262,6 @@ local function slide(c, res)
 	-- 4) back on the start island: thump, dust, stagger
 	local feet = res and typeof(res.feet) == "Vector3" and res.feet or start
 	local look = res and typeof(res.look) == "Vector3" and flat(res.look) or face
-	local so = standOffset(root, hum)
 	local land = feet + UP * (so + 0.1)
 	root.CFrame = CFrame.lookAt(land, land + look)
 	root.AssemblyLinearVelocity = Vector3.zero
@@ -943,19 +1269,22 @@ local function slide(c, res)
 	local sv = cam.saved
 	local camLook = if sv and sv.look then sv.look else (look * math.cos(0.35) - UP * math.sin(0.35)).Unit
 	local focus = land + UP * 1.5
-	cam.goal = nil
 	cam.cf = CFrame.lookAt(ClearView.SafeCamera(focus, focus - camLook * (if sv and sv.zoom then sv.zoom else cam.dist)), focus)
 	camera.CFrame = cam.cf
+	local landCF = cam.cf
+	cam.direct = true
+	cam.goal = function() return landCF end -- (held still; the landing thump shakes it)
 	face = look
 	fade(0, 0.3)
-	shake = 0.3
+	shake = 0
+	kick(0.5)
 	body:Set(POSE.Stagger)
 	hum.PlatformStand = false
 	hum:ChangeState(Enum.HumanoidStateType.Landed)
 	Sfx.Play("Boing", 0.7, 0.7)
-	FxLayers.Burst(feet, { color = Color3.fromRGB(190, 175, 150), size = 2.5, dir = UP, normal = UP, count = 0.8, light = false })
+	puff(feet, 4, UP, 8)
+	spray(feet + UP * 0.5, look, 5)
 	play(S.Land, function(a)
-		shake = 0.3 * (1 - a)
 		body:Set(ReactiveBody.Mix(POSE.Stagger, POSE.Rest, a))
 	end)
 	body:Release(0.3)
@@ -1145,11 +1474,19 @@ end)
 GrappleFx.OnClientEvent:Connect(function(who: Player, anchor: Vector3, hit: boolean, slap: Vector3, slid: boolean?)
 	if who == player or not who.Character then return end
 	local char = who.Character
-	if slid then -- their rock slide (cheap: just the rocks, their own client moves them)
-		local root = char:FindFirstChild("HumanoidRootPart")
-		if root and (root.Position - camera.CFrame.Position).Magnitude < 400 then
-			local outward = flat(root.Position - anchor)
-			task.delay(Climb.Slide.Rumble, rockSlide, anchor - outward * 2 + UP * 0.5, outward, root.Position, 8, Climb.Slide.Shield + 0.6, 0.05)
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if root and not hit and (root.Position - camera.CFrame.Position).Magnitude < 400 then
+		-- their rock slide / their missed hill ledge (cheap: fewer rocks, no camera shake; their own client moves them)
+		local outward = flat(root.Position - anchor)
+		if slid then
+			local O = RK.Others
+			local edge = ledgeEdge(root.Position, -outward, root.Position.Y - 3)
+			local down = (if edge then edge - outward * 4 else root.Position) - UP * 45
+			task.delay(Climb.Slide.Rumble, rockSlide, anchor - outward * 2 + UP * 0.5, outward, root.Position,
+				{ big = O.Big, mid = O.Mid, small = O.Small, dur = Climb.Slide.Shield, stagger = 0.05, edge = edge, down = down })
+		else
+			task.delay(A.LookUp + A.Shoot, rockSlide, anchor + UP * 1 - outward * 1.5, outward, root.Position,
+				{ big = 0, mid = 2, small = 6, dur = 0.75, stagger = 0.04, ground = root.Position.Y - 3 })
 		end
 	end
 	task.spawn(function()
