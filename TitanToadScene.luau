@@ -71,8 +71,8 @@ local TRACKS = {
 		{ RAISE, -0.15, "io" }, { HIGH, 1.0, "back" }, { 11.4, 0.85, "io" }, { SLAM, 1.12, "io" }, { IMPACT, -0.42, "inc" },
 		{ IMPACT + 0.12, -0.55, "out" }, { IMPACT + 0.42, -0.65, "io" }, { IMPACT + 0.6, 0.5, "out" } },
 	bf = { { 0, 0 }, { LAND, -0.2 }, { LAND + 0.09, -0.6, "out" }, { LAND + 0.7, 0, "io" }, { 3.7, 0 }, { 4.08, -0.5, "io" }, { 4.24, 0.45, "inq" }, { 5.0, 0.2, "io" }, { GRIP, 0.75, "io" },
-		{ LIFT, 0.2, "io" }, { RAISE, 0.1, "io" }, { HIGH, 0.3, "io" }, { SLAM, -0.05, "io" }, { IMPACT, 0.95, "inc" },
-		{ IMPACT + 0.42, 0, "io" } },
+		{ LIFT, 0.2, "io" }, { RAISE, 0.1, "io" }, { HIGH, 0.3, "io" }, { SLAM, -0.05, "io" }, { IMPACT, 0.55, "inc" },
+		{ IMPACT + 0.12, 0.5 }, { IMPACT + 0.32, -1, "out" }, { IMPACT + 0.6, -0.6, "io" } },
 	bp = { { 0, 14 }, { LAND - 0.2, 16 }, { LAND + 0.08, -5, "inq" }, { LAND + 0.5, 4, "io" }, { LAND + 1, 0, "io" },
 		{ 3.7, 0 }, { 4.08, 13, "io" }, { 4.26, 3, "inq" }, { 5.0, 1, "io" }, { GRIP, -9, "io" }, { GRIP + 0.2, -11, "io" },
 		{ LIFT + 0.05, 24, "back" }, { 9.6, 22, "io" }, { RAISE, 13, "io" }, { HIGH + 0.05, 45, "back" }, { 11.4, 46, "io" },
@@ -356,14 +356,14 @@ function TitanToadScene._build(ctx)
 			end)
 		end
 	end
-	local function chunks(at: Vector3, n: number, speed: number, size: number, colors: { Color3 }, mat: Enum.Material?)
+	local function chunks(at: Vector3, n: number, speed: number, size: number, colors: { Color3 }, from0: number?)
 		for i = 1, n do
 			local a = r(0, 2 * pi)
 			local v = V3(cos(a) * r(0.35, 1), r(0.8, 1.7), sin(a) * r(0.35, 1)) * speed * r(0.7, 1.15)
 			local s = V3(r(0.6, 1.2), r(0.5, 1), r(0.6, 1.2)) * size
 			local spin = V3(r(-6, 6), r(-6, 6), r(-6, 6))
-			local from = at + V3(cos(a), 0, sin(a)) * 0.5 * U
-			fx(BLOCK, colors[i % #colors + 1], mat or MATTE, r(0.8, 1.35), function(p, q, t)
+			local from = at + V3(cos(a), 0, sin(a)) * (from0 or 0.5) * U
+			fx(BLOCK, colors[i % #colors + 1], MATTE, r(0.8, 1.35), function(p, q, t)
 				p.Transparency = 0
 				p.Size = s * U * (1 - max(0, q - 0.7) / 0.3)
 				put(p, CF(from + (v * t - V3(0, 13 * t * t, 0)) * U) * ANG(spin.X * t, spin.Y * t, spin.Z * t))
@@ -627,7 +627,7 @@ function TitanToadScene._build(ctx)
 			play("Rumble", 1, 0.8)
 			local at = ROOT.Position + V3(0, 0.1 * U, 0)
 			dust(at, 26, 5, 14, 2.3, 1.3)
-			chunks(at, 20, 8, 0.42, { rockColor, dustColor, rockColor })
+			chunks(at, 20, 8, 0.42, { rockColor, dustColor, rockColor }, 5.5)
 			ring(CF(at), 4, 17, 0.5, dustColor:Lerp(GOLD, 0.5), 0.6)
 		end },
 		{ LAND + 0.22, function() dust(ROOT.Position, 12, 7, 11, 1.4, 1) end },
@@ -768,7 +768,7 @@ function TitanToadScene._build(ctx)
 		if charge > 0 and T < SLAM then
 			streakIn -= dt
 			while streakIn <= 0 do
-				streakIn += 0.05 - charge * 0.028
+				streakIn += 0.03 - charge * 0.017
 				local a, b = r(0, 2 * pi), r(-0.7, 0.9)
 				local d = V3(cos(a) * cos(b), sin(b), sin(a) * cos(b))
 				local far, len = r(6, 10), r(1.4, 2.8)
@@ -777,7 +777,7 @@ function TitanToadScene._build(ctx)
 					local e = q * q
 					local dist = (far * (1 - e) + 0.8 * e) * U
 					local l = len * (0.3 + q) * (1 - q * 0.6) * U
-					p.Size = V3(0.11 * U, 0.11 * U, l)
+					p.Size = V3(0.17 * U, 0.17 * U, l)
 					p.Transparency = clamp(0.9 - q * 1.4, 0, 1)
 					put(p, CFrame.lookAt(mid + d * dist, mid) * CF(0, 0, l / 2))
 				end)
