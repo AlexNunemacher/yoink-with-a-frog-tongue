@@ -28,6 +28,7 @@ local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema"))
 local FxLayers = require(ReplicatedStorage:WaitForChild("FxLayers"))
 local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
 local ReactiveBody = require(ReplicatedStorage:WaitForChild("ReactiveBody")) -- 2026-12-15: the body reacts (grapple + rock slide)
+local Notify = require(ReplicatedStorage:WaitForChild("Notify")) -- 2026-12-15: pop-ups wait for the grapple / rock slide
 local POSE = ReactiveBody.Poses
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local GrappleRF = remotes:WaitForChild("Grapple")
@@ -340,6 +341,7 @@ local function lock(on: boolean)
 	end
 	if hum then hum.AutoRotate = not on end
 	player:SetAttribute("GrappleUI", if on then true else nil)
+	Notify.SetHold("Grapple", on) -- ring, climb, miss and rock slide: no "YOU CAN NOW BUY" / banners on top
 end
 
 local function finish()

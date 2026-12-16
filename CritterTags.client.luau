@@ -45,6 +45,27 @@ local function line(parent, size: number, order: number)
 	return t
 end
 
+-- 2026-12-15: where the tag goes. StudsOffsetWorldSpace from the adornee up to the top of the model's bounding box
+-- (world up, so a turned model still counts right) + a margin that grows a little with its size (2.2 studs on a
+-- duckling, 5.5 on a Giant / Titanic). Huge critters can be read from further away (their tag is high up).
+-- It only moves up at once; it comes down only for a real change (no jitter from flapping wings or a hop).
+local function place(m: Model, bb: BillboardGui)
+	local adornee = bb.Adornee
+	if not (m.Parent and adornee and adornee.Parent and adornee:IsA("BasePart")) then return end
+	local ok, cf, size = pcall(m.GetBoundingBox, m)
+	if not ok then return end
+	local halfY = math.abs(cf.XVector.Y) * size.X / 2 + math.abs(cf.YVector.Y) * size.Y / 2 + math.abs(cf.ZVector.Y) * size.Z / 2
+	local h = halfY * 2
+	local margin = math.clamp(1.5 + h * 0.08, 2.2, 5.5)
+	local y = cf.Position.Y + halfY - adornee.Position.Y + margin
+	local cur = bb.StudsOffsetWorldSpace.Y
+	if bb:GetAttribute("Placed") == nil or y > cur + 0.3 or y < cur - 1.2 then
+		bb.StudsOffsetWorldSpace = Vector3.new(0, y, 0)
+		bb:SetAttribute("Placed", true)
+	end
+	bb.MaxDistance = MAX_DISTANCE + math.min(h * 1.2, 90)
+end
+
 local function build(m: Instance)
 	if not m:IsA("Model") or tags[m] then return end
 	local kind = m:GetAttribute("Kind")
@@ -58,10 +79,13 @@ local function build(m: Instance)
 	bb.Adornee = adornee
 	bb.AlwaysOnTop = false
 	bb.LightInfluence = 0
-	bb.MaxDistance = MAX_DISTANCE
 	bb.Size = UDim2.fromOffset(200, 80)
-	local height = (m:GetExtentsSize().Y) / 2 + 1.6
-	bb.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
+	-- 2026-12-15 (owner: "have the rarity sit further above the creature"): the tag's BOTTOM edge sits a margin above
+	-- the top of the critter's real bounding box (it was half the model's height over its Body part, and the Body is
+	-- low in snails, bunnies and ladybugs, so the word sat in their head). place() re-checks it every 2 s.
+	bb.SizeOffset = Vector2.new(0, 0.5)
+	place(m :: Model, bb)
+	task.delay(0.6, place, m, bb) -- streamed / scaled just after the tag was made
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
@@ -134,8 +158,8 @@ for _, m in CollectionService:GetTagged("CritterTag") do task.spawn(build, m) en
 task.spawn(function()
 	while true do
 		task.wait(2)
-		for m in tags do
-			if not m.Parent then drop(m) end
+		for m, bb in tags do
+			if not m.Parent then drop(m) else place(m, bb) end -- 2026-12-15: follows growing / rescaled critters
 		end
 		-- session 32: critters whose parts hadn't streamed in yet get their tag now
 		for _, m in CollectionService:GetTagged("CritterTag") do

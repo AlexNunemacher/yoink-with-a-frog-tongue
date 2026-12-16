@@ -80,8 +80,15 @@ toastStroke.Transparency = 1
 toastStroke.Parent = toast
 toast.Parent = toastGui
 local token = 0
+-- 2026-12-15: drawn directly (it answers your click), but never on top of a scene (tongue, catch, hatch, grapple,
+-- unlock show): then it waits its turn in Notify
+local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
 local function showToast(msg: string?, color: Color3)
 	if not msg or msg == "" then return end
+	if Notify.Busy() then
+		Notify.PushShow(function() showToast(msg, color); return 2.8 end, "Toast:" .. msg)
+		return
+	end
 	token += 1
 	local my = token
 	toastGui.Enabled = true

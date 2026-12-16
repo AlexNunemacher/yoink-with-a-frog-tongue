@@ -288,6 +288,11 @@ local function banner(text: string, color: Color3?, waiting: number?): number
 	return stay + 0.22
 end
 Notify.SetBannerRenderer(banner)
+-- 2026-12-15 (owner: "make it so the you can now buy notifications cant pop up doing animations or captures"): banners
+-- already on screen when a scene starts (tongue out, tug, hatch, gym camera, grapple / rock slide, unlock show) hide
+-- until it's over; new ones wait in Notify's queue anyway
+Notify.HoldChanged:Connect(function(on) bannerList.Visible = not on end)
+bannerList.Visible = not Notify.Held()
 -- the "Fail" blip (was played by MovementClient the moment the Notice arrived) now plays when the banner shows;
 -- 2026-12-15: only for refusals, good news pops
 remotes:WaitForChild("Notice").OnClientEvent:Connect(function(text)
@@ -400,11 +405,23 @@ local function dropdown(icon, name, price, onBuy)
 end
 -- 2026-12-15: queued in Notify; it shows when its turn comes and holds the queue until it slides away
 -- (checkUpgrades only queues it once Welcome Back is closed, so an open Welcome Back never blocks the banners)
+-- 2026-12-15: if a scene starts while it is open (you yoink, grapple...), it slides away at once and queues again,
+-- so it shows in full after the scene instead of sitting on top of it
 local function queueDropdown(key, icon, name, price, onBuy)
 	Notify.PushShow(function()
 		local f = dropdown(icon, name, price, onBuy)
 		local t0 = os.clock()
-		while f.Parent and os.clock() - t0 < 8 do task.wait(0.1) end
+		local bumped = false
+		while f.Parent and os.clock() - t0 < 8 do
+			if Notify.Held() then
+				bumped = true
+				f:Destroy()
+				break
+			end
+			task.wait(0.05)
+		end
+		if dropOpen == f then dropOpen = nil end
+		if bumped then task.defer(queueDropdown, key, icon, name, price, onBuy) end
 		return nil
 	end, "Upgrade:" .. key)
 end

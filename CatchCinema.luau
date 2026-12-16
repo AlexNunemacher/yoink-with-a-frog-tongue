@@ -197,8 +197,13 @@ local function lockCamera(getTarget)
 		local eyeY = math.clamp(focus.Y, a.Y, a.Y + 6) + 1.5
 		local back = a - dir * (7 + dist * 0.2) + side * (3.5 + dist * 0.12)
 		local pos = Vector3.new(back.X, eyeY, back.Z)
+		-- 2026-12-15b (owner: "it's able to clip the camera into the pond walls"): the camera never sits inside the
+		-- ground, a cliff or a slab too big to fade (pulled in toward the shot, quickly); smaller walls fade (ClearView)
+		local safe = ClearView.SafeCamera(focus, pos)
+		local pulled = (safe - pos).Magnitude > 0.3
+		pos = safe
 		camGoal = CFrame.lookAt(pos, Vector3.new(focus.X, math.clamp(focus.Y, eyeY - 4, eyeY + 4), focus.Z))
-		local k = 1 - math.exp(-dt * 7)
+		local k = 1 - math.exp(-dt * (if pulled then 16 else 7))
 		local cf = camera.CFrame:Lerp(camGoal, k)
 		if shake > 0 then
 			shake = math.max(0, shake - dt * 4)
@@ -208,13 +213,23 @@ local function lockCamera(getTarget)
 	end)
 	-- v163k (owner: "make other objects in the way of animations transparent and return them to normal after"):
 	-- trees, rails and signs between the camera and your frog / what you grabbed fade until the camera lets go
+	-- 2026-12-15b: a sweep (opts.sweep) also fades walls the rays can't see (pond rims, cliff columns, Garden walls,
+	-- CanQuery-off meshes) and whatever the camera is inside, along the lines to your frog, the critter and between,
+	-- through the coil, the pull into your mouth and until the hatch takes over
 	ClearView.Start("tug", function()
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		local list = {}
-		if root then table.insert(list, root.Position + Vector3.new(0, 1.5, 0)) end
-		if targetPos then table.insert(list, targetPos) end
+		local a = root and root.Position + Vector3.new(0, 1.5, 0)
+		if a then
+			table.insert(list, a)
+			table.insert(list, root.Position - Vector3.new(0, 1, 0))
+		end
+		if targetPos then
+			table.insert(list, targetPos)
+			if a then table.insert(list, a:Lerp(targetPos, 0.5)) end
+		end
 		return list
-	end)
+	end, nil, { amount = 0.85, sweep = true })
 end
 local function unlockCamera()
 	ClearView.Stop("tug")
@@ -825,6 +840,7 @@ local function hatch(catch)
 	if camConn then camConn:Disconnect() end
 	savedFov = savedFov or camera.FieldOfView
 	camera.CameraType = Enum.CameraType.Scriptable
+	local safeFrac = 1
 	camConn = RunService.RenderStepped:Connect(function(dt)
 		local t = os.clock() - t0
 		local s = math.max(scale, 0.3)
@@ -833,6 +849,11 @@ local function hatch(catch)
 		local yaw = if L >= 3 then math.sin(t * 0.45) * (0.1 + L * 0.025) else 0
 		local dir = CFrame.Angles(0, yaw, 0):VectorToWorldSpace(look)
 		local pos = focus - dir * camDist + Vector3.new(0, camDist * 0.38, 0)
+		-- 2026-12-15b: in front of terrain / slabs too big to fade (snaps in, eases back out); smaller walls fade
+		local full = math.max((pos - focus).Magnitude, 0.01)
+		local ok = math.min((ClearView.SafeCamera(focus, pos) - focus).Magnitude / full, 1)
+		safeFrac = if ok < safeFrac then ok else math.min(1, safeFrac + (ok - safeFrac) * (1 - math.exp(-dt * 3)) + 0.001)
+		if safeFrac < 0.999 then pos = focus + (pos - focus) * safeFrac end
 		local cf = CFrame.lookAt(pos, focus)
 		if shake > 0 then
 			shake = math.max(0, shake - dt * 3)
@@ -885,33 +906,15 @@ local function hatch(catch)
 	-- anything between the camera and the egg (flowers, signs, trees) fades out so the egg is never hidden
 	-- 2026-12-15: through LocalHide ("CatchHatchFade"); released with the other hides when the scene ends. Each loop
 	-- watches ITS stage, so a loop that wakes after the next catch began doesn't carry on into that one.
+	-- 2026-12-15b: ClearView's "hatch" sweep does it now (one system with the tug): it also fades CanQuery-off walls
+	-- (pond rims, cliff columns, Garden walls) and whatever the camera is inside; ClearView.Stop("hatch") at the end
 	local myStage = stageFolder
-	task.spawn(function()
-		local rp = RaycastParams.new()
-		rp.FilterType = Enum.RaycastFilterType.Exclude
-		rp.RespectCanCollide = false
-		while myStage.Parent do
-			local ignore = { myStage, player.Character, workspace:FindFirstChild("Yoinkables") } -- the animals are hidden anyway
-			local from2 = camera.CFrame.Position
-			local s = math.max(scale, 0.3)
-			for _, h in { 0.25, 0.55, 0.9 } do
-				for _, side in { -0.4, 0, 0.4 } do
-					local to = ground + Vector3.new(0, eggH * s * h, 0) + camera.CFrame.RightVector * eggH * s * side
-					for _ = 1, 6 do
-						rp.FilterDescendantsInstances = ignore
-						local r = workspace:Raycast(from2, to - from2, rp)
-						if not r then break end
-						local p = r.Instance
-						if p:IsA("BasePart") and p ~= workspace.Terrain and not LocalHide.Has(p, "CatchHatchFade") then
-							LocalHide.Fade(p, "CatchHatchFade", 0.85)
-						end
-						table.insert(ignore, p)
-					end
-				end
-			end
-			task.wait(0.15)
-		end
-	end)
+	ClearView.Start("hatch", function()
+		local s = math.max(scale, 0.3)
+		local side = camera.CFrame.RightVector * eggH * s * 0.4
+		local mid = ground + Vector3.new(0, eggH * s * 0.55, 0)
+		return { ground + Vector3.new(0, eggH * s * 0.25, 0), mid, ground + Vector3.new(0, eggH * s * 0.9, 0), mid + side, mid - side }
+	end, function() return { myStage } end, { amount = 0.85, sweep = true })
 
 	-- v161b (owner: "hide other animals when in the animation"): every other critter, bug and item in the world, the
 	-- critters in the ponds and the ones players hold vanish (only on your screen) until the hatch is over
@@ -1282,6 +1285,7 @@ local function hatch(catch)
 	-- everything comes back at once, right as the scene ends (not whenever the hide loops next wake up)
 	LocalHide.Release("CatchHatch")
 	LocalHide.Release("CatchHatchFade")
+	ClearView.Stop("hatch")
 	hideCharacter(false)
 	finish()
 end
@@ -1297,6 +1301,7 @@ local function safeHatch(catch)
 	if camConn then camConn:Disconnect(); camConn = nil end
 	LocalHide.Release("CatchHatch")
 	LocalHide.Release("CatchHatchFade")
+	ClearView.Stop("hatch")
 	hideCharacter(false)
 	finish()
 end
@@ -1306,7 +1311,7 @@ function CatchCinema.EndTug(won: boolean, catch)
 		finish()
 		return
 	end
-	ClearView.Stop("tug") -- v163k: the hatch fades its own blockers (and saves what it changes)
+	ClearView.Stop("tug") -- the hatch fades its own blockers (ClearView "hatch", round the egg)
 	task.spawn(safeHatch, catch)
 end
 

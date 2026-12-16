@@ -17,7 +17,11 @@
 	  Notify.SetHold(reason, on)        : e.g. SetHold("IslandUnlock", true) ... SetHold("IslandUnlock", false)
 	  Notify.Held() -> boolean          : any hold on (= a cinematic owns the screen)
 	  Notify.SetBannerRenderer(fn)      : PopupsClient: fn(text, color, waiting) -> seconds on screen
-	Holds used now: "Catch" (CatchCinema tug + hatch), "Gym" (CatchCinema.Focus, the Lollipop Gym camera).
+	  Notify.Busy(except?) -> boolean   : a hold other than except[reason] is on (direct pop-ups check it, see below)
+  Notify.HoldChanged                : event (on: boolean) when the screen becomes held / free
+Holds used now: "Tongue" (YoinkClient: the tongue is out, before the tug starts), "Catch" (CatchCinema tug + hatch),
+"Gym" (CatchCinema.Focus, the Lollipop Gym camera), "Scene:<key>" (CatchCinema.Hold: the island unlock show),
+"Grapple" (GrappleClient: the grapple ring, climb and rock slide).
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -119,8 +123,26 @@ function Notify.PushShow(show: (number) -> number?, key: string?, opts: { priori
 	pump()
 end
 
+-- 2026-12-15 (owner: "make it so the you can now buy notifications cant pop up doing animations or captures"):
+-- HoldChanged(on) fires when the screen goes from free to held and back, so whatever is ALREADY showing can get out
+-- of the way (PopupsClient hides its banners and sends an open "YOU CAN NOW BUY" back into the queue)
+local holdChanged = Instance.new("BindableEvent")
+Notify.HoldChanged = holdChanged.Event
+
 function Notify.SetHold(reason: string, on: boolean)
+	local before = held()
 	if on then holds[reason] = true else holds[reason] = nil end
+	local after = held()
+	if before ~= after then holdChanged:Fire(after) end
+end
+
+-- Busy(except?) : a hold is on other than the ones named in except (e.g. { Gym = true }). For a pop-up that has to be
+-- drawn directly (a menu's reply toast): if Busy(), PushShow it instead so it waits for the scene.
+function Notify.Busy(except: { [string]: boolean }?): boolean
+	for reason in holds do
+		if not (except and except[reason]) then return true end
+	end
+	return false
 end
 
 function Notify.SetBannerRenderer(fn)

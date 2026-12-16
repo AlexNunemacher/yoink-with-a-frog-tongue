@@ -364,10 +364,110 @@ function ClimbConfig.SpawnAreas(): { any }
 	local list = {}
 	for _, h in ClimbConfig.GetHills() do
 		for k = 0, h.top do
-			if h.spawns[k] then table.insert(list, { part = h.spawns[k], tier = k, top = h.top, zone = h.zone }) end
+			if h.spawns[k] then table.insert(list, { part = h.spawns[k], tier = k, top = h.top, zone = h.zone, hill = h.id }) end
 		end
 	end
 	return list
+end
+
+---------------------------------------------------------------- ledge catching (2026-12-15)
+-- Owner: "Currently, you can catch critters on a higher ledge from below the ledge. Don't let people do that."
+-- A thing on climb ledge k (attributes ClimbTier = k, ClimbHill = hill id) can only be yoinked by a frog STANDING on
+-- ledge k of that hill, and a frog standing on a ledge can only yoink things on its own ledge (not the ground or other
+-- ledges: both directions). "Standing on" = a ray down from the frog: the Tiers.Tierk top it lands on, else
+-- TierAt of that floor point, so falling off a ledge drops access at once (the ClimbTier player attribute is not used).
+-- Islet routes have no spawns, so they only use the sight rule. Keyed off Tiers.Tierk + Colliders, not the hill's look.
+-- Line of sight for every catch (ClearShot): the line from the frog's head to the target must not pass through
+-- hill / cliff / island geometry. Blocks: Terrain, a hill's Tiers + Colliders, any other big visible collidable Map
+-- part (longest side >= 12 and middle side >= 6); never decor (a "...Decor" folder / Map.Plants), invisible walls,
+-- thin fences or small props.
+ClimbConfig.STAND_RAY = 40 -- how far down the "what am I standing on" ray looks
+ClimbConfig.LOS_SHORT = 1.5 -- the sight line stops this far before the target (it sits on the floor)
+
+local function mapParams(): RaycastParams
+	local p = RaycastParams.new()
+	p.FilterType = Enum.RaycastFilterType.Include
+	local inc: { Instance } = { workspace.Terrain }
+	local map = workspace:FindFirstChild("Map")
+	if map then table.insert(inc, map) end
+	p.FilterDescendantsInstances = inc
+	p.RespectCanCollide = true
+	p.IgnoreWater = true
+	return p
+end
+
+-- the climb ledge a frog (or a thing) at `pos` stands on: (k, hill id), or (0, nil) on the ground / not near a hill
+function ClimbConfig.StandLedge(pos: Vector3): (number, string?)
+	local hit = workspace:Raycast(pos + Vector3.new(0, 1, 0), Vector3.new(0, -ClimbConfig.STAND_RAY, 0), mapParams())
+	local feet = if hit then hit.Position + Vector3.new(0, 1, 0) else pos
+	for _, h in ClimbConfig.GetHills() do
+		if h.kind ~= "Route" then
+			local tiersF = h.model:FindFirstChild("Tiers")
+			if hit and tiersF and hit.Instance:IsDescendantOf(tiersF) then
+				local t = hit.Instance
+				while t.Parent ~= tiersF do t = t.Parent :: Instance end
+				local k = tonumber(t.Name:match("^Tier(%d+)$"))
+				if k then return k, if k > 0 then h.id else nil end
+			end
+			if (feet - h.center).Magnitude <= h.radius then
+				local k = ClimbConfig.TierAt(h, feet)
+				if k > 0 then return k, h.id end
+			end
+		end
+	end
+	return 0, nil
+end
+
+-- may a frog standing on (standTier, standHill) yoink a thing with attributes ClimbTier = tier, ClimbHill = hill?
+function ClimbConfig.LedgeOK(standTier: number, standHill: string?, tier: number?, hill: string?): boolean
+	tier = tier or 0
+	if tier > 0 then return standTier == tier and (hill == nil or standHill == hill) end
+	return standTier == 0
+end
+
+local function blocksSight(part: Instance): boolean
+	if part:IsA("Terrain") then return true end
+	for _, h in ClimbConfig.GetHills() do
+		if h.kind ~= "Route" and part:IsDescendantOf(h.model) then
+			local t, c = h.model:FindFirstChild("Tiers"), h.model:FindFirstChild("Colliders")
+			if (t and part:IsDescendantOf(t)) or (c and part:IsDescendantOf(c)) then return true end
+		end
+	end
+	if not part:IsA("BasePart") or part.Transparency >= 0.9 then return false end
+	local a = part.Parent
+	while a and a ~= workspace do
+		if a.Name:find("Decor") or a.Name == "Plants" then return false end
+		a = a.Parent
+	end
+	local s = part.Size
+	local hi, lo = math.max(s.X, s.Y, s.Z), math.min(s.X, s.Y, s.Z)
+	return hi >= 12 and (s.X + s.Y + s.Z - hi - lo) >= 6
+end
+
+-- true if nothing solid (hill / cliff / island) is between `from` (the frog's head) and `to` (the target)
+function ClimbConfig.ClearShot(from: Vector3, to: Vector3): boolean
+	local dir = to - from
+	local left = dir.Magnitude - ClimbConfig.LOS_SHORT
+	if left <= 0 then return true end
+	dir = dir.Unit
+	local params = mapParams()
+	local at = from
+	for _ = 1, 8 do
+		local hit = workspace:Raycast(at, dir * left, params)
+		if not hit then return true end
+		if blocksSight(hit.Instance) then return false end
+		local step = (hit.Position - at).Magnitude + 0.05
+		at += dir * step
+		left -= step
+		if left <= 0 then return true end
+	end
+	return true
+end
+
+-- where a frog looks from: its Head, else a bit above its root
+function ClimbConfig.EyeOf(root: BasePart): Vector3
+	local head = root.Parent and root.Parent:FindFirstChild("Head")
+	return if head and head:IsA("BasePart") then head.Position else root.Position + Vector3.new(0, 1.5, 0)
 end
 
 return ClimbConfig

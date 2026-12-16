@@ -51,6 +51,7 @@ local function build(e)
 	m:SetAttribute("Base", e.base)
 	if d.b then m:SetAttribute("Bloom", true) end
 	if d.c then m:SetAttribute("ClimbTier", d.c) end
+	if d.h then m:SetAttribute("ClimbHill", d.h) end -- 2026-12-15: which hill's ledge (YoinkClient aims only from that ledge)
 	if e.busy then m:SetAttribute("Busy", true) end
 	CollectionService:AddTag(m, "Yoinkable")
 	if d.t == "Critter" then CollectionService:AddTag(m, "CritterTag") end -- CritterTags shows its name + rarity
