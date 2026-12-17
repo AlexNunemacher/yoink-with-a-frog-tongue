@@ -520,7 +520,13 @@ function M.Validate(d, L, R, body: number?): string
 	walkLine("entry -> portal", F.entry, pv, "PORTAL")
 	local function centre(h) local c = Vector2.zero for _, p in h do c += p / #h end return c end
 	local sv = S.shop and centre(S.shop)
-	if sv then walkLine("entry -> shop", F.entry, sv, "SHOP") end
+	-- the way to the shop: straight, or with one bend (L.ShopVia); 8 studs wide, no piece and no spawn box on it
+	local shopWay = {}
+	if sv then
+		local via = L.ShopVia and F.at(L.ShopVia)
+		shopWay = if via then { { F.entry, via }, { via, sv } } else { { F.entry, sv } }
+		for i, w in shopWay do walkLine("entry -> shop" .. (if via then " part " .. i else ""), w[1], w[2], "SHOP") end
+	end
 	-- 4b the spot you step onto (the last landing / the stairs' foot; L.Entry = { right0, right1, forward1 }) stays open,
 	-- and no spawn box lies on the walk in
 	local e = L.Entry or { -10, 10, -78 }
@@ -532,6 +538,11 @@ function M.Validate(d, L, R, body: number?): string
 	local wstrip = hull({ F.entry + ws, F.entry - ws, mid + ws, mid - ws })
 	for _, s in S.spawns do
 		local g, w = gap(step, s.h), gap(wstrip, s.h)
+		for _, q in shopWay do
+			local n = (q[2] - q[1]).Unit
+			local o = Vector2.new(-n.Y, n.X) * 4
+			if L.ShopVia and gap(hull({ q[1] + o, q[1] - o, q[2] + o, q[2] - o }), s.h) <= 0 then say(false, ("%s lies on the way to the shop"):format(s.name)) end
+		end
 		if g < 2 or w <= 0 then say(false, ("%s lies on the way in (%.1f from the step, %.1f from the walk)"):format(s.name, g, w)) end
 	end
 	-- 5 fronts look at the entrance
