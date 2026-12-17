@@ -396,8 +396,11 @@ function CatchCinema.EndTug(won: boolean, catch)
 		finish()
 		return
 	end
-	ClearView.Stop("tug") -- the hatch fades its own blockers (ClearView "hatch", round the egg)
 	task.spawn(hatch, catch)
+	-- the hatch clears its own room (StageClear, 0.4 s): what the tug faded stays faded until that is done
+	task.delay(0.5, function()
+		if busy or not camConn then ClearView.Stop("tug") end
+	end)
 end
 
 -- Studio preview (UIController's Z key used the old reveal)

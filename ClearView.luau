@@ -22,6 +22,8 @@
 	shot (box top below the subjects), never a big shell whose box holds a subject (a pond rim ring, an island rim),
 	never parts over MAX_SIZE (SafeCamera pulls the camera in front of those instead). A sweep key gives a part back
 	once it has stopped blocking for LINGER seconds, and fades at most MAX_FADED parts at once.
+	2026-12-16: the egg show clears its own room ahead of time (StageClear). It uses EachUnseen (the CanQuery-false index,
+	the biggest parts included) and Ignore, and sets ClearView.Cleared so SafeCamera doesn't pull in for a part that is gone.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -101,7 +103,9 @@ end
 ---------------------------------------------------------------- index of CanQuery-false parts (queries can't see them)
 local cells = {} -- [cell] = { [part] = true }
 local partCells = {} -- [part] = { cell }
+local huge = {} -- [part] = true: CanQuery-false parts over MAX_SIZE (no cells; only EachUnseen gives them out)
 local function unindex(p: Instance)
+	huge[p] = nil
 	local ks = partCells[p]
 	if not ks then return end
 	partCells[p] = nil
@@ -115,8 +119,11 @@ local function unindex(p: Instance)
 end
 local function index(p: Instance)
 	if not p:IsA("BasePart") or p.CanQuery or p:IsA("Terrain") then return end
-	if p.Size.Magnitude > MAX_SIZE then return end
 	unindex(p)
+	if p.Size.Magnitude > MAX_SIZE then
+		huge[p] = true
+		return
+	end
 	local c, e = p.Position, halfExtents(p.CFrame, p.Size)
 	local ks = {}
 	for x = math.floor((c.X - e.X) / CELL), math.floor((c.X + e.X) / CELL) do
@@ -142,6 +149,32 @@ task.spawn(function()
 		if i % 4000 == 0 then task.wait() end
 	end
 end)
+
+-- every CanQuery-false part whose box may touch the world box lo..hi
+function ClearView.EachUnseen(lo: Vector3, hi: Vector3, fn: (BasePart) -> ())
+	local function test(p: any)
+		if not p.Parent then return end
+		local c, e = p.Position, halfExtents(p.CFrame, p.Size)
+		if c.X + e.X > lo.X and c.X - e.X < hi.X and c.Y + e.Y > lo.Y and c.Y - e.Y < hi.Y and c.Z + e.Z > lo.Z and c.Z - e.Z < hi.Z then fn(p) end
+	end
+	for p in huge do test(p) end
+	local x0, x1 = math.floor(lo.X / CELL), math.floor(hi.X / CELL)
+	local z0, z1 = math.floor(lo.Z / CELL), math.floor(hi.Z / CELL)
+	local done = {}
+	for x = x0, x1 do
+		for z = z0, z1 do
+			local cell = cells[x * 100000 + z]
+			if cell then
+				for p in cell do
+					if not done[p] then
+						done[p] = true
+						test(p)
+					end
+				end
+			end
+		end
+	end
+end
 
 ---------------------------------------------------------------- fading
 local function fade(p: BasePart, key, a)
@@ -171,6 +204,8 @@ local function baseIgnore(extra: { Instance }?): { Instance }
 	if extra then for _, i in extra do table.insert(base, i) end end
 	return base
 end
+
+ClearView.Ignore = baseIgnore
 
 -- sweep: every visible part whose box crosses the tube camera -> target
 local function sweep(key, a, from: Vector3, targets: { Vector3 }, ignore: { Instance })
@@ -304,7 +339,9 @@ function ClearView.Stop(key: string)
 end
 
 -- where the camera may sit on the line focus -> want: in front of terrain and of parts too big to fade (those would
--- otherwise put the camera inside a cliff or under the ground). Smaller blockers are left to the fade.
+-- otherwise put the camera inside a cliff or under the ground). Smaller blockers are left to the fade, and so is
+-- anything ClearView.Cleared says is gone (StageClear, during an egg show).
+ClearView.Cleared = nil :: ((BasePart) -> boolean)?
 function ClearView.SafeCamera(focus: Vector3, want: Vector3, extraIgnore: { Instance }?): Vector3
 	local d = want - focus
 	local len = d.Magnitude
@@ -318,7 +355,8 @@ function ClearView.SafeCamera(focus: Vector3, want: Vector3, extraIgnore: { Inst
 		if not r then return want end
 		local p = r.Instance
 		local at = gone + r.Distance
-		if p == workspace.Terrain or (p:IsA("BasePart") and p.Transparency < 0.95 and p.Size.Magnitude > MAX_SIZE) then
+		if p == workspace.Terrain or (p:IsA("BasePart") and p.Transparency < 0.95 and p.Size.Magnitude > MAX_SIZE
+			and not (ClearView.Cleared and ClearView.Cleared(p))) then
 			return focus + unit * math.clamp(at - 0.4, math.min(2.5, len), len)
 		end
 		table.insert(ignore, p)

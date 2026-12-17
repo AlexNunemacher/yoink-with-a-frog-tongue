@@ -10,8 +10,8 @@
 	Now there is one owner: every system hides under its own reason, the part shows the strongest hide of all the
 	reasons holding it, and it gets back the value it had before the FIRST hide once the LAST reason lets go.
 	API:
-	  LocalHide.Fade(inst, reason, amount?) : BasePart / Decal: LocalTransparencyModifier at least `amount` (default 1)
-	                                          while `reason` holds it
+	  LocalHide.Fade(inst, reason, amount?) : BasePart / Decal (or a particle effect): LocalTransparencyModifier at least
+	                                          `amount` (default 1) while `reason` holds it
 	  LocalHide.Unfade(inst, reason)
 	  LocalHide.Disable(inst, reason)       : BillboardGui, SurfaceGui, ParticleEmitter, Beam, Trail, Light, Highlight,
 	                                          Fire, Smoke, Sparkles: Enabled = false while `reason` holds it
@@ -58,8 +58,18 @@ local function applyLtm(inst: Instance, st)
 	if (inst :: any).LocalTransparencyModifier ~= v then (inst :: any).LocalTransparencyModifier = v end
 end
 
+-- effects can be faded too (they have the same property); HideTree still switches them off
+local FADE_FX = { "ParticleEmitter", "Beam", "Trail", "Fire", "Smoke", "Sparkles" }
+local function canFade(inst: Instance): boolean
+	if isLtm(inst) then return true end
+	for _, c in FADE_FX do
+		if inst:IsA(c) then return true end
+	end
+	return false
+end
+
 function LocalHide.Fade(inst: Instance, reason: string, amount: number?)
-	if not (inst and isLtm(inst)) then return end
+	if not (inst and canFade(inst)) then return end
 	local st = ltm[inst]
 	if not st then
 		st = { base = (inst :: any).LocalTransparencyModifier, by = {} }

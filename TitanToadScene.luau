@@ -127,6 +127,25 @@ local function sample(track, t: number): number
 	return track[n][2]
 end
 
+-- where the camera is at time T (before it is pulled in front of anything): eye, what it looks at, lens
+local function cameraAt(ROOT: CFrame, U: number, floorY: number, aspect: number, T: number): (Vector3, Vector3, number)
+	local S = TRACKS
+	local f = ROOT * (V3(0, sample(S.cy, T), -sample(S.cf, T)) * U)
+	local a = rad(sample(S.ca, T) + sin(T * 0.7) * 0.8)
+	local d = sample(S.cd, T)
+	if aspect > 0 and aspect < 1.5 then d *= 1.5 / max(aspect, 0.6) end -- narrow screens step back, so the arms fit
+	local eye = ROOT * (V3(sin(a) * d, sample(S.ch, T), -cos(a) * d - 2) * U)
+	return V3(eye.X, max(eye.Y, floorY + 3.5), eye.Z), f, sample(S.fov, T)
+end
+-- sizes: the toad is always 3.3 eggs tall. Giant eggs are held smaller (they ease down while the camera pulls out),
+-- or a Titanic toad would be a kilometre tall and stand in the next islands.
+local function sizeAndPlace(full: number, ground: Vector3, look: Vector3): (number, number, CFrame)
+	local held = if full <= 60 then full else 60 + (full - 60) * 0.36
+	local U = held / EGG_UNITS
+	local rootPos = ground + look * EGG_FWD * U
+	return held, U, CFrame.lookAt(rootPos, rootPos - look) -- it faces you, the egg between you
+end
+
 -- when each lit part wakes up: eyes, ears and gem, emblem and cracks, then down the arms, legs and tail
 local IGNITE = {
 	Head__Glow = 2.86, Crown__GlowHot = 3.24, Crown__GlowDeep = 3.28, Head__GlowDeep = 3.3, Body__Glow = 3.42, ForearmR__Glow = 3.54,
@@ -200,16 +219,12 @@ function TitanToadScene._build(ctx)
 	local rigFolder = source and source:FindFirstChild("Rig")
 	if not (source and rigFolder and ctx.egg and ctx.egg.PrimaryPart) then return nil end
 
-	-- sizes: the toad is always 3.3 eggs tall. Giant eggs are held smaller (they ease down while the camera pulls out),
-	-- or a Titanic toad would be a kilometre tall and stand in the next islands.
 	local full: number = ctx.eggHeight
-	local held = if full <= 60 then full else 60 + (full - 60) * 0.36
-	local U = held / EGG_UNITS
 	local eggR = ctx.eggWidth / full * EGG_UNITS / 2
 	local look: Vector3 = ctx.look
 	local ground: Vector3 = ctx.ground
-	local rootPos = ground + look * EGG_FWD * U
-	local ROOT = CFrame.lookAt(rootPos, rootPos - look) -- it faces you, the egg between you
+	local held, U, ROOT = sizeAndPlace(full, ground, look)
+	local rootPos = ROOT.Position
 
 	local PIV, PAR = {}, {}
 	for _, j in rigFolder:GetChildren() do
@@ -585,14 +600,8 @@ function TitanToadScene._build(ctx)
 	local clearFrac = 1
 	local okView, ClearView = pcall(function() return require(ReplicatedStorage:FindFirstChild("ClearView")) end)
 	local function stepCamera(T: number, dt: number)
-		local S = TRACKS
-		local f = ROOT * (V3(0, sample(S.cy, T), -sample(S.cf, T)) * U)
-		local a = rad(sample(S.ca, T) + sin(T * 0.7) * 0.8)
-		local d = sample(S.cd, T)
 		local v = workspace.CurrentCamera.ViewportSize
-		if v.Y > 0 and v.X / v.Y < 1.5 then d *= 1.5 / max(v.X / v.Y, 0.6) end -- narrow screens step back, so the arms fit
-		local eye = ROOT * (V3(sin(a) * d, sample(S.ch, T), -cos(a) * d - 2) * U)
-		eye = V3(eye.X, max(eye.Y, ground.Y + 3.5), eye.Z)
+		local eye, f, lens = cameraAt(ROOT, U, ground.Y, v.X / max(v.Y, 1), T)
 		if okView and ClearView.SafeCamera then
 			-- never inside a cliff: pulled in fast, let back out slowly
 			local want = (eye - f).Magnitude
@@ -601,7 +610,7 @@ function TitanToadScene._build(ctx)
 			eye = f + (eye - f) * clearFrac
 		end
 		camCf = CFrame.lookAt(eye, f)
-		camFov = sample(S.fov, T)
+		camFov = lens
 	end
 	self.camera = function() return camCf, camFov end
 
@@ -891,6 +900,27 @@ function TitanToadScene.Play(ctx): boolean
 		return false
 	end
 	return true
+end
+
+-- the room the scene will need, for StageClear (nothing is built). eggHeight / ground / look as in Play's ctx.
+-- { U, ROOT, cameras = { { eye, focus, fov } }, body = { lo, hi }, space = { { lo, hi } } }; body and space are in toad
+-- units in ROOT's frame (-Z = toward you)
+function TitanToadScene.Plan(eggHeight: number, ground: Vector3, look: Vector3, aspect: number)
+	local _, U, ROOT = sizeAndPlace(eggHeight, ground, look)
+	local cameras = {}
+	for T = 0, IMPACT + 0.4, 0.25 do
+		local eye, focus, fov = cameraAt(ROOT, U, ground.Y, aspect, T)
+		table.insert(cameras, { eye = eye, focus = focus, fov = fov })
+	end
+	local up, back = 0, 0
+	for _, k in TRACKS.ry do up = max(up, k[2]) end
+	for _, k in TRACKS.rz do back = max(back, k[2]) end
+	return { U = U, ROOT = ROOT, cameras = cameras,
+		body = { V3(-6.5, 0, -7.5), V3(6.5, 15, 6) }, -- arms out, the egg held high
+		space = {
+			{ V3(-6.5, 0, -7.5), V3(6.5, 15, 6) },
+			{ V3(-6, 8, -5.5), V3(6, up + 11, back + 6) }, -- out of the sky, and away again
+		} }
 end
 
 function TitanToadScene.Preload()

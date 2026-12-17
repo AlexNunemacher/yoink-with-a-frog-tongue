@@ -30,6 +30,7 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local ClearView = require(ReplicatedStorage:WaitForChild("ClearView"))
 local LocalHide = require(ReplicatedStorage:WaitForChild("LocalHide"))
+local StageClear = require(ReplicatedStorage:WaitForChild("StageClear")) -- makes room in the map for the show
 local EggModels = require(ReplicatedStorage:WaitForChild("EggModels"))
 local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
 local WavyTongue = require(ReplicatedStorage:WaitForChild("WavyTongue"))
@@ -725,13 +726,6 @@ local function setup(S)
 	end
 
 	S.host.hideCharacter(true)
-	-- what stands between the camera and the egg fades (one system with the tug, 2026-12-15b)
-	ClearView.Start("hatch", function()
-		local side = camera.CFrame.RightVector * eggH(S) * 0.4
-		local up = Vector3.new(0, eggH(S) * 0.35, 0)
-		local mid = if S.eggHeld or S.shotMix > 0.5 then S.focus else S.ground + Vector3.new(0, eggH(S) * 0.55, 0)
-		return { mid, mid + up, mid - up, mid + side, mid - side }
-	end, function() return { S.folder } end, { amount = 0.85, sweep = true })
 	-- every other critter, bug and held critter vanishes on your screen (v161b); new ones are caught as they spawn
 	task.spawn(function()
 		while S.alive do
@@ -839,8 +833,40 @@ local function growSteps(S)
 	if #steps > 0 then steps[#steps].odds = S.finalOdds end
 	return steps
 end
+-- the map makes way (owner 2026-12-16: mountains and walls in or in front of the show go invisible): StageClear gets every
+-- size the egg will have and the toad's plan now, so each stage is clear before it starts
+local function makeRoom(S)
+	local ok, err = pcall(function()
+		if HatchShow._oldClear then error("off for a test") end
+		local v = workspace.CurrentCamera.ViewportSize
+		local aspect = v.X / math.max(v.Y, 1)
+		local scales = {}
+		if not S.quick then
+			for _, st in growSteps(S) do table.insert(scales, st.scale) end
+		end
+		local plan = nil
+		if S.level >= 10 and not HatchShow._titan then
+			local fine, res = pcall(function()
+				return require(ReplicatedStorage.TitanToadScene).Plan(EggModels.HEIGHT * (scales[#scales] or 1), S.ground, S.look, aspect)
+			end)
+			if fine then plan = res else warn("[HatchShow] no plan from the titan toad: " .. tostring(res)) end
+		end
+		StageClear.Start({ ground = S.ground, look = S.look, height = EggModels.HEIGHT, width = EggModels.WIDTH, scales = scales,
+			level = S.level, aspect = aspect, quick = S.quick, pillar = S.level >= ADDS.column, toad = plan })
+	end)
+	if ok then return end
+	if not HatchShow._oldClear then warn("[HatchShow] StageClear failed, using ClearView: " .. tostring(err)) end
+	ClearView.Start("hatch", function()
+		local side = workspace.CurrentCamera.CFrame.RightVector * eggH(S) * 0.4
+		local up = Vector3.new(0, eggH(S) * 0.35, 0)
+		local mid = if S.eggHeld or S.shotMix > 0.5 then S.focus else S.ground + Vector3.new(0, eggH(S) * 0.55, 0)
+		return { mid, mid + up, mid - up, mid + side, mid - side }
+	end, function() return { S.folder } end, { amount = 0.85, sweep = true })
+end
 local function grow(S)
 	local steps = growSteps(S)
+	S.steps = #steps
+	StageClear.Stage(1) -- (the map clears one size ahead)
 	-- a long ladder (Titanic: 7 steps) speeds up as it climbs, so it builds instead of dragging
 	for i, st in steps do
 		check(S)
@@ -873,6 +899,7 @@ local function grow(S)
 		g.Parent = S.word
 		popIn(S.word, 1.8)
 		setOdds(S, st.odds)
+		if i < #steps then StageClear.Stage(i + 1) end
 		pause(S, 0.5 * pace)
 	end
 end
@@ -1040,6 +1067,7 @@ local function toad(S): boolean
 		end
 		play = m.Play
 	end
+	StageClear.Stage((S.steps or 0) + 1) -- room for the toad, its leaps and its long shots
 	pause(S, 0.25)
 	if S.odds then S.odds:Destroy(); S.odds = nil end
 	if S.word then S.word:Destroy(); S.word = nil end
@@ -1374,12 +1402,14 @@ local function cleanup(S)
 	-- everything comes back at once, right as the scene ends
 	LocalHide.Release("CatchHatch")
 	ClearView.Stop("hatch")
+	StageClear.Stop() -- (this one fades back over 0.4 s)
 	S.host.hideCharacter(false)
 	if current == S then current = nil end
 end
 
 local function run(S)
 	setup(S)
+	makeRoom(S)
 	arrive(S)
 	-- the animal is built now, in a calm moment, so the reveal itself doesn't hitch
 	S.built = buildPrize(S.catch, S.kind, S.base)
