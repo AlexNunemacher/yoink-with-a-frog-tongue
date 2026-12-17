@@ -26,6 +26,7 @@ local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
 local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
 local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
 local Hud = require(ReplicatedStorage:WaitForChild("HudButtons")) -- 2026-12-16: the shared HUD button feel
+local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -455,6 +456,14 @@ local function onWeather()
 	if k == shown then return end
 	local was = shown
 	shown = k
+	-- 2026-12-17 playtest (Kid, Normal Player): a "SNOW" banner in a new player's first minute, over Grandpa's
+	-- tutorial. While the tutorial runs (data.Tutorial < 8) no start / end banner and no chat line; the weather
+	-- itself, its effects and the HUD button still run.
+	local snap = ClientData.Get()
+	if (snap and snap.Tutorial or 8) < 8 then
+		paintCard()
+		return
+	end
 	if was and W.Events[was] then
 		local ne = W.Events[workspace:GetAttribute("WeatherNext") or ""]
 		local tail = if ne then " Next: " .. ne.Name .. " in " .. W.Clock((workspace:GetAttribute("WeatherNextAt") or 0) - now()) else ""

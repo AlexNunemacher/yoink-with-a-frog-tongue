@@ -18,15 +18,28 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local StarterGui = game:GetService("StarterGui")
 local Lighting = game:GetService("Lighting")
+local GuiService = game:GetService("GuiService")
 
 -- 2026-12-16 stretched res / mobile audit: shared screen maths (optional, so the kit still works on its own)
+-- 2026-12-17 phone audit: on the client StudMotion is often required before UIResponsive has replicated, so a
+-- FindFirstChild at require time left Responsive nil: no menu fit and no 48 px X tap zone on phones. It is now
+-- looked up again on use, and withResponsive() waits for it (up to 15 s) when it isn't there yet.
 local Responsive = nil
-do
+local function loadResponsive()
+	if Responsive then return Responsive end
 	local m = script.Parent:FindFirstChild("UIResponsive")
 	if m then
 		local ok, r = pcall(require, m)
 		if ok then Responsive = r end
 	end
+	return Responsive
+end
+loadResponsive()
+local function withResponsive(fn: (any) -> ())
+	if loadResponsive() then fn(Responsive); return end
+	task.spawn(function()
+		if script.Parent:WaitForChild("UIResponsive", 15) and loadResponsive() then fn(Responsive) end
+	end)
 end
 
 local M = {}
@@ -100,18 +113,23 @@ end
 --- fit (optional Vector2, unscaled px incl. overflowing header icon / tabs): the scale is also capped so that box fits
 --- the screen area of `insets` (default DeviceSafeInsets = what an IgnoreGuiInset menu is centred in).
 --- 2026-12-16: a tall menu on a 375 px phone poked off the top.
-function M.BindResponsive(uiScale: UIScale, size: number?, anim: NumberValue?, fit: Vector2?, insets: Enum.ScreenInsets?)
+--- adjust (optional): function(scale) -> scale, run last before the animated factor (Window uses it to keep the
+--- window under the top bar). fit may also be a function returning the box (or nil), read on every update.
+function M.BindResponsive(uiScale: UIScale, size: number?, anim: NumberValue?, fit: any, insets: Enum.ScreenInsets?, adjust: ((number) -> number)?)
 	local camera = workspace.CurrentCamera
 	local function update()
 		local s = (size or 1) * M.ScreenScale()
-		if fit and Responsive then
-			s = math.min(s, Responsive.FitScale(fit, { Insets = insets or Enum.ScreenInsets.DeviceSafeInsets, Margin = 4 }))
+		local box = if type(fit) == "function" then fit() else fit
+		if box and loadResponsive() then
+			s = math.min(s, Responsive.FitScale(box, { Insets = insets or Enum.ScreenInsets.DeviceSafeInsets, Margin = 4 }))
 		end
+		if adjust then s = adjust(s) end
 		uiScale.Scale = s * (anim and anim.Value or 1)
 	end
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
-	if fit and Responsive then game:GetService("GuiService"):GetPropertyChangedSignal("TopbarInset"):Connect(update) end
+	if fit or adjust then GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(update) end
 	if anim then anim.Changed:Connect(update) end
+	if fit and not Responsive then withResponsive(function() update() end) end
 	update()
 	return update
 end
@@ -247,15 +265,51 @@ function M.Window(gui: ScreenGui, fenetre: Frame, opts)
 	local keep = opts.Keep or { TransitionUsine = true, Recompenses = true }
 	local anim = Instance.new("NumberValue"); anim.Value = 1
 	-- the box that must fit on screen: the window, its centring offset, the header icon above and room below
-	local fsz, fpos = fenetre.Size, fenetre.Position
-	local fit = opts.Fit or (if fsz.X.Scale == 0 and fsz.Y.Scale == 0
-		then Vector2.new(fsz.X.Offset + 2 * math.abs(fpos.X.Offset) + 16, fsz.Y.Offset + 2 * math.abs(fpos.Y.Offset) + 112) else nil)
-	M.BindResponsive(scale, opts.Size or 1, anim, fit,
-		if gui.IgnoreGuiInset then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.CoreUISafeInsets)
-
+	-- 2026-12-17: read the size live: some menus are resized by their script after this binds (the Lollipop Gym window
+	-- grows 448 -> 548), and the fit / top bar maths used the old size
+	local fpos = fenetre.Position
+	local fit = opts.Fit or function()
+		local fsz = fenetre.Size
+		return if fsz.X.Scale == 0 and fsz.Y.Scale == 0
+			then Vector2.new(fsz.X.Offset + 2 * math.abs(fpos.X.Offset) + 16, fsz.Y.Offset + 2 * math.abs(fpos.Y.Offset) + 112) else nil
+	end
 	local menu = { Gui = gui, Fenetre = fenetre, IsOpen = false }
-	local HOME = fenetre.Position
 	local running, token, fov0 = {}, 0, nil
+	local BASE = fenetre.Position
+	local HOME = BASE
+	-- 2026-12-17 phone audit (736x414, 800x360): an IgnoreGuiInset menu is centred on the whole screen, so on a short
+	-- screen its top edge and X sat in Roblox's top bar row (X at y 30-56 under a 58 px bar). Cap the scale so the
+	-- window fits between the top bar and the bottom safe edge, and slide it down (HOME) only as far as needed.
+	-- Tall screens (PC 1080p, tablets) never reach the cap or the slide, so they are unchanged.
+	local function underTopbar(s: number): number
+		HOME = BASE
+		local vy = camera.ViewportSize.Y
+		local fsz = fenetre.Size
+		local h = fsz.Y.Offset
+		if not gui.IgnoreGuiInset or fenetre.Parent ~= gui or fsz.Y.Scale ~= 0 or vy <= 0 or h <= 0 then return s end
+		local inset = GuiService:GetGuiInset().Y
+		local okA, core = pcall(GuiService.GetInsetArea, GuiService, Enum.ScreenInsets.CoreUISafeInsets)
+		local okB, dev = pcall(GuiService.GetInsetArea, GuiService, Enum.ScreenInsets.DeviceSafeInsets)
+		local top = (if okA and core then core.Min.Y else 0) + inset + 4 -- GetInsetArea is measured below the top bar
+		local bottom = (if okB and dev then dev.Max.Y else vy - inset) + inset - 4
+		if bottom - top < 60 then return s end
+		s = math.min(s, (bottom - top) / h)
+		local cy = fpos.Y.Scale * vy + fpos.Y.Offset
+		local a = fenetre.AnchorPoint.Y
+		local y0, y1 = cy - a * h * s, cy + (1 - a) * h * s
+		local d = 0
+		if y0 < top then d = top - y0 elseif y1 > bottom then d = bottom - y1 end
+		HOME = BASE + UDim2.fromOffset(0, math.round(d))
+		if menu.IsOpen and fenetre.Position ~= HOME then
+			local moving = false
+			for _, t in running do if t.Instance == fenetre and t.PlaybackState == Enum.PlaybackState.Playing then moving = true end end
+			if not moving then fenetre.Position = HOME end
+		end
+		return s
+	end
+	local rebind = M.BindResponsive(scale, opts.Size or 1, anim, fit,
+		if gui.IgnoreGuiInset then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.CoreUISafeInsets, underTopbar)
+	fenetre:GetPropertyChangedSignal("Size"):Connect(rebind)
 	local CORE = { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Chat, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu, Enum.CoreGuiType.Health }
 
 	local function tween(o, info, goal) local t = TweenService:Create(o, info, goal); table.insert(running, t); t:Play() end
@@ -325,7 +379,7 @@ function M.Window(gui: ScreenGui, fenetre: Frame, opts)
 	if close and close:IsA("GuiButton") then
 		M.BindButton(close, 1.06, sounds, menu.Close)
 		-- touch: the X is ~32 px on a phone; give it a 48 px tap zone (Apple HIG / WCAG 44 px minimum)
-		if Responsive then Responsive.MinTap(close, menu.Close, 48) end
+		withResponsive(function(R) R.MinTap(close, menu.Close, 48) end)
 	end
 	UserInputService.InputBegan:Connect(function(input)
 		if menu.IsOpen and (input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB) then menu.Close() end

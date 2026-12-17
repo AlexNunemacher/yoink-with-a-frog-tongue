@@ -700,6 +700,25 @@ panel.Size = UDim2.fromOffset(PW, 192)
 panel.ZIndex = 2
 panel.Parent = gymGui
 addRoot(panel)
+-- 2026-12-17 phone audit (736x414): the panel sat at y 10, in Roblox's top bar row, its left end under the top bar's
+-- left buttons (x 0-208 there). When it would touch a top bar button area it moves just under the top bar; on PC
+-- (panel far from the buttons) it stays at y 10.
+local panelY = 10
+local function placePanel()
+	local hs = hudScale()
+	local vx = camera.ViewportSize.X
+	local x0, x1 = vx / 2 - PW * hs / 2, vx / 2 + PW * hs / 2
+	local y = 10
+	for _, r in Responsive.Reserved() do
+		if (r.Name == "TopbarLeft" or r.Name == "TopbarRight") and x1 > r.Rect.Min.X and x0 < r.Rect.Max.X then
+			y = game:GetService("GuiService"):GetGuiInset().Y + 4
+		end
+	end
+	panelY = y
+	panel.Position = UDim2.new(0.5, 0, 0, y)
+end
+placePanel()
+Responsive.Changed(placePanel)
 local header = UI.StudPanel(panel, { Name = "Entete", Size = UDim2.fromOffset(PW, 46), Gradient = UI.HeaderThemes.pink, ZIndex = 3 })
 UI.ShadowText(header, "TONGUE TRAINING", { Size = UDim2.new(1, -150, 1, -8), Position = UDim2.new(0.5, 0, 0.5, 1), Max = 30,
 	Stroke = Color3.fromRGB(70, 8, 36), Thickness = 3, ZIndex = 8 })
@@ -1323,7 +1342,7 @@ local function enter()
 	-- (phones are short: a fixed 33-40 studs left the candy's top under the panel).
 	local vy = camera.ViewportSize.Y
 	local hs = hudScale()
-	local bandTop = 10 + 192 * hs + 6 -- under the top panel
+	local bandTop = panelY + 192 * hs + 6 -- under the top panel (panelY: 10, or under the top bar on phones)
 	local bandBot = vy - (14 + 70 * hs) - 6 -- above LEAVE
 	local tanH = math.tan(math.rad(camera.FieldOfView) / 2)
 	local span = top - low + 2.5
@@ -1705,8 +1724,14 @@ RunService.RenderStepped:Connect(function()
 	if tip then chevron.Position = UDim2.new(0.5, 0, 0, 44 + math.abs(math.sin(os.clock() * 4)) * 8) end
 	local show = training and ring == nil and os.clock() - lastInput > 1
 	tapHolder.Visible = show
-	-- the LEAVE tip takes the spot over LEAVE: TAP TO LICK! moves up above it
-	tapHolder.Position = UDim2.new(0.5, 0, 1, if tip then -180 else -96)
+	-- the LEAVE tip takes the spot over LEAVE: TAP TO LICK! moves up above it.
+	-- 2026-12-17 phone audit: these gaps follow the HUD scale (LEAVE is 70 x scale tall), so on a 414 px phone the tip
+	-- sits right on LEAVE (it floated 27 px above it) and TAP TO LICK! stays well under the panel. At 1080p (scale
+	-- 1.18) they give the old -88 / -96 / -180.
+	local hs = hudScale()
+	local leaveTop = 14 + 70 * hs
+	leaveTip.Position = UDim2.new(0.5, 0, 1, -math.round(leaveTop - 8))
+	tapHolder.Position = UDim2.new(0.5, 0, 1, -math.round(if tip then leaveTop - 8 + 77 * hs else leaveTop))
 	if show then tapPulse.Scale = 1 + math.abs(math.sin(os.clock() * 5)) * 0.12 end
 end)
 local function ringReset()
