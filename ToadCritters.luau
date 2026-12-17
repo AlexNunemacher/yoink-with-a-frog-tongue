@@ -25,7 +25,63 @@ function ToadCritters.Has(kind: string): boolean
 	return tpl ~= nil and tpl:GetAttribute("Enabled") ~= false and folder:GetAttribute("Enabled") ~= false
 end
 
+-- How each body type moves. step = leg swing while moving, rate = steps per stud, hop = jump height, hover = always up in
+-- the air (bob), flap = { idle swing, moving swing, idle speed, moving speed }, wave = tail and segment swing.
+local RIG = {
+	quad    = { step = 0.5, rate = 1.5, hop = 0, flap = { 0.07, 0.3, 1.6, 6 }, wave = 0.2 },
+	hopper  = { step = 0.5, rate = 1.1, hop = 0.5, flap = { 0.07, 0.3, 1.6, 6 }, wave = 0.12 },
+	biped   = { step = 0.5, rate = 1.6, hop = 0.05, flap = { 0.07, 0.3, 1.6, 6 }, wave = 0.15 },
+	bird    = { step = 0.55, rate = 2, hop = 0.05, flap = { 0.05, 0.35, 2, 9 }, wave = 0.07 },
+	fish    = { step = 0.3, rate = 1, hop = 0, flap = { 0.25, 0.4, 3, 6 }, wave = 0.35, hover = 0.06 },
+	snake   = { step = 0, rate = 1, hop = 0, flap = { 0.05, 0.2, 2, 5 }, wave = 0.3 },
+	many    = { step = 0.28, rate = 2.4, hop = 0, flap = { 0.05, 0.3, 2, 8 }, wave = 0.12 },
+	flyer   = { step = 0.1, rate = 1, hop = 0, flap = { 0.55, 0.7, 8, 12 }, wave = 0.15, hover = 0.14 },
+	floater = { step = 0.1, rate = 1, hop = 0, flap = { 0.2, 0.3, 2, 4 }, wave = 0.18, hover = 0.12 },
+}
+
 ---------------------------------------------------------------- what a template is made of (worked out once per kind)
+-- How far this kind's legs may swing, and the two ends of every foot (2026-12-16, measured with
+-- Art/Critters/Toadstyle/motion_check): long feet and neighbouring legs used to go through the ground and each other.
+local function limits(info, boxes)
+	local R = RIG[info.rig] or RIG.quad
+	local step = R.step
+	info.feet = {}
+	local ends = {}
+	for _, j in info.joints do
+		local limb = j.word == "Leg" or (j.word == "Arm" and j.parent == info.body) -- (a gorilla's knuckles, a cane)
+		if limb and not R.hover and info.rig ~= "many" then
+			local foot = j
+			for _, c in info.joints do if c.parent == j and (c.word == "Shin" or c.word == "Forearm") then foot = c end end
+			local b = boxes[foot.name]
+			if not b then continue end
+			local lo, z0, z1, x = math.huge, math.huge, -math.huge, 0
+			for _, p in b do lo = math.min(lo, p[1].Y) end
+			for _, p in b do
+				if p[1].Y < lo + 0.1 then z0, z1, x = math.min(z0, p[1].Z), math.max(z1, p[2].Z), (p[1].X + p[2].X) / 2 end
+			end
+			if j.word == "Leg" then
+				step = math.min(step, math.max(0.2, 0.4 * (j.pivot.Y - lo) / math.max(0.05, j.pivot.Z - z0, z1 - j.pivot.Z)))
+			elseif lo > 0.1 then
+				continue
+			end
+			local f = { leg = j.i, foot = foot.i, y = lo, a = Vector3.new(x, lo, z0), b = Vector3.new(x, lo, z1), len = j.pivot.Y - lo }
+			ends[j.name] = f
+			table.insert(info.feet, f)
+		elseif j.word == "Jaw" and boxes[j.name] then -- a chin near the ground opens less
+			local lo, z = math.huge, math.huge
+			for _, p in boxes[j.name] do lo, z = math.min(lo, p[1].Y), math.min(z, p[1].Z) end
+			j.open = math.clamp(lo / math.max(0.1, j.pivot.Z - z), 0, 0.25)
+		end
+	end
+	local f, b = ends.LegFR, ends.LegBR
+	if info.rig == "quad" and f and b then
+		local len = math.max(f.len, b.len)
+		step = math.min(step, math.max(0.32, ((b.a.Z - f.b.Z) * 0.5 + len * 0.12) / len))
+	end
+	info.step = step
+	info.rate = R.rate * (if step > 0 and info.rig ~= "hopper" then math.min(1.4, R.step / step) else 1) -- short steps: quicker
+end
+
 local infos = {}
 local function infoOf(kind: string)
 	local tpl = folder:FindFirstChild(kind)
@@ -33,10 +89,15 @@ local function infoOf(kind: string)
 	local info = infos[kind]
 	if info and info.tpl == tpl then return info end
 	info = { tpl = tpl, rig = tpl:GetAttribute("Rig") or "quad", rarity = tpl:GetAttribute("Rarity"), joints = {}, main = Color3.new(1, 1, 1) }
-	local lo, hi, parents = Vector3.one * math.huge, -Vector3.one * math.huge, {}
+	local lo, hi, parents, boxes = Vector3.one * math.huge, -Vector3.one * math.huge, {}, {}
 	for _, p in tpl:GetChildren() do
 		if not p:IsA("BasePart") then continue end
-		if p:GetAttribute("Joint") == "Body" then
+		local jn = p:GetAttribute("Joint")
+		if jn then
+			boxes[jn] = boxes[jn] or {}
+			table.insert(boxes[jn], { p.Position - p.Size / 2, p.Position + p.Size / 2 })
+		end
+		if jn == "Body" then
 			lo, hi = lo:Min(p.Position - p.Size / 2), hi:Max(p.Position + p.Size / 2)
 			if p:GetAttribute("Role") == "Main" then info.main = p.Color end
 		end
@@ -68,6 +129,7 @@ local function infoOf(kind: string)
 	info.byName = done
 	info.body = done.Body
 	info.body.pivot, info.body.at, info.body.un = info.center, CF(info.center), CF(-info.center)
+	limits(info, boxes)
 	infos[kind] = info
 	return info
 end
@@ -143,42 +205,31 @@ function ToadCritters.Recolor(m: Model, fam: string, tint: Color3)
 end
 
 ---------------------------------------------------------------- animation (client)
--- How each body type moves. step = leg swing while moving, rate = steps per stud, hop = jump height, hover = always up in
--- the air (bob), flap = { idle swing, moving swing, idle speed, moving speed }, wave = tail and segment swing.
-local RIG = {
-	quad    = { step = 0.5, rate = 1.5, hop = 0, flap = { 0.07, 0.3, 1.6, 6 }, wave = 0.2 },
-	hopper  = { step = 0.5, rate = 1.1, hop = 0.5, flap = { 0.07, 0.3, 1.6, 6 }, wave = 0.12 },
-	biped   = { step = 0.5, rate = 1.6, hop = 0.05, flap = { 0.07, 0.3, 1.6, 6 }, wave = 0.15 },
-	bird    = { step = 0.55, rate = 2, hop = 0.05, flap = { 0.05, 0.35, 2, 9 }, wave = 0.07 },
-	fish    = { step = 0.3, rate = 1, hop = 0, flap = { 0.25, 0.4, 3, 6 }, wave = 0.35, hover = 0.06 },
-	snake   = { step = 0, rate = 1, hop = 0, flap = { 0.05, 0.2, 2, 5 }, wave = 0.3 },
-	many    = { step = 0.35, rate = 2.4, hop = 0, flap = { 0.05, 0.3, 2, 8 }, wave = 0.12 },
-	flyer   = { step = 0.1, rate = 1, hop = 0, flap = { 0.55, 0.7, 8, 12 }, wave = 0.15, hover = 0.14 },
-	floater = { step = 0.1, rate = 1, hop = 0, flap = { 0.2, 0.3, 2, 4 }, wave = 0.18, hover = 0.12 },
-}
 local function legPhase(rig, j)
-	if rig == "many" then return j.n * pi * 0.6 + (if j.left then pi else 0) end
+	if rig == "many" then return j.n * pi * 0.3 + (if j.left then pi else 0) end
 	if rig == "hopper" then return if j.back then 0 else 1.2 end
 	return if j.left ~= j.back then 0 else pi -- diagonal pairs; on two legs left and right take turns
 end
 -- one joint's turn. q = { t, mv 0..1 moving, ph step phase, swim 0..1, held, R = the RIG row, rig = its name }
 local function turn(j, q): CFrame?
 	local w, t, R, mv = j.word, q.t, q.R, q.mv
+	local swing = q.step
 	if w == "Leg" or w == "Foot" then
 		local p = legPhase(q.rig, j)
 		if q.held then return ANG(sin(t * 5 + p) * 0.3, 0, 0) end
 		if mv < 0.02 and q.swim < 0.02 and not R.hover then return nil end
-		if q.rig == "many" and j.side ~= 0 then return ANG(0, sin(q.ph + p) * R.step * mv, j.side * math.max(0, cos(q.ph + p)) * 0.2 * mv) end
+		if q.rig == "many" and j.side ~= 0 then return ANG(0, sin(q.ph + p) * swing * mv, j.side * math.max(0, cos(q.ph + p)) * 0.2 * mv) end
 		if q.swim > 0.5 then return ANG(sin(t * 5 + p) * 0.4, 0, 0) end
-		return ANG(sin(q.ph + p) * R.step * mv + (if R.hover then sin(t * 2 + p) * 0.12 else 0), 0, 0)
+		return ANG(sin(q.ph + p) * swing * mv + (if R.hover then sin(t * 2 + p) * 0.12 else 0), 0, 0)
 	elseif w == "Shin" then
-		return ANG(-math.max(0, sin(q.ph + legPhase(q.rig, j) + 0.9)) * R.step * mv, 0, 0)
+		return ANG(-math.max(0, sin(q.ph + legPhase(q.rig, j) + 0.9)) * swing * mv, 0, 0)
 	elseif w == "Arm" or w == "Forearm" then
-		return ANG(sin(q.ph + (if j.left then pi else 0)) * R.step * 0.6 * mv + sin(t * 1.8 + j.side) * 0.04, 0, j.side * (0.02 + sin(t * 1.8) * 0.02))
+		return ANG(sin(q.ph + (if j.left then pi else 0)) * swing * 0.6 * mv + sin(t * 1.8 + j.side) * 0.04, 0, j.side * (0.02 + sin(t * 1.8) * 0.02))
 	elseif w == "Wing" or w == "WingTip" then
 		local f, b = R.flap, math.max(mv, if q.held then 0.6 else 0)
 		local late = if w == "WingTip" then -0.9 else 0
 		local a = sin(t * f[3] + late) * f[1] * (1 - b) + sin(t * f[4] + late) * f[2] * b
+		if q.rig == "bird" then a = (a + f[1] * (1 - b) + f[2] * b) * 0.5 end -- folded wings only open outwards, never into the body
 		return ANG(0, 0, j.side * a)
 	elseif w == "Fin" then
 		return ANG(0, j.side * sin(t * R.flap[3] + j.n) * 0.15, j.side * sin(t * R.flap[3]) * R.flap[1])
@@ -188,7 +239,7 @@ local function turn(j, q): CFrame?
 		local o = t + j.n * 1.7 -- hydras: every head on its own time
 		return ANG(sin(o * 1.7) * 0.05 + sin(q.ph * 2) * 0.05 * mv, sin(o * 0.9) * 0.14 * (1 - mv * 0.6), sin(o * 0.6) * 0.03)
 	elseif w == "Jaw" then
-		return ANG(-math.max(0, sin(t * 0.8)) ^ 6 * 0.25, 0, 0)
+		return ANG(-math.max(0, sin(t * 0.8)) ^ 6 * (j.open or 0.25), 0, 0)
 	elseif w == "Ear" then
 		local k = math.max(0, sin(t * 0.9 + j.side * 0.5)) ^ 24 -- a quick flick now and then
 		return ANG(sin(q.ph) * 0.15 * mv - sin(t * 22) * 0.18 * k, 0, j.side * -0.05 * sin(t * 1.3))
@@ -199,7 +250,7 @@ local function turn(j, q): CFrame?
 		local o = t * sp - j.n * 0.9 + (if j.side ~= 0 then j.side * 0.8 else 0)
 		if q.rig == "bird" then return ANG(sin(t * 1.5) * R.wave, sin(t * 0.8) * R.wave * 0.6, 0) end
 		if w == "Tentacle" then return ANG(sin(o) * R.wave, 0, cos(o * 0.8) * R.wave) end
-		return ANG(sin(t * 1.3 - j.n) * 0.05, sin(o) * R.wave * (1 + mv * 0.3), 0)
+		return ANG(if q.rig == "snake" then 0 else sin(t * 1.3 - j.n) * 0.05, sin(o) * R.wave * (1 + mv * 0.3), 0)
 	elseif w == "Claw" then
 		return ANG(sin(t * 1.4 + j.side) * 0.06, j.side * (sin(t * 3) * 0.5 + 0.5) * 0.18, 0)
 	elseif w == "Antenna" then
@@ -261,9 +312,9 @@ function ToadCritters.Animate(model: Model, t: number)
 	if go > 6 then go = 0 end -- a teleport
 	local R = RIG[info.rig] or RIG.quad
 	st.mv += (math.clamp(go / dt / 2, 0, 1) - st.mv) * math.min(1, dt * 8)
-	st.ph += math.min(go, 8 * dt) * R.rate * 2
+	st.ph += math.min(go, 8 * dt) * info.rate * 2
 	local mv, tt = st.mv, t + st.seed
-	local q = { t = tt, mv = if st.held then 0 else mv, ph = st.ph, swim = if st.pond then 1 else 0, held = st.held, R = R, rig = info.rig }
+	local q = { t = tt, mv = if st.held then 0 else mv, ph = st.ph, swim = if st.pond then 1 else 0, held = st.held, R = R, rig = info.rig, step = info.step }
 
 	-- the body: breathes, hops, sways in the water. Standing feet stay where they are
 	local up, pitch, roll, loose = sin(tt * 2.1) * 0.018, 0, 0, 0
@@ -275,7 +326,7 @@ function ToadCritters.Animate(model: Model, t: number)
 	elseif mv > 0.02 then
 		local h = abs(sin(st.ph * 0.5 * (if R.hop > 0.2 then 1 else 2)))
 		up += (if R.hop > 0 then h * R.hop else h * 0.06) * mv
-		if R.hop > 0.2 then pitch = cos(st.ph * 0.5) * (if sin(st.ph * 0.5) > 0 then 0.2 else -0.2) * mv end
+		if R.hop > 0.2 then pitch = sin(st.ph) * 0.12 * mv end -- level at take-off and landing
 		loose = if R.hop > 0.2 then mv else 0
 	end
 	local J = st.J
@@ -287,6 +338,17 @@ function ToadCritters.Animate(model: Model, t: number)
 		if j.parent == body and j.word == "Leg" and loose < 1 then par = if loose <= 0 then ID else ID:Lerp(B, loose) end
 		local a = turn(j, q)
 		J[i] = if a then par * j.at * a * j.un else par
+	end
+	if mv > 0.02 and not st.held and not st.pond then -- a foot that would go through the ground is lifted onto it
+		for _, f in info.feet do
+			local c = J[f.foot]
+			local lift = f.y - math.min((c * f.a).Y, (c * f.b).Y)
+			if lift > 0 then
+				local v = Vector3.new(0, lift, 0)
+				J[f.foot] = c + v
+				if f.leg ~= f.foot then J[f.leg] += v end
+			end
+		end
 	end
 	local toRoot, rootCF, cfs = info.toRoot, root.CFrame, st.cfs
 	for i, ji in st.joint do
