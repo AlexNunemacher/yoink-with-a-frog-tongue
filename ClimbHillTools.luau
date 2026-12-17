@@ -370,9 +370,10 @@ local function spawnRules(extra: any?)
 	add(hub and hub:FindFirstChild("TravelPortal"), S.PORTAL_CLEAR)
 	local fut = map:FindFirstChild("Future")
 	for _, z in (fut and fut:GetChildren() or {}) do
-		add(z:FindFirstChild("PortalNewLook"), S.PORTAL_CLEAR)
+		local pad = S.FUTURE_CLEAR + (S.FUTURE_BODY[tonumber(z.Name:match("^Zone(%d+)"))] or 12)
+		add(z:FindFirstChild("PortalNewLook"), pad)
 		local shops = z:FindFirstChild("IslandShops")
-		for _, s in (shops and shops:GetChildren() or {}) do add(s, S.SHOP_CLEAR) end
+		for _, s in (shops and shops:GetChildren() or {}) do add(s, pad) end
 	end
 	local shops = map:FindFirstChild("Shops")
 	for _, s in (shops and shops:GetChildren() or {}) do
@@ -717,5 +718,17 @@ function T.Validate(name: string): string
 	table.insert(lines, if fails == 0 then ("OK (%d warnings)"):format(warns) else ("FAIL (%d, %d warnings)"):format(fails, warns))
 	return table.concat(lines, "\n")
 end
+
+---------------------------------------------------------------- ground floors (2026-12-16, data in GroundLayouts)
+-- d, the layout and a fresh copy of the Ground tools
+local function ground(name: string): (any, any, any)
+	local d = T.Def(name)
+	local all = fresh(script:WaitForChild("GroundLayouts") :: ModuleScript)
+	return d, all[name] or { Middle = { 25, -20 }, PortalFrontWas = 0, Pieces = {}, Spawns = {} }, fresh(script:WaitForChild("Ground") :: ModuleScript)
+end
+function T.SurveyGround(name: string): string local d, _, G = ground(name) return G.Survey(d) end
+function T.LayoutGround(name: string): string local d, L, G = ground(name) return G.Layout(d, L) end
+function T.ValidateGround(name: string): string local d, L, G = ground(name) local R = spawnRules() return G.Validate(d, L, R, R.S.FUTURE_BODY[d.Zone]) end
+function T.PlanGround(name: string, withHill: boolean?): string local d, L, G = ground(name) return G.Plan(d, L, withHill) end
 
 return T
