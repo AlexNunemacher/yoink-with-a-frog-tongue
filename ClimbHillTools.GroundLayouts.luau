@@ -207,4 +207,71 @@ return {
 		},
 		Spawns = { { 6.5, -31 }, { 14, -12.5 }, { 28.5, 10.5 }, { 60, 24 }, { 46.5, 12 }, { 34.5, -6 } },
 	},
+	Haunted = {
+		Middle = { 28, -14 },
+		Portal = { -12.5, -61.5 }, -- = Layout.Portal in the island module
+		Shop = { At = { 45, -52 } },
+		Foot = { 37, 33 },
+		SpawnSize = 14,
+		Pieces = {
+			{ Name = "DeadTree", From = { 36, -69 }, Reach = 5, Only = { "DeadTree" }, At = { 80, 8 }, Canopy = true, Side = "Right" },
+			{ Name = "Cauldron", From = { -26, -76 }, Reach = 5, Only = { "Cauldron" }, At = { -5, 4.5 }, Side = "Left" },
+			{ Name = "Grave", From = { -6, -34 }, Reach = 5, Only = { "Grave" }, At = { -10, -3.5 }, Front = true, Side = "Left" },
+			{ Name = "IronFence", From = { 29, -78 }, Reach = 5, Only = { "IronFence" }, At = { 64, -34 }, Front = true, Side = "Right" },
+			{ Name = "PumpkinsA", From = { 29, 65 }, Reach = 9, Only = { "Pumpkin" }, At = { 58.5, 56.5 }, Side = "Right" },
+			{ Name = "PumpkinB", From = { 46, -68 }, Reach = 4, Only = { "Pumpkin" }, At = { 56, -27 }, Side = "Right" },
+			{ Name = "PumpkinC", From = { 2, -38 }, Reach = 4, Only = { "Pumpkin" }, At = { 83, -3 }, Side = "Right" },
+			{ Name = "PumpkinD", From = { 22, 79 }, Reach = 4, Only = { "Pumpkin" }, At = { 8, 17.5 }, Side = "Left" },
+			{ Name = "Mansion", From = { -55, 49 }, Reach = 3, Only = { "Mansion" }, At = { 70, -17 }, Front = true, Side = "Right" }, -- back from Backup_2026-12-16_HauntedHill
+			{ Name = "DeadTreeB", From = { 0, -31 }, Reach = 2, Only = { "DeadTree" }, At = { 29.5, 53 }, Canopy = true, Side = "Left" }, -- back from the same backup
+			{ Name = "GraveB", From = { -54, 32 }, Reach = 2, Only = { "Grave" }, At = { 27, 62 }, Front = true, Side = "Left" }, -- back from the same backup
+		},
+		Spawns = { { 8.5, -24.5 }, { 15.5, -7.5 }, { 27.5, 6 }, { 60, 27 }, { 52.5, 11.5 }, { 41.3, -4 } },
+	},
+	Sakura = {
+		Middle = { 35, -14 },
+		Portal = { -10, -60.5 }, -- = Layout.Portal in the island module
+		Shop = { At = { 45, -53 } },
+		Foot = { 28, 28 },
+		SpawnSize = 14,
+		Pieces = {
+			{ Name = "KoiPond", From = { 39, -62 }, Reach = 6, Only = { "KoiPond" }, At = { 72.5, -19.5 }, Side = "Right" },
+			{ Name = "Cherry", From = { 78, 10 }, Reach = 5, Only = { "Cherry" }, At = { 80, 4 }, Canopy = true, Side = "Right" },
+			{ Name = "Torii", From = { 26, 71 }, Reach = 5, Only = { "Torii" }, At = { 25.5, 57.5 }, Front = true, Side = "Left" },
+			{ Name = "LanternA", From = { 39, -49 }, Reach = 4, Only = { "StoneLantern" }, At = { -6, 4 }, Side = "Left" },
+			{ Name = "LanternB", From = { 42, -67 }, Reach = 12, Only = { "StoneLantern" }, At = { 60, -29 }, Side = "Right" },
+			{ Name = "BambooA", From = { 62, -50 }, Reach = 2, Only = { "Bamboo" }, At = { -8, 10 }, Side = "Left" }, -- back from the same backup
+			{ Name = "BambooB", From = { 69, 31 }, Reach = 2, Only = { "Bamboo" }, At = { 26, 70 }, Side = "Left" }, -- back from the same backup
+		},
+		Spawns = { { 14.3, -23 }, { 22.5, -6.5 }, { 31.5, 10 }, { 60, 27.5 }, { 52, 12.5 }, { 42, -4 } },
+	},
+	Cosmic = {
+		Middle = { 35, -14 },
+		Portal = { -9.5, -61 }, -- = Layout.Portal in the island module
+		Shop = { At = { 45.5, -52 } },
+		Foot = { 28, 28 },
+		SpawnSize = 14,
+		Pieces = {
+			{ Name = "Planet", From = { 71, -28 }, Reach = 5, Only = { "Planet" }, At = { 68.5, -24 }, Float = true, Side = "Right" },
+			{ Name = "Dome", From = { 49, -56 }, Reach = 6, Only = { "Dome" }, At = { 68, 50 }, Front = true, Canopy = true, Side = "Right" },
+			{ Name = "Rocket", From = { 20, 77 }, Reach = 5, Only = { "Rocket" }, At = { -7.5, 3 }, Front = true, Side = "Left" },
+			{ Name = "Dish", From = { 71, 27 }, Reach = 5, Only = { "Dish" }, At = { 51.5, 51.5 }, Front = true, Side = "Left" },
+			{ Name = "CrystalA", From = { 84, -10 }, Reach = 3, Only = { "Crystal" }, At = { 24, -77 }, Side = "Right" },
+			{ Name = "CrystalB", From = { 13, 62 }, Reach = 3, Only = { "Crystal" }, At = { -9, -9 }, Side = "Left" },
+			{ Name = "CrystalC", From = { 76, 13 }, Reach = 3, Only = { "Crystal" }, At = { 34.5, 51.5 }, Side = "Left" },
+			{ Name = "CrystalD", From = { 84, -1 }, Reach = 3, Only = { "Crystal" }, At = { 76.5, 3.5 }, Side = "Right" },
+			{ Name = "CrystalE", From = { 50, -39 }, Reach = 3, Only = { "Crystal" }, At = { 18, 47.5 }, Side = "Left" },
+			{ Name = "CrystalF", From = { 72, -43 }, Reach = 3, Only = { "Crystal" }, At = { 83, 4 }, Side = "Right" },
+			{ Name = "StarA", From = { 60, -43 }, Reach = 3, Only = { "StarPost" }, At = { 1.5, -1 }, Side = "Left" },
+			{ Name = "StarB", From = { 41, 74 }, Reach = 3, Only = { "StarPost" }, At = { 82.5, 10.5 }, Side = "Right" },
+			{ Name = "StarC", From = { 21, 62 }, Reach = 3, Only = { "StarPost" }, At = { 20, 66.5 }, Side = "Left" },
+			{ Name = "StarD", From = { 32, 73 }, Reach = 3, Only = { "StarPost" }, At = { 75, -41 }, Side = "Right" },
+			{ Name = "StarE", From = { 21, 71 }, Reach = 3, Only = { "StarPost" }, At = { 28.5, 71.5 }, Side = "Left" },
+			{ Name = "CrystalG", From = { 62, -4 }, Reach = 3, Only = { "Crystal" }, At = { 30.5, 59 }, Side = "Left" },
+			{ Name = "CrystalH", From = { 73, -2 }, Reach = 2.5, Only = { "Crystal" }, At = { 34, 44 }, Side = "Left" },
+			{ Name = "CrystalI", From = { 59, -35 }, Reach = 3, Only = { "Crystal" }, At = { 81, -7 }, Side = "Right" },
+			{ Name = "StarF", From = { 67, 6 }, Reach = 3, Only = { "StarPost" }, At = { 68, -47 }, Side = "Right" },
+		},
+		Spawns = { { 9.3, -34.5 }, { 17, -17 }, { 25.5, 2.5 }, { 63.5, 21 }, { 50, 10.5 }, { 39.5, -5 } },
+	},
 }

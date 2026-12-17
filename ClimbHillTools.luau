@@ -466,16 +466,28 @@ local function spawnRules(extra: any?)
 				local dd = (g - part.Position).Magnitude
 				if dd < bd then best, bd = g, dd end
 			end
-			table.insert(picked, best)
-			while #picked < n do
-				local far, fd = nil, -1
-				for _, g in spots do
-					local m = math.huge
-					for _, p in picked do m = math.min(m, (g - p).Magnitude) end
-					if m > fd then far, fd = g, m end
+			local function from(start: Vector3)
+				local got = { start }
+				while #got < n do
+					local far, fd = nil, -1
+					for _, g in spots do
+						local m = math.huge
+						for _, p in got do m = math.min(m, (g - p).Magnitude) end
+						if m > fd then far, fd = g, m end
+					end
+					if not far or fd < gap then break end
+					table.insert(got, far)
 				end
-				if not far or fd < gap then break end
-				table.insert(picked, far)
+				return got
+			end
+			picked = from(best)
+			-- the middle can be an unlucky start (one corner blocked): then try the other spots too
+			if #picked < n then
+				for _, g in spots do
+					local got = from(g)
+					if #got > #picked then picked = got end
+					if #picked >= n then break end
+				end
 			end
 		end
 		return #picked, #spots, gap, why
