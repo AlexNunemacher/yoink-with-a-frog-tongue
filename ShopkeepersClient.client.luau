@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local ConfirmBox = require(ReplicatedStorage:WaitForChild("ConfirmBox"))
@@ -128,6 +129,7 @@ for i, item in Econ.Wagon do
 			local ok, okServer, msg = pcall(function() return WagonBuy:InvokeServer(item.Key) end)
 			if not ok then okServer, msg = false, "Couldn't reach Lucy, try again." end
 			showToast(msg, if okServer then GOOD else BAD)
+			Sfx.Play(if okServer then "Purchase" else "Fail") -- 2026-12-17
 		end)
 	end
 end

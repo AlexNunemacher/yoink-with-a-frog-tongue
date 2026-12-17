@@ -277,7 +277,7 @@ local function showReward(key: string?, lines: { string })
 	f.Position = home - UDim2.fromOffset(0, 40)
 	f.Visible = true
 	f.Parent = rewardGui
-	Motion.Play(rewardSons, "Achat")
+	Sfx.Play("Purchase") -- 2026-12-17: the layered purchase stinger (was the lone Achat chime)
 	local sun = pan:FindFirstChild("Soleil")
 	if sun then Motion.Spin(sun, 30) end
 	Motion.SpinSunbursts(cases, 20)
@@ -320,7 +320,7 @@ local function buy(key: string?)
 	if not ok then okServer, msg = false, "Couldn't reach the server, try again." end
 	if msg == "prompt" or type(msg) ~= "string" or msg == "" then return end
 	showToast(msg, if okServer then GOOD else BAD)
-	if not okServer then Sfx.Play("Fail") end
+	if okServer then Sfx.Play("Purchase") else Sfx.Play("Fail") end
 end
 local function bind(btn: Instance?, keyOf: () -> string?)
 	if btn and btn:IsA("GuiButton") then

@@ -138,7 +138,7 @@ end)
 
 remotes:WaitForChild("PondFx").OnClientEvent:Connect(function(added, sold, kind)
 	if kind == "Upgrade" then
-		Sfx.Play("Unlock")
+		Sfx.Play("Purchase") -- 2026-12-17: a bigger pond is a coin buy
 	elseif (added or 0) > 0 then
 		Sfx.Play("Catch", 1.1)
 	elseif (sold or 0) > 0 then

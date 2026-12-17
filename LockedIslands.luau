@@ -1135,7 +1135,7 @@ local function runShow(a)
 	ok = ok and waitUntil(T_POP)
 	if ok then
 		if lock then Sfx.Play("LockClank") end
-		Sfx.Play("Unlock")
+		Sfx.Play("IslandUnlock") -- 2026-12-17: layered unlock + boom + jingle + sparkle tail (was Unlock)
 		kick = 1
 		if a.lockPos then
 			pcall(FxLayers.Burst, a.lockPos + Vector3.new(0, lock and lock.height * 0.5 or 0, 0),

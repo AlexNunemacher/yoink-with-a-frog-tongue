@@ -23,6 +23,11 @@ local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
 local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
+local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+-- 2026-12-17: a buy ("✨ New ..." from ShopService) plays the purchase stinger; a refusal the fail blip
+local function buySound(ok, msg)
+	if ok and type(msg) == "string" and msg:find("New ", 1, true) then Sfx.Play("Purchase") elseif not ok then Sfx.Play("Fail") end
+end
 local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
 local Yoink = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local SkinBuffs = require(ReplicatedStorage:WaitForChild("SkinBuffs")) -- 2026-12-16: what each skin gives
@@ -259,6 +264,7 @@ for _, e in cards do
 			end
 			if not SkinRemote then return end
 			local ok, msg = SkinRemote:InvokeServer(e.skin.Name)
+			buySound(ok, msg)
 			if msg and msg ~= "" then banner(msg, if ok then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 170, 170)) end
 		end)
 	end
@@ -428,6 +434,7 @@ for _, e in frogCards do
 			end
 			if not FrogRemote then return end
 			local ok, msg = FrogRemote:InvokeServer(e.skin.Name)
+			buySound(ok, msg)
 			if msg and msg ~= "" then banner(msg, if ok then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 170, 170)) end
 		end)
 	end
@@ -550,6 +557,7 @@ if upBtn then
 	upBtn.Activated:Connect(function()
 		if not UpRemote then return end
 		local ok, msg = UpRemote:InvokeServer()
+		Sfx.Play(if ok then "Purchase" else "Fail")
 		if msg and msg ~= "" then banner(msg, if ok then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 170, 170)) end
 	end)
 end

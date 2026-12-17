@@ -90,7 +90,12 @@ local function ask(_button: GuiObject, action: string, arg: any)
 	local ok, okServer, msg = pcall(function() return Train:InvokeServer(action, arg) end)
 	if not ok then okServer, msg = false, "Couldn't reach the server, try again." end
 	if type(msg) == "string" and msg ~= "" then showToast(msg, if okServer then GOOD else BAD) end
-	if okServer then Sfx.Play("Unlock", 1.2, 0.5) else Sfx.Play("Fail") end
+	-- 2026-12-17: a lollipop buy plays the purchase stinger, evolving the big unlock, a level up the small one
+	local m = if type(msg) == "string" then msg else ""
+	if not okServer then Sfx.Play("Fail")
+	elseif m:find("evolved", 1, true) then Sfx.Play("IslandUnlock")
+	elseif m:find("Lick it", 1, true) then Sfx.Play("Purchase")
+	else Sfx.Play("Unlock", 1.2, 0.5) end
 end
 
 ---------------------------------------------------------------- Lollipop Gym
