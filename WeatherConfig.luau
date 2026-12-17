@@ -96,10 +96,36 @@ function W.State(now: number)
 	return nil, 0, nextKind, nextAt
 end
 
+---------------------------------------------------------------- Golden Hour (2026-12-17, retention)
+-- Playtest "come back tomorrow": "timed server events on a schedule kids can plan around ... with a HUD countdown".
+-- Every hour at :50 (server clock, UTC minutes = the same minute in almost every time zone) for 5 minutes, in the
+-- clear gap after the :45 weather event: x2 catch luck for everyone. Fixed time, so it can be planned and the HUD
+-- (RetentionHud) counts down to it. WeatherService publishes workspace GoldenUntil (0 = off) / GoldenNextAt.
+W.Golden = {
+	Offset = 50 * 60, -- seconds after the hour it starts
+	Duration = 5 * 60,
+	LuckMult = 2,
+	Name = "GOLDEN HOUR", Short = "x2 LUCK",
+	Icon = "rbxassetid://105103627769338", -- Golden Star 1st Outline
+	Color = RGB(255, 210, 60), Dark = RGB(70, 40, 0),
+}
+-- (active, endsAt, nextAt) at server time `now`
+function W.GoldenState(now: number)
+	local g = W.Golden
+	local start = math.floor((now - g.Offset) / 3600) * 3600 + g.Offset
+	if now - start < g.Duration then return true, start + g.Duration, start + 3600 end
+	return false, 0, start + 3600
+end
+-- on now? (what WeatherService published, so a Studio force counts too)
+function W.GoldenOn(): boolean
+	return (workspace:GetAttribute("GoldenUntil") or 0) > workspace:GetServerTimeNow()
+end
+
 ---------------------------------------------------------------- buffs (YoinkService)
+-- 2026-12-17: x Golden Hour as well (YoinkService.luckMult calls this for every catch)
 function W.LuckMult(kind: string?): number
 	local e = kind and W.Events[kind]
-	return (e and e.LuckMult) or 1
+	return ((e and e.LuckMult) or 1) * (if W.GoldenOn() then W.Golden.LuckMult else 1)
 end
 -- extra chance for one mutation (on top of LuckMult)
 function W.MutationMult(kind: string?, mutation: string): number

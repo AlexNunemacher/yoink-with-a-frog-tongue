@@ -21,6 +21,7 @@ return {
 	Pond = { Slots = 6, Size = "Lily Pond", Critters = {}, Upgrades = {} }, -- Phase 5: EconomyConfig.Pond
 	LastSeen = 0, -- os.time() of the last income tick (offline earnings)
 	Frogedex = {}, -- [critterName] = true
+	StarterSetClaimed = false, -- 2026-12-17: the day-1 Starter Set (5 Lily Marsh critters up to Rare) was claimed (Retention.server)
 	DexClaimed = {}, -- 2026-12-15: ["<zone>"] = true once that island's set reward was claimed (EconomyConfig.DexSetRewards)
 	-- (2026-12-16: Pond.Decor removed; DataService migrateDecor refunds old saves in coins)
 	Pity = { Rare = 0, Epic = 0, Legendary = 0 }, -- catches since the last critter of that rarity or better

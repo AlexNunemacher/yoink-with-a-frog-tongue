@@ -6,6 +6,9 @@
 	  WeatherUntil  number  server time the current event ends (0 when clear)
 	  WeatherNext   string  the next event
 	  WeatherNextAt number  server time it starts
+	2026-12-17 Golden Hour (WeatherConfig.Golden, x2 luck at :50-:55 every hour):
+	  GoldenUntil   number  server time it ends (0 when off)    GoldenNextAt number  server time of the next one
+	  Studio only: ServerStorage attribute DevGolden = seconds (starts one now), 0 = back to the clock.
 	The buffs themselves are in YoinkService (it reads workspace.Weather); a Fly Storm starting / ending also calls
 	YoinkService.SetFlyStorm(on) for the extra bugs.
 	Studio only (never in a live server): WeatherService.Force(kind, seconds) or set the ServerStorage attribute
@@ -19,6 +22,18 @@ local W = require(ReplicatedStorage:WaitForChild("WeatherConfig"))
 
 local WeatherService = {}
 local forced -- { kind, untilT } (Studio only)
+local goldenForced -- untilT (Studio only, ServerStorage attribute DevGolden = seconds, 0 = back to the clock)
+
+-- 2026-12-17 Golden Hour (WeatherConfig.Golden: x2 luck at :50-:55 every hour): (on, endsAt, nextAt)
+function WeatherService.Golden()
+	local now = workspace:GetServerTimeNow()
+	local on, endsAt, nextAt = W.GoldenState(now)
+	if goldenForced then
+		if now < goldenForced then return true, goldenForced, nextAt end
+		goldenForced = nil
+	end
+	return on, endsAt, nextAt
+end
 local current = nil
 
 function WeatherService.Current()
@@ -61,6 +76,12 @@ function WeatherService.Start(services)
 		end
 		ServerStorage:GetAttributeChangedSignal("DevWeather"):Connect(dev)
 		dev()
+		local function devGolden()
+			local s = tonumber(ServerStorage:GetAttribute("DevGolden"))
+			goldenForced = if s and s > 0 then workspace:GetServerTimeNow() + s else nil
+		end
+		ServerStorage:GetAttributeChangedSignal("DevGolden"):Connect(devGolden)
+		devGolden()
 	end
 	task.spawn(function()
 		while true do
@@ -69,6 +90,9 @@ function WeatherService.Start(services)
 			set("WeatherNext", nextKind)
 			set("WeatherNextAt", nextAt)
 			set("Weather", kind or "")
+			local gOn, gEnds, gNext = WeatherService.Golden()
+			set("GoldenUntil", if gOn then gEnds else 0)
+			set("GoldenNextAt", gNext)
 			if kind ~= current then
 				local was = current
 				current = kind

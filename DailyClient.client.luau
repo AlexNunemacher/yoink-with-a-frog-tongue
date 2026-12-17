@@ -9,6 +9,8 @@
 	ShopConfig.Playtime (5, 10, 20, 30, 45, 60 min played today). The server counts the time
 	(ShopService, data.Playtime.Start/Secs/Claimed, a new day at 00:00 UTC); CLAIM -> Remotes.ClaimQuest("Play", i).
 	The whole menu still fits on one screen (same window size as before).
+	2026-12-17 (retention): "TOMORROW: <pad>" line over the pads; tomorrow's pad button says TOMORROW (yellow). The
+	"come back tomorrow" reminder toast and the notification opt-in are in RetentionHud.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -87,6 +89,12 @@ local headTime = header:FindFirstChild("Temps") or UI.Text(header, "", {
 	AlignX = Enum.TextXAlignment.Right, Max = 20, Rich = true })
 local _ = headTitle
 
+-- 2026-12-17 (playtest "come back tomorrow"): a gold "TOMORROW: <pad>" line over the pads, and tomorrow's pad
+-- says TOMORROW on its button, so there is always a thing to come back for
+local tomorrowLine = corps:FindFirstChild("Demain") or UI.Text(corps, "", {
+	Name = "Demain", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 1), Size = UDim2.fromOffset(W, 22),
+	Max = 20, Rich = true })
+
 local row = corps:FindFirstChild("Temps") or Instance.new("Frame")
 row.Name = "Temps"
 row.BackgroundTransparency = 1
@@ -149,7 +157,7 @@ local function paint(btn, label, theme)
 	UI.SetButtonText(btn, label)
 	pcall(UI.Recolor, btn, theme)
 	local face = btn:FindFirstChild("Face")
-	if face and face:IsA("CanvasGroup") then face.GroupTransparency = if theme == "green" then 0 else 0.35 end
+	if face and face:IsA("CanvasGroup") then face.GroupTransparency = if theme == "green" or theme == "yellow" then 0 else 0.35 end
 end
 
 local function clock(s)
@@ -161,6 +169,11 @@ end
 local function refresh(snap)
 	if not (snap and snap.Daily) then return end
 	local ready, today, claimed, weekStart = state(snap)
+	-- tomorrow's pad: the one after today's claim (claim numbers start at 0)
+	local tomorrowClaim = if ready then weekStart + today else weekStart + claimed
+	local tomorrowCard = if ready then today + 1 else claimed + 1
+	local tPad = Shop.DailyPad(tomorrowClaim)
+	tomorrowLine.Text = "TOMORROW: <font color=\"#FFD24A\">" .. tPad.Title .. "</font>"
 	for i in Shop.Daily do
 		local card = days:FindFirstChild("Jour_" .. i)
 		if not card then continue end
@@ -172,6 +185,7 @@ local function refresh(snap)
 		if btn then
 			if i <= claimed then paint(btn, "CLAIMED", "gray")
 			elseif ready and i == today then paint(btn, "CLAIM!", "green")
+			elseif i == tomorrowCard then paint(btn, "TOMORROW", "yellow")
 			else paint(btn, "DAY " .. (weekStart + i), "gray") end
 		end
 	end
