@@ -15,7 +15,7 @@
 	                                  (TutorialProgress = tour steps done, TOUR_STEPS of them). Was "reach 250 tongue".
 	Also here:
 	  - Tadpoles become Frogs for free at 100 👅 (Super Hop), with confetti (TutorialFx "Frog")
-	  - the "Skip tutorial" setting (PasserTuto, also the SKIP button on Grandpa's bubble) finishes the tutorial
+	  - no skipping (owner, 2026-12-17): the old "Skip tutorial" setting (PasserTuto) no longer finishes it
 	  - analytics: AnalyticsService onboarding funnel, step 1 = joined, step n+1 = step n finished
 	    (Studio playtests aren't recorded; check the Creator Dashboard after publishing)
 	  - Studio only: ServerStorage.DevSetData (BindableEvent: player, {field = value}) and /newplayer for testing
@@ -74,11 +74,6 @@ local function check(player)
 	if not d then return end
 	busy[player] = true
 	logProgress(player, d)
-
-	-- "Skip tutorial" in Settings / the SKIP button
-	if d.Settings and d.Settings.PasserTuto and d.Tutorial < TutorialService.FINAL then
-		finish(player)
-	end
 
 	-- the tour counts its own steps in TutorialProgress. A save from the old tutorial ("reach 250 tongue" kept the
 	-- tongue there) starts the tour from the top.

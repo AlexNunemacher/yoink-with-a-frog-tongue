@@ -4,8 +4,8 @@
 	2026-12-17 remake (owner: "4 word text for everything and directing arrows ... a speech bubble with grandpa toads
 	face as he says the things in the tutorial") -> the Onboarding note:
 	  - Grandpa Toad's speech bubble at the top: his real face (the Map's GrandpaToad mesh, rendered in a ViewportFrame),
-	    the step's line (4 words at most) typed out with a little voice blip, a progress bar and a SKIP button (tap
-	    twice). It replaced the big white headline.
+	    the step's line (4 words at most) typed out with a little voice blip, and a progress bar (no SKIP: every
+	    new player finishes it). It replaced the big white headline.
 	  - world goals: white chevrons float from your frog to the goal + a glowing cyan ring on the floor at it
 	  - menu goals (the feature tour): a bouncing pointing hand on the HUD button; opening that menu counts
 	    (TutorialTour remote, one step at a time)
@@ -151,27 +151,7 @@ for _, f in { barBack, barFill } do
 	c.CornerRadius = UDim.new(1, 0)
 	c.Parent = f
 end
--- SKIP (purple = skip, StudUI semantics). Tap twice: "SKIP?" -> "SURE?"
-local skip = UI.Button(bubble, { Style = "Chunky", Theme = "purple", Size = Vector2.new(74, 34), Text = "SKIP",
-	FixedTextSize = 18, Position = UDim2.new(1, -44, 1, -12), ZIndex = 6, Name = "Passer" })
-local skipArmed = 0
-local function setSkipText(t: string)
-	pcall(UI.SetButtonText, skip, t)
-end
-local function onSkip()
-	if os.clock() - skipArmed < 3 then
-		remotes:WaitForChild("SetSetting"):FireServer("PasserTuto", true)
-		holder.Visible = false
-		return
-	end
-	skipArmed = os.clock()
-	setSkipText("SURE?")
-	task.delay(3, function() if os.clock() - skipArmed >= 3 then setSkipText("SKIP") end end)
-end
-skip.Activated:Connect(onSkip)
--- touch: SKIP is ~45 x 20 px at phone scale; an invisible 48 px tap zone over it (UIResponsive, like the menus' X)
-local okResp, Responsive = pcall(require, ReplicatedStorage:WaitForChild("UIResponsive"))
-if okResp and Responsive and Responsive.MinTap then Responsive.MinTap(skip, onSkip, 48) end
+-- No SKIP button: the owner wants every new player to finish the tutorial (2026-12-17).
 
 -- Grandpa's face: a round ViewportFrame with his head
 local portraitRing = Instance.new("Frame")
@@ -663,7 +643,6 @@ RunService.Heartbeat:Connect(function()
 	local bar = BAR_INDEX[math.min(done, FINAL)] or 7
 	if tour then bar += (tour - 1) / #TOUR end
 	barFill.Size = UDim2.fromScale(math.clamp(bar / 7, 0, 1), 1)
-	skip.Visible = done < FINAL
 	hints.Visible = done <= 2 and not touch
 
 	-- the hand: mobile YOINK on the catch steps, LEAVE on the pad, the HUD button on the tour
