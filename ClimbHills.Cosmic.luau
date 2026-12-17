@@ -48,7 +48,7 @@ return {
 		{ CFrame = CFrame.new(591.417, 1043.74, -53.678) * CFrame.Angles(0, math.rad(61), 0), Size = Vector3.new(58.195, 14, 67.943) },
 	},
 	SpawnAreas = {
-		[0] = { CFrame = CFrame.new(540.80, 922.80, 37.63), Size = Vector3.new(14, 14, 14) }, -- the hill foot (2026-12-16 ground floor)
+		[0] = { CFrame = CFrame.new(536.61, 922.80, 35.71), Size = Vector3.new(14, 14, 14) }, -- the hill foot (2026-12-16 ground floor)
 		[1] = { CFrame = CFrame.new(591.27, 953.74, 59.413) * CFrame.Angles(0, math.rad(29), 0), Size = Vector3.new(30, 14, 24) },
 		[2] = { CFrame = CFrame.new(621.507, 984.74, 26.983) * CFrame.Angles(0, math.rad(70), 0), Size = Vector3.new(27, 14, 18) },
 		[3] = { CFrame = CFrame.new(625.095, 1015.74, -19.895) * CFrame.Angles(0, math.rad(110), 0), Size = Vector3.new(31.5, 14, 12) },

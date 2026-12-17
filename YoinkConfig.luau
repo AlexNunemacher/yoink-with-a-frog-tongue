@@ -407,6 +407,17 @@ YoinkConfig.Spawning = {
 	-- studs round it (Default Bugs / Items above and ClimbConfig's Bugs are no longer used). A pickup is a power-up
 	-- (Items odds) ITEM_SHARE of the time (1/8 = the old 7 bugs : 1 item), else a bug. Tutorial keeps Bugs = 7.
 	PICKUPS_PER_CRITTER = 2,
+	-- 2026-12-17 (owner: "slightly trim the number of characters at the base platform"): the ground floors looked
+	-- crowded. From zone GROUND_THIN_FROM up (the Garden and every island), a zone's ground areas take their critter
+	-- count by turns from GROUND_THIN, in name order: 1, 2, 1, 2 ... An island's six areas hold 9 critters (were 12) and
+	-- with the hill foot's 2 the floor has 11 (was 14); the Garden's nine areas hold 13 (were 18), 15 with the foot (was
+	-- 20). Every area keeps at least one. Each critter still brings its 2 pickups, so bugs and power-ups thin by the
+	-- same share. Climb ledges, the Lily Marsh and the tutorial ring are unchanged. { 2 } = as before.
+	GROUND_THIN_FROM = 2,
+	GROUND_THIN = { 1, 2 },
+	-- critters in a climb hill's foot box (Tier0) by zone, where ClimbConfig's 2 don't fit: Arctic's floor only has room
+	-- for an 8-stud box 10 studs from its pines
+	FOOT_CRITTERS = { [6] = 1 },
 	ITEM_SHARE = 1 / 8,
 	PICKUP_MIN = 4,
 	PICKUP_MAX = 10,

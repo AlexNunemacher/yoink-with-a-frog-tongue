@@ -16,6 +16,7 @@ return {
 	Farm = {
 		Middle = { 26, -25 },
 		Entry = { -10, 16, -82 }, -- the Garden-to-Farm stairs' worn earth patch
+		Foot = { 60, 37 },
 		SpawnSize = 14,
 		PortalFrontWas = 164,
 		Pieces = {
@@ -80,7 +81,7 @@ return {
 		Portal = { -16, -62.5 }, -- = Layout.Portal in the island module
 		Shop = { At = { 64, 28 } },
 		ShopVia = { 27.3, -26.0 }, -- the bend on the way to the shop (it stands beyond the main right piece)
-		Foot = { 27, 12 },
+		Foot = { -19.5, 31 },
 		SpawnSize = 14,
 		Pieces = {
 			{ Name = "WateringHole", From = { 46, 59 }, Reach = 6, Only = { "WateringHole" }, At = { 70, -14 }, Side = "Right" },
@@ -168,7 +169,7 @@ return {
 		Middle = { 35, -14 },
 		Portal = { -9.5, -61 }, -- = Layout.Portal in the island module
 		Shop = { At = { 40.5, -55.5 } },
-		Foot = { 30, 28.5 },
+		Foot = { 34.5, 23.5 }, FootSize = 8,
 		SpawnSize = 14,
 		Pieces = {
 			{ Name = "Igloo", From = { 11, -69 }, Reach = 5, Only = { "Igloo" }, At = { 64, -32.5 }, Front = true, Side = "Right" },
@@ -197,7 +198,7 @@ return {
 		Middle = { 28, -14 },
 		Portal = { -14.8, -62 }, -- = Layout.Portal in the island module
 		Shop = { At = { 42, -56 } },
-		Foot = { 42, 34 },
+		Foot = { 39, 29.5 },
 		SpawnSize = 14,
 		Pieces = {
 			{ Name = "Volcano", From = { 32, 63 }, Reach = 6, Only = { "MiniVolcano" }, At = { 67, -23.5 }, Side = "Right" },
@@ -207,7 +208,7 @@ return {
 			{ Name = "TreeFernB", From = { -19.5, -9 }, Reach = 4, Only = { "TreeFern" }, At = { 75.5, -43.5 }, Canopy = true, Side = "Right" },
 			{ Name = "TreeFernC", From = { -12, -19 }, Reach = 4, Only = { "TreeFern" }, At = { 31, 76 }, Canopy = true, Side = "Left" },
 			{ Name = "Nest", From = { -25, 2 }, Reach = 5, Only = { "Nest" }, At = { 61.5, -43 }, Side = "Right" },
-			{ Name = "FernA", From = { -2, 18 }, Reach = 4, Only = { "Fern" }, At = { 29.8, 58 }, Side = "Left" },
+			{ Name = "FernA", From = { -2, 18 }, Reach = 4, Only = { "Fern" }, At = { 29.8, 60 }, Side = "Left" },
 			{ Name = "FernB", From = { -13, 14 }, Reach = 4, Only = { "Fern" }, At = { 77.5, -1 }, Side = "Right" },
 		},
 		Spawns = { { 6.5, -31 }, { 14, -12.5 }, { 28.5, 10.5 }, { 60, 24 }, { 46.5, 12 }, { 34.5, -6 } },
@@ -217,7 +218,7 @@ return {
 		Portal = { -12.5, -61.5 }, -- = Layout.Portal in the island module
 		Shop = { At = { 66, 22 } },
 		ShopVia = { 29.6, -9.8 }, -- the bend on the way to the shop (it stands beyond the main right piece)
-		Foot = { 24, 27 },
+		Foot = { 21, -68 },
 		SpawnSize = 14,
 		Pieces = {
 			{ Name = "DeadTree", From = { 36, -69 }, Reach = 5, Only = { "DeadTree" }, At = { 87, 2 }, Canopy = true, Side = "Right" },
@@ -239,7 +240,7 @@ return {
 		Portal = { -10, -60.5 }, -- = Layout.Portal in the island module
 		Shop = { At = { 4, -2 } },
 		ShopVia = { 10.0, -64.3 }, -- the bend past the portal on the way to the shop (it stands on the left)
-		Foot = { 48, 48 },
+		Foot = { 25.5, -66.5 },
 		SpawnSize = 14,
 		Pieces = {
 			{ Name = "KoiPond", From = { 39, -62 }, Reach = 6, Only = { "KoiPond" }, At = { 72.5, -19.5 }, Side = "Right" },
@@ -256,7 +257,7 @@ return {
 		Middle = { 35, -14 },
 		Portal = { -9.5, -61 }, -- = Layout.Portal in the island module
 		Shop = { At = { 45.5, -52 } },
-		Foot = { 28, 28 },
+		Foot = { 31.5, 25 },
 		SpawnSize = 14,
 		Pieces = {
 			{ Name = "Planet", From = { 71, -28 }, Reach = 5, Only = { "Planet" }, At = { 68.5, -24 }, Float = true, Side = "Right" },

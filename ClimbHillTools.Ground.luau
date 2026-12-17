@@ -319,7 +319,8 @@ function M.Layout(d, L): string
 	-- the hill-foot spawn box (marker Tier0; the island module's SpawnAreas[0] has to say the same)
 	if L.Foot then
 		local t0 = F.zone.ClimbHill.SpawnAreas.Tier0
-		t0.Size = Vector3.new(14, 14, 14)
+		local fs = L.FootSize or 14 -- 2026-12-17: a smaller box where the floor has no room for 14 (Arctic)
+		t0.Size = Vector3.new(fs, 14, fs)
 		t0.CFrame = CFrame.new(F.world(F.at(L.Foot), 7))
 		table.insert(out, ("  foot = CFrame.new(%.2f, %.1f, %.2f)"):format(t0.Position.X, t0.Position.Y, t0.Position.Z))
 	end
@@ -590,6 +591,15 @@ function M.Validate(d, L, R, body: number?): string
 		if R then fit, spots = R.fit(s.part, 2, false) end
 		say(g >= want10 and gr >= want10 and gh >= want10 and want and (not R or fit >= 2),
 			("%s: decor %.1f (%s), rim %.1f, hill %.1f, next area %.0f, %+.0f deg, %d of 2 critters fit (%d spots)"):format(s.name, g, who, gr, gh, near, side, fit, spots))
+	end
+	-- 7b the hill-foot spawn box (ClimbHill.SpawnAreas.Tier0, 2 critters): the same room from decor, portal and shop as
+	-- the six areas, and it must not lie on one of them (2026-12-17: it stood 3 studs from Sakura's Torii unseen)
+	local t0 = F.zone:FindFirstChild("ClimbHill") and F.zone.ClimbHill:FindFirstChild("SpawnAreas") and F.zone.ClimbHill.SpawnAreas:FindFirstChild("Tier0")
+	if t0 then
+		local h = boxOutline(F, t0)
+		local g, who = nearest(h, solid)
+		local ga, wa = nearest(h, S.spawns)
+		say(g >= want10 and ga >= 1, ("hill foot: decor %.1f (%s), nearest area %.1f (%s)"):format(g, who, ga, wa))
 	end
 	if #gaps > 0 then
 		local lo, hi = math.min(table.unpack(gaps)), math.max(table.unpack(gaps))

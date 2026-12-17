@@ -618,6 +618,7 @@ function T.Validate(name: string): string
 	for k = 0, hill.top do
 		local p = hill.spawns[k]
 		local need = (Climb.SpawnSettings(k, hill.top)).Critters or 0
+		if k == 0 then need = (R.Y.Spawning.FOOT_CRITTERS or {})[d.Zone] or need end -- 2026-12-17
 		if not p then bad(("SpawnAreas.Tier%d missing"):format(k)) continue end
 		local fit, nspots, gap, why = R.fit(p, need, k > 0)
 		local whyT = {}

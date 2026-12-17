@@ -1535,6 +1535,28 @@ function YoinkService.Start(services, remoteFolder)
 			table.insert(areas, area)
 		end
 	end
+	-- 2026-12-17: thinner ground floors on the Garden and the islands (Config.Spawning.GROUND_THIN)
+	do
+		local thin, from = Config.Spawning.GROUND_THIN, Config.Spawning.GROUND_THIN_FROM or math.huge
+		local byZone = {}
+		for _, a in areas do
+			local zone = a.part:GetAttribute("Zone") or 1
+			if not a.tutorial and zone >= from then
+				byZone[zone] = byZone[zone] or {}
+				table.insert(byZone[zone], a)
+			end
+		end
+		if type(thin) == "table" and #thin > 0 then
+			for _, list in byZone do
+				table.sort(list, function(x, y) return x.part.Name < y.part.Name end)
+				for i, a in list do
+					local s = table.clone(a.settings)
+					s.Critters = thin[(i - 1) % #thin + 1]
+					a.settings = s
+				end
+			end
+		end
+	end
 	-- 2026-12-16: the Lily Marsh areas (Zone 1) spawn on the lake ring round the start island, one slice each
 	local isl = islandInfo()
 	if isl then
@@ -1555,7 +1577,13 @@ function YoinkService.Start(services, remoteFolder)
 		local d = sa.part
 		d.Transparency, d.CanCollide, d.CanQuery, d.CanTouch = 1, false, false, false
 		if not d:GetAttribute("Zone") then d:SetAttribute("Zone", sa.zone) end
-		local area = { part = d, settings = Climb.SpawnSettings(sa.tier, sa.top), climbTier = if sa.tier > 0 then sa.tier else nil, climbTop = sa.top, climbHill = sa.hill }
+		local settings = Climb.SpawnSettings(sa.tier, sa.top)
+		local footN = if sa.tier <= 0 then (Config.Spawning.FOOT_CRITTERS or {})[d:GetAttribute("Zone")] else nil
+		if footN then
+			settings = table.clone(settings)
+			settings.Critters = footN
+		end
+		local area = { part = d, settings = settings, climbTier = if sa.tier > 0 then sa.tier else nil, climbTop = sa.top, climbHill = sa.hill }
 		table.insert(areas, area)
 		-- 2026-12-15: spawned per player (fillPool uses area.settings; 2026-12-16: Critters only, ClimbConfig Bugs unused)
 	end
