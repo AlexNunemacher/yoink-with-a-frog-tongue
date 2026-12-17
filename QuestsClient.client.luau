@@ -211,7 +211,7 @@ local function refresh(snap)
 		row.Icon.Text = emoji
 		row.Bar.Remplissage.Size = UDim2.new(math.clamp(have / q.Goal, 0, 1), 0, 1, 0)
 		row.Bar.Valeur.Text = have .. " / " .. q.Goal
-		local prize = Shop.QuestTaskRewards[q.Kind]
+		local prize = if Shop.QuestTaskReward then Shop.QuestTaskReward(q) else Shop.QuestTaskRewards[q.Kind]
 		-- 2026-12-17: no emoji in the middle of the line (EmojiIcons made it a 2nd word: "Reward: Coins Coins")
 		row.Prize.Text = if prize then "Reward: <font color=\"#FFD24A\">" .. prize.Title .. "</font>" else ""
 		row.Status.Text = if complete then (if q.Paid then "DONE ✓ PAID" else "COMPLETE!") else math.floor(have / q.Goal * 100) .. "%"

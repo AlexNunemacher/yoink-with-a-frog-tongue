@@ -206,6 +206,25 @@ ShopConfig.FirstDayQuests = {
 	{ Kind = "Pond", Goal = 3 },
 	{ Kind = "Licks", Goal = 30 },
 }
+-- 2026-12-17 speedrun re-run: the normal quest rewards pay MINUTES of pond income, and the starter Koi already earns
+-- ~12/s in minute 1, so "Yoink 10 bugs" paid +7,200 coins at ~0:45 (548 -> 7,866). The first day's list pays these
+-- fixed amounts instead (ShopService uses them for quests marked First = true; Minutes = 0 so only Min counts).
+ShopConfig.FirstDayQuestRewards = {
+	Bugs = { Title = "300 Coins", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 0, Min = 300 } } },
+	Pond = ShopConfig.QuestTaskRewards.Pond,
+	Licks = { Title = "500 Coins", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 0, Min = 500 } } },
+}
+-- the 1/2/3-done chests on the first day (QuestRewards[1] is 20 minutes of income = +14,400 with the starter Koi)
+ShopConfig.FirstDayQuestChests = {
+	{ Title = "COINS", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 0, Min = 1000 } } },
+	ShopConfig.QuestRewards[2],
+	ShopConfig.QuestRewards[3],
+}
+-- the reward a quest row pays (client and server use this so the row shows what it pays)
+function ShopConfig.QuestTaskReward(q)
+	if type(q) ~= "table" then return nil end
+	return (q.First and ShopConfig.FirstDayQuestRewards[q.Kind]) or ShopConfig.QuestTaskRewards[q.Kind]
+end
 ShopConfig.FreeChest = {
 	{ Kind = "Lucky", N = 3 },
 	{ Kind = "Jar", Jar = "BugJar", N = 1 },

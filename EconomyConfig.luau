@@ -346,10 +346,10 @@ end
 EconomyConfig.Lollipops = {
 	-- 2026-12-17 playtest (speedrunner: "fastest route to the Garden = stand still"): licks now pay in full only while
 	-- you tap (LickIdleShare below: AFK = 20%, no coins). Owner: keep the Garden at ~2:30 from join, so the tapping route
-	-- stays as fast as the old AFK one: same powers, Swirl Pop 900 -> 600 so the tutorial coins (Koi + Golden Fly
+	-- stays as fast as the old AFK one: same powers, Swirl Pop 900 -> 600 -> 550 (speedrun re-run: players reach the gym with ~548) so the tutorial coins (Koi + Golden Fly
 	-- ~500 + the pinned Koi's 8-12/s) buy it at the gym step. Tapping Swirl Pop = 3 tongue/s, AFK = 0.6/s.
 	{ Name = "Lil' Lolly", Cost = 1, Power = 0.5, Rarity = "Common", Blurb = "Your very first lolly!" }, -- Lily Marsh
-	{ Name = "Swirl Pop", Cost = 600, Power = 1.5, Rarity = "Uncommon", Blurb = "Swirly and stretchy." }, -- Garden
+	{ Name = "Swirl Pop", Cost = 550, Power = 1.5, Rarity = "Uncommon", Blurb = "Swirly and stretchy." }, -- Garden
 	{ Name = "Jawbreaker", Cost = 30_000, Power = 4, Rarity = "Rare", Blurb = "Crunchy power." }, -- Farm
 	{ Name = "Mega Sucker", Cost = 120_000, Power = 12, Rarity = "Epic", Blurb = "Bigger than your head." }, -- Jungle
 	{ Name = "Rainbow Whirl", Cost = 1_300_000, Power = 40, Rarity = "Legendary", Blurb = "So many colors." }, -- Safari
