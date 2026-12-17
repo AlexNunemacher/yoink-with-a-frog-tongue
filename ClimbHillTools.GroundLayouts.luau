@@ -237,19 +237,20 @@ return {
 	Sakura = {
 		Middle = { 35, -14 },
 		Portal = { -10, -60.5 }, -- = Layout.Portal in the island module
-		Shop = { At = { 45, -53 } },
-		Foot = { 28, 28 },
+		Shop = { At = { 4, -2 } },
+		ShopVia = { 10.0, -64.3 }, -- the bend past the portal on the way to the shop (it stands on the left)
+		Foot = { 48, 48 },
 		SpawnSize = 14,
 		Pieces = {
 			{ Name = "KoiPond", From = { 39, -62 }, Reach = 6, Only = { "KoiPond" }, At = { 72.5, -19.5 }, Side = "Right" },
-			{ Name = "Cherry", From = { 78, 10 }, Reach = 5, Only = { "Cherry" }, At = { 80, 4 }, Canopy = true, Side = "Right" },
-			{ Name = "Torii", From = { 26, 71 }, Reach = 5, Only = { "Torii" }, At = { 25.5, 57.5 }, Front = true, Side = "Left" },
-			{ Name = "LanternA", From = { 39, -49 }, Reach = 4, Only = { "StoneLantern" }, At = { -6, 4 }, Side = "Left" },
-			{ Name = "LanternB", From = { 42, -67 }, Reach = 12, Only = { "StoneLantern" }, At = { 60, -29 }, Side = "Right" },
-			{ Name = "BambooA", From = { 62, -50 }, Reach = 2, Only = { "Bamboo" }, At = { -8, 10 }, Side = "Left" }, -- back from the same backup
+			{ Name = "Cherry", From = { 78, 10 }, Reach = 5, Only = { "Cherry" }, At = { 85, -9 }, Canopy = true, Side = "Right" },
+			{ Name = "Torii", From = { 26, 71 }, Reach = 5, Only = { "Torii" }, At = { 61, 54 }, Front = true, Side = "Left" },
+			{ Name = "LanternA", From = { 39, -49 }, Reach = 4, Only = { "StoneLantern" }, At = { 16, -27 }, Side = "Left" },
+			{ Name = "LanternB", From = { 42, -67 }, Reach = 12, Only = { "StoneLantern" }, At = { 67, -36 }, Side = "Right" },
+			{ Name = "BambooA", From = { 62, -50 }, Reach = 2, Only = { "Bamboo" }, At = { 22, -21 }, Side = "Left" }, -- back from the same backup
 			{ Name = "BambooB", From = { 69, 31 }, Reach = 2, Only = { "Bamboo" }, At = { 26, 70 }, Side = "Left" }, -- back from the same backup
 		},
-		Spawns = { { 14.3, -23 }, { 22.5, -6.5 }, { 31.5, 10 }, { 60, 27.5 }, { 52, 12.5 }, { 42, -4 } },
+		Spawns = { { 32.5, 44 }, { 45, 31.5 }, { 45, 11.5 }, { 62.5, 14 }, { 37.5, -51 }, { 45, -33.5 } },
 	},
 	Cosmic = {
 		Middle = { 35, -14 },
