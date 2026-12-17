@@ -137,12 +137,14 @@ barBack.BackgroundColor3 = Color3.fromRGB(205, 220, 190)
 barBack.BorderSizePixel = 0
 barBack.Position = UDim2.new(0, 26, 1, -18)
 barBack.Size = UDim2.new(1, -110, 0, 9)
+barBack.ZIndex = 3 -- (Global ZIndex: above the bubble)
 barBack.Parent = bubble
 local barFill = Instance.new("Frame")
 barFill.Name = "Remplissage"
 barFill.BackgroundColor3 = Color3.fromRGB(110, 215, 70)
 barFill.BorderSizePixel = 0
 barFill.Size = UDim2.fromScale(0, 1)
+barFill.ZIndex = 4
 barFill.Parent = barBack
 for _, f in { barBack, barFill } do
 	local c = Instance.new("UICorner")
