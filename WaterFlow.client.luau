@@ -26,13 +26,27 @@ end
 
 task.wait(2)
 scan()
--- parts can stream in later: rescan now and then
-task.spawn(function()
-	while true do
-		task.wait(if time() < 40 then 3 else 15)
-		scan()
+-- parts can stream in later: 2026-12-17 launch audit, textures are added as they arrive (the old whole-map rescan
+-- every 15 s was a regular frame hitch)
+local function noteTexture(t: Instance)
+	if not t:IsA("Texture") then return end
+	if t.Name == "Flow" then
+		if not table.find(flows, t) then table.insert(flows, t) end
+	elseif t.Parent and t.Parent.Name == "LakeWater" then
+		if not table.find(drifts, t) then table.insert(drifts, t) end
 	end
-end)
+end
+do
+	local map = workspace:WaitForChild("Map")
+	map.DescendantAdded:Connect(noteTexture)
+	map.DescendantRemoving:Connect(function(t)
+		if not t:IsA("Texture") then return end
+		local i = table.find(flows, t :: any)
+		if i then table.remove(flows, i) end
+		i = table.find(drifts, t :: any)
+		if i then table.remove(drifts, i) end
+	end)
+end
 
 RunService.Heartbeat:Connect(function(dt)
 	for _, t in flows do

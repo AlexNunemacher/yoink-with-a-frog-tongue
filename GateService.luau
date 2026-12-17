@@ -17,6 +17,7 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig")) -- v163b: 
 
 local GateService = {}
 local DataService, remotes
+local portalGlows: { BasePart }? = nil -- filled on the first travel request (launch audit 2026-12-17)
 
 local function required(zone)
 	if zone.Need then return zone.Need end -- the floating islands (Farm, Jungle, Safari, Arctic)
@@ -243,8 +244,18 @@ function GateService.Start(services, remoteFolder)
 		if not (dest and data and root) then return false, "" end
 		-- only from near a portal (the client opens the picker there)
 		local near = false
-		for _, glow in workspace.Map:GetDescendants() do
-			if glow.Name == "PortalGlow" and glow:IsA("BasePart") and (glow.Position - root.Position).Magnitude < 16 then near = true break end
+		-- 2026-12-17 launch audit: the portal glows are listed once (a whole-map scan on every travel cost ~50 ms)
+		if not portalGlows then
+			portalGlows = {}
+			for _, d in workspace.Map:GetDescendants() do
+				if d.Name == "PortalGlow" and d:IsA("BasePart") then table.insert(portalGlows, d) end
+			end
+			workspace.Map.DescendantAdded:Connect(function(d)
+				if d.Name == "PortalGlow" and d:IsA("BasePart") then table.insert(portalGlows, d) end
+			end)
+		end
+		for _, glow in portalGlows do
+			if glow.Parent and (glow.Position - root.Position).Magnitude < 16 then near = true break end
 		end
 		if not near then return false, "Walk into a portal first!" end
 		if (data.Tongue or 0) < dest.Need then

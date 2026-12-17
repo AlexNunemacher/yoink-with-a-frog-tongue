@@ -84,15 +84,26 @@ CollectionService:GetInstanceRemovedSignal("ShopRing"):Connect(function(r) spin[
 for _, r in CollectionService:GetTagged("ShopRing") do track(r) end
 
 local t0 = os.clock()
+-- 2026-12-17 launch audit: only rings near the camera turn (SPIN_NEAR), all moved by one BulkMoveTo
+local SPIN_NEAR = 220
+local movParts, movCFs = {}, {}
 RunService.Heartbeat:Connect(function()
 	local t = os.clock() - t0
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local cam = workspace.CurrentCamera
+	local camPos = cam and cam.CFrame.Position or Vector3.zero
+	table.clear(movParts); table.clear(movCFs)
 	for ring, info in spin do
 		if not ring.Parent then spin[ring] = nil; continue end
 		-- turn the dashes around the centre
-		local rot = CFrame.new(info.center) * CFrame.Angles(0, t * 0.25, 0) * CFrame.new(-info.center)
-		for _, p in info.parts do p[1].CFrame = rot * p[2] end
+		if (info.center - camPos).Magnitude < SPIN_NEAR then
+			local rot = CFrame.new(info.center) * CFrame.Angles(0, t * 0.25, 0) * CFrame.new(-info.center)
+			for _, p in info.parts do
+				table.insert(movParts, p[1])
+				table.insert(movCFs, rot * p[2])
+			end
+		end
 		-- in or out?
 		if root then
 			local radius = ring:GetAttribute("Radius") or 10
@@ -105,4 +116,5 @@ RunService.Heartbeat:Connect(function()
 			end
 		end
 	end
+	if #movParts > 0 then workspace:BulkMoveTo(movParts, movCFs, Enum.BulkMoveMode.FireCFrameChanged) end
 end)

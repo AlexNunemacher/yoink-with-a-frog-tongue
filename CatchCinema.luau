@@ -111,6 +111,20 @@ end
 -- session 30b: while you're locked in (catching, training) EVERYTHING else hides: the HUD buttons, the
 -- 🏠 POND button, buff pills, and the big floating labels in the world (FREE! chest, shop names...).
 local hidden = {}
+-- 2026-12-17 launch audit: the world's BillboardGuis are kept in a set, so a catch no longer scans the whole workspace
+-- (that scan cost tens of ms on every catch start)
+local worldBillboards: { [BillboardGui]: boolean } = {}
+local function noteBillboard(d: Instance)
+	if d:IsA("BillboardGui") then worldBillboards[d] = true end
+end
+workspace.DescendantAdded:Connect(noteBillboard)
+workspace.DescendantRemoving:Connect(function(d) worldBillboards[d :: any] = nil end)
+task.spawn(function()
+	for i, d in workspace:GetDescendants() do
+		noteBillboard(d)
+		if i % 4000 == 0 then task.wait() end
+	end
+end)
 -- 2026-12-16: GrappleUI stays (SceneDeclutter hides the HUD through Focus during a grapple; the ring must show)
 local KEEP = { CatchCinema = true, GymTraining = true, Popups = true, Freecam = true, PortalPicker = false, GrappleUI = true }
 local function hideHud(keepTug: boolean)
@@ -134,8 +148,8 @@ local function hideHud(keepTug: boolean)
 	if home and home.Visible then home.Visible = false; table.insert(hidden, home) end
 	-- floating labels in the world (not the critters/bugs or players)
 	local yo = workspace:FindFirstChild("Yoinkables")
-	for _, b in workspace:GetDescendants() do
-		if b:IsA("BillboardGui") and b.Enabled and not (yo and b:IsDescendantOf(yo)) then
+	for b in worldBillboards do
+		if b.Parent and b.Enabled and not (yo and b:IsDescendantOf(yo)) then
 			local model = b:FindFirstAncestorWhichIsA("Model")
 			if not (model and game:GetService("Players"):GetPlayerFromCharacter(model)) then
 				b.Enabled = false

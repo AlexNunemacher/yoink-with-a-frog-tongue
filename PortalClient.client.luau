@@ -185,7 +185,16 @@ local function glows()
 	return list
 end
 local allGlows = glows()
-map.DescendantAdded:Connect(function(d) if d.Name == "PortalGlow" then task.defer(function() allGlows = glows() end) end end)
+-- 2026-12-17 launch audit: a glow streaming in is added to the list (no whole-map rescan each time)
+map.DescendantAdded:Connect(function(d)
+	if d.Name == "PortalGlow" and d:IsA("BasePart") and not table.find(allGlows, d) then table.insert(allGlows, d) end
+end)
+map.DescendantRemoving:Connect(function(d)
+	if d.Name == "PortalGlow" then
+		local i = table.find(allGlows, d :: any)
+		if i then table.remove(allGlows, i) end
+	end
+end)
 
 local inside = false
 while true do
