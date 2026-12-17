@@ -739,6 +739,8 @@ local FIRST_LUCK_MIN_ONE_IN = 5000 -- 2026-12-17 (owner: "rarer then 1/5000"): t
 -- whole catch (Koi x size x mutation) above FIRST_LUCK_MIN_ONE_IN and at most FIRST_LUCK_MAX_ONE_IN
 local FIRST_LUCK_MAX_ONE_IN = 60000 -- so the starter Koi isn't an endgame earner
 local FIRST_LUCK_SIZES = { "Big", "Large", "Huge", "Giant" } -- big enough to see it is special
+-- 2026-12-17: the tutorial Koi's coins/s in the pond, whatever its mutation (about 2x the best Garden Common)
+local FIRST_LUCK_RATE = { Big = 8, Large = 9.5, Huge = 11, Giant = 12 }
 local FIRST_BUGS, FIRST_BUGS_TONGUE = 5, 150 -- v163j: a new frog's first 5 bugs give at least 150 tongue
 local function luckyRain(player, text)
 	local folder = ReplicatedStorage:FindFirstChild("Remotes")
@@ -793,6 +795,60 @@ local function characterRoot(player)
 	return root, hum
 end
 
+---------------------------------------------------------------- 2026-12-17 move check (playtest Breaker #2)
+-- The client owns its character, so a cheat can teleport next to a critter and yoink it. The server samples every
+-- player's root every MOVE_SAMPLE s; a move faster than walking (x1.6 + a margin), a fling, a fall or a grapple slide
+-- allow is "implausible" and blocks yoinks (and anything that asks MovePlausible) until MOVE_STABLE s pass with no
+-- other jump. Lenient on purpose: lag spikes and the client's own FallGuard put-back only cost a second.
+-- Server teleports (portals, gate send-backs, grapple landings) call YoinkService.TrustMove(player) right after the
+-- PivotTo so they never count.
+local MOVE_SAMPLE = 0.25
+local MOVE_STABLE = 1.0
+local MOVE_FLAT_MULT, MOVE_FLAT_ADD = 1.6, 45 -- studs/s: walk x 1.6 + 45 (Speedy Fly, jumps, grapple slides fit)
+local MOVE_UP, MOVE_DOWN = 160, 400 -- studs/s up (trampolines, Super Hop) and down (falls)
+local MOVE_SLOP = 6 -- studs, any sample (replication jitter)
+local moveLast = {} -- [player] = { pos, t }
+local moveBlockUntil = {} -- [player] = os.clock()
+local moveLogAt = {} -- [player] = os.clock() of the last warn (one per 5 s)
+local walkFor -- (defined below)
+function YoinkService.TrustMove(player)
+	local root = characterRoot(player)
+	moveLast[player] = if root then { pos = root.Position, t = os.clock() } else nil
+	moveBlockUntil[player] = nil
+end
+function YoinkService.MovePlausible(player): boolean
+	return os.clock() >= (moveBlockUntil[player] or 0)
+end
+local function moveSample(player)
+	local root = characterRoot(player)
+	if not root then moveLast[player] = nil; return end
+	local now, pos = os.clock(), root.Position
+	local last = moveLast[player]
+	moveLast[player] = { pos = pos, t = now }
+	if not last then return end
+	local dt = math.max(now - last.t, 1 / 60)
+	local d = pos - last.pos
+	local flat = Vector3.new(d.X, 0, d.Z).Magnitude
+	local okFlat = flat <= ((walkFor and walkFor(player) or 32) * MOVE_FLAT_MULT + MOVE_FLAT_ADD) * dt + MOVE_SLOP
+	local okY = d.Y <= MOVE_UP * dt + MOVE_SLOP and -d.Y <= MOVE_DOWN * dt + MOVE_SLOP
+	if okFlat and okY then return end
+	moveBlockUntil[player] = now + MOVE_STABLE
+	if now - (moveLogAt[player] or 0) > 5 then
+		moveLogAt[player] = now
+		warn(string.format("[YoinkService] move check: %s moved %.0f studs (%.0f flat, %.0f up) in %.2f s; yoinks wait %.1f s",
+			player.Name, d.Magnitude, flat, d.Y, dt, MOVE_STABLE))
+	end
+end
+local moveRejects = {} -- [player] = count, for the log
+local function moveRejected(player, what: string): boolean
+	if YoinkService.MovePlausible(player) then return false end
+	moveRejects[player] = (moveRejects[player] or 0) + 1
+	if moveRejects[player] <= 3 or moveRejects[player] % 20 == 0 then
+		warn("[YoinkService] move check: refused " .. what .. " for " .. player.Name .. " (x" .. moveRejects[player] .. ")")
+	end
+	return true
+end
+
 -- item buffs (not saved: they last seconds). [player] = { luck = clock, speed = clock, magnet = clock }
 local buffs = {}
 local lastAuto = {} -- [player] = os.clock() the last auto tug ended
@@ -811,7 +867,7 @@ local function active(player, key): boolean
 	return b ~= nil and (b[key] or 0) > os.clock()
 end
 -- walk speed = Hop Speed stat (Coach Cricket) x Speedy Fly; jump height = Jump Power stat
-local function walkFor(player): number
+function walkFor(player): number
 	local d = DataService.Get(player)
 	local base = if d then Econ.StatValue(d, "HopSpeed") else 32 -- 2026-12-15: 2x speed (was 16)
 	return base * (if active(player, "speed") then Config.SPEEDY_FLY_MULT else 1)
@@ -1020,6 +1076,14 @@ local function endTug(player, won)
 				catch.Rate = math.floor(catch.Rate * Climb.CoinMult(ledge) * 10 + 0.5) / 10
 				catch.ClimbTier = ledge
 			end
+			-- 2026-12-17 (playtest: the tutorial Koi made 84-100 coins/s, 30x any early catch): it keeps its rare size,
+			-- mutation and "1 in N", but its pond income is pinned (FIRST_LUCK_RATE by size), it is marked FirstLuck
+			-- and favourited, so SELL ALL keeps it. Older saves keep whatever their Koi had.
+			if firstLuck then
+				catch.Rate = FIRST_LUCK_RATE[catch.Size] or FIRST_LUCK_RATE.Big
+				catch.FirstLuck = true
+				catch.Favorite = true
+			end
 			catch.Kind = kind
 			catch.Lucky = lucky or nil
 			d.Inventory = d.Inventory or {}
@@ -1061,6 +1125,8 @@ local function endTug(player, won)
 		local pool = pools[player]
 		if m.area and m.area.tutorial and not (pool and pool.tutorial) then m:Destroy() else m:SetAttribute("Busy", nil) end
 	end
+	-- 2026-12-17: a lost tutorial tug (only by the 60 s timeout or walking off) tells the client to say "Try again!"
+	if not won and s.tutorial then catch = { Retry = true } end
 	remotes.TugEnd:FireClient(player, won, catch)
 	-- 2026-12-15 global rare-catch banner: a critter at 1 in 7.5M+ (catch.TotalOneIn, the reveal's final odds) is
 	-- announced to every server (RareCatchService checks the threshold, YoinkConfig.GLOBAL_ANNOUNCE_ONE_IN)
@@ -1197,6 +1263,19 @@ function YoinkService.MakeCritter(player, kind: string, zone: number, forceMutat
 	return c
 end
 
+-- 2026-12-17 playtest fixes. Bug tugs by rarity (EconomyConfig.TugRule curves: Seconds at Rate taps/s, Hold = the
+-- tapping speed that only holds it even): Common 1.6 s / ~6 taps, Uncommon 1.9 s / ~8 taps, then a bit more per tier.
+local BUG_TUG = {
+	Common = { Seconds = 1.6, Rate = 4, Hold = 1 },
+	Uncommon = { Seconds = 1.9, Rate = 4, Hold = 1.2 },
+	Rare = { Seconds = 2.4, Rate = 4.5, Hold = 1.5 },
+	Epic = { Seconds = 2.8, Rate = 5, Hold = 1.8 },
+	Legendary = { Seconds = 3.2, Rate = 5, Hold = 2 },
+	Mythic = { Seconds = 3, Rate = 5, Hold = 2 },
+}
+local TUTORIAL_KOI_TAPS, TUTORIAL_BUG_TAPS = 11, 6 -- no pull-back while learning: this many taps win, at any speed
+local PERFECT_LAG_EARLY, PERFECT_LAG_LATE = 0.12, 0.05 -- s of server-time slack round the estimated click
+
 local function onYoink(player, target, stamp)
 	-- basic shape checks
 	target = resolveTarget(player, target) -- 2026-12-15: an Id from YOUR pool only
@@ -1210,6 +1289,7 @@ local function onYoink(player, target, stamp)
 	if now - (lastYoink[player] or 0) < cooldown * 0.8 then return { ok = false, reason = "cooldown" } end
 	local root, hum = characterRoot(player)
 	if not (data and root) then return { ok = false, reason = "dead" } end
+	if moveRejected(player, "a yoink") then return { ok = false, reason = "moving" } end -- 2026-12-17 move check
 	local pos = target:GetPivot().Position
 	local reach = Econ.ReachOf(data) + Config.REACH_LAG_MARGIN
 	if (pos - root.Position).Magnitude > reach then return { ok = false, reason = "far" } end
@@ -1230,14 +1310,16 @@ local function onYoink(player, target, stamp)
 	local kind = target:GetAttribute("Kind")
 	local zone = target:GetAttribute("Zone") or 1
 
-	-- critters: Perfect Yoink if the client's click time lands in the ring's green window
+	-- critters: Perfect Yoink if the click landed in the ring's green window.
+	-- 2026-12-17 (playtest Breaker #7): judged on SERVER time. The click happened about half a round trip ago
+	-- (GetNetworkPing is the round trip); the ring counts as green if it was green at any moment from PERFECT_LAG_EARLY
+	-- before that to PERFECT_LAG_LATE after it. The client's own stamp is no longer trusted (`stamp` is ignored).
 	local perfect = false
-	if typ == "Critter" and type(stamp) == "number" then
-		local serverNow = workspace:GetServerTimeNow()
-		local slack = 0.25 + player:GetNetworkPing() * 2
-		if stamp <= serverNow + 0.05 and serverNow - stamp <= slack then
-			local phase = Config.RingPhase(stamp)
-			perfect = phase >= Config.RING_PERFECT_FROM and phase <= Config.RING_PERFECT_TO
+	if typ == "Critter" then
+		local clickAt = workspace:GetServerTimeNow() - player:GetNetworkPing() * 0.5
+		for k = 0, 4 do
+			local phase = Config.RingPhase(clickAt - PERFECT_LAG_EARLY + (PERFECT_LAG_EARLY + PERFECT_LAG_LATE) * k / 4)
+			if phase >= Config.RING_PERFECT_FROM and phase <= Config.RING_PERFECT_TO then perfect = true; break end
 		end
 	end
 	target:SetAttribute("Busy", true)
@@ -1256,9 +1338,20 @@ local function onYoink(player, target, stamp)
 	-- 2026-12-15 (owner: tap rapidly, harder per rarity): critters fight by their rarity's curve, bugs and
 	-- power-ups by the easy curve over their own seconds (EconomyConfig.TugCurves / TugRule)
 	local curve = if typ == "Bug" or typ == "Item" then Econ.TugCurve(nil, seconds or 4) else Econ.TugCurve(rarity)
-	-- 2026-12-17 tutorial remake ("make people win quick"): the very first critter (the Epic Koi) pulls like a Common
-	if typ == "Critter" and (data.Tutorial or 0) == 0 then curve = Econ.TugCurve("Common") end
+	-- 2026-12-17 (playtest: "5-6 s of fast tapping for a +3 Fly"): bugs pull by BUG_TUG (Common/Uncommon ~1.5-2 s,
+	-- about 5-8 taps; rarer a bit more). Power-ups and critters keep their curves.
+	if typ == "Bug" then curve = BUG_TUG[rarity or "Common"] or BUG_TUG.Mythic end
 	local tapPower, drain = Econ.TugRule(curve, Config.TUG_START, data.TongueLevel)
+	local timeout = curve.Seconds * 3 + 5
+	-- 2026-12-17 tutorial (playtest: the first Koi got away from slow tappers, twice): while Tutorial == 0 (the Koi)
+	-- and 1 (the first bug) nothing pulls back and a fixed number of taps wins, at any speed
+	local tut = data.Tutorial or 0
+	if (typ == "Critter" and tut == 0) or (typ == "Bug" and tut == 1) then
+		local taps = if typ == "Critter" then TUTORIAL_KOI_TAPS else TUTORIAL_BUG_TAPS
+		tapPower, drain = (1 - Config.TUG_START) / taps + 0.001, 0
+		curve = { Seconds = taps / 4, Rate = 4, Hold = 0 }
+		timeout = 60
+	end
 	seconds = Econ.TugSeconds(curve.Seconds, data.TongueLevel) -- the win time at the curve's Rate
 	local start = if perfect then Config.TUG_START_PERFECT else Config.TUG_START
 	-- Sticky Honey (item, session 32): the next big catch wins ITSELF, no pulling (bugs don't use it up)
@@ -1276,7 +1369,8 @@ local function onYoink(player, target, stamp)
 		typ = typ,
 		tap = tapPower,
 		drain = drain,
-		timeout = curve.Seconds * 3 + 5,
+		timeout = timeout,
+		tutorial = drain == 0 and not honey or nil, -- (a lost tutorial tug says "Try again! Tap fast!")
 		luck = luck,
 		target = target,
 		kind = kind,
@@ -1344,11 +1438,13 @@ function YoinkService.Start(services, remoteFolder)
 		local char = plr.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		if not (d and root and Econ.HasAbility(d, "Belly Flop")) then return end
+		if moveRejected(plr, "a belly flop") then return end -- 2026-12-17 move check
 		lastFlop[plr] = now
 		local near = {}
 		local st, sh = Climb.StandLedge(root.Position) -- 2026-12-15: only bugs on your own ledge
 		for _, m in myEntries(plr) do
-			if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy")
+			-- 2026-12-17 (playtest Breaker #3): open islands only, like the Magnet Moth and Auto-Yoink
+			if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") and Econ.ZoneOpen(d, m:GetAttribute("Zone") or 1)
 				and Climb.LedgeOK(st, sh, m:GetAttribute("ClimbTier"), m:GetAttribute("ClimbHill")) then
 				local dist = (m:GetPivot().Position - root.Position).Magnitude
 				-- 2026-12-16: not through a wall (the start island rim)
@@ -1412,6 +1508,7 @@ function YoinkService.Start(services, remoteFolder)
 		tugs[plr] = nil
 		if s and s.target.Parent then s.target:SetAttribute("Busy", nil) end
 		lastYoink[plr] = nil
+		moveLast[plr], moveBlockUntil[plr], moveLogAt[plr], moveRejects[plr] = nil, nil, nil, nil -- 2026-12-17 move check
 		bugsSinceGolden[plr] = nil
 		buffs[plr] = nil
 		lastAuto[plr] = nil
@@ -1461,7 +1558,7 @@ function YoinkService.Start(services, remoteFolder)
 							end
 						end
 					end
-					if #pulls < 3 and os.clock() - (mp_last[plr] or 0) >= MAGNET_EVERY then
+					if #pulls < 3 and os.clock() - (mp_last[plr] or 0) >= MAGNET_EVERY and YoinkService.MovePlausible(plr) then -- (2026-12-17 move check)
 						-- v163e (owner: "give magnet moth a range and dont let it take from area you havent unlocked"):
 						-- reach + MAGNET_RANGE (was + 45, enough to empty the next island from its bridge), open islands only
 						local reach = Econ.ReachOf(pdata) + MAGNET_RANGE
@@ -1513,7 +1610,7 @@ function YoinkService.Start(services, remoteFolder)
 				end
 				local auto = pdata ~= nil and Econ.HasPass(pdata, "AutoYoink")
 				if not buffs[plr] and not auto then continue end
-				if root and pdata and auto and not active(plr, "magnet") and not tugs[plr]
+				if root and pdata and auto and not active(plr, "magnet") and not tugs[plr] and YoinkService.MovePlausible(plr)
 					and os.clock() - (lastAuto[plr] or 0) >= 0.5 then
 					local magnet = false
 					-- the moth reaches much farther than your tongue
@@ -1543,6 +1640,20 @@ function YoinkService.Start(services, remoteFolder)
 			end
 		end
 	end)
+
+	-- 2026-12-17 move check: sample every player's root every MOVE_SAMPLE s (see moveSample); a new character starts clean
+	local moveAcc = 0
+	RunService.Heartbeat:Connect(function(dt)
+		moveAcc += dt
+		if moveAcc < MOVE_SAMPLE then return end
+		moveAcc = 0
+		for _, p in Players:GetPlayers() do moveSample(p) end
+	end)
+	local function trustOnSpawn(p)
+		p.CharacterAdded:Connect(function() moveLast[p] = nil; moveBlockUntil[p] = nil end)
+	end
+	Players.PlayerAdded:Connect(trustOnSpawn)
+	for _, p in Players:GetPlayers() do trustOnSpawn(p) end
 
 	-- tug loop: critters pull back; send progress ~10x a second
 	local acc = 0

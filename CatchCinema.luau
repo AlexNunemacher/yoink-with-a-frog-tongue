@@ -399,7 +399,17 @@ local function hatch(catch)
 	finish()
 end
 
+-- 2026-12-17 (playtest: "a 4.7 s egg for a fly"): Common and Uncommon bugs get no egg show, just YoinkClient's slurp
+-- and "+N" pop. Rare+ bugs and power-ups keep a short egg that any click skips (HatchShow).
+function CatchCinema.QuickBug(catch): boolean
+	return type(catch) == "table" and catch.Type == "Bug" and (catch.Rarity == nil or catch.Rarity == "Common" or catch.Rarity == "Uncommon")
+end
+
 function CatchCinema.EndTug(won: boolean, catch)
+	if won and CatchCinema.QuickBug(catch) and not catch.Full then
+		if not busy then finish() end -- straight back to play: camera, bars and HUD return at once
+		return
+	end
 	if not won or type(catch) ~= "table" or catch.Full then
 		if busy then
 			-- you respawned in the middle of an egg: the show stops at its next step and `hatch` finishes, once.

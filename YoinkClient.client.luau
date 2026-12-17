@@ -531,6 +531,7 @@ local function fire()
 			if reason == "far" then popText(lastPos, "Too far!", WHITE); Sfx.Play("Fail") end
 			if reason == "gym" then popText(lastPos, "No catching critters in the gym!", WHITE); Sfx.Play("Fail") end -- v159
 			if reason == "locked" then popText(lastPos, "Unlock this island first!", WHITE); Sfx.Play("Fail") end -- v163e
+			if reason == "moving" then popText(lastPos, "Hold still, try again!", WHITE) end -- 2026-12-17 server move check
 			return
 		end
 		-- tug-of-war starts (bugs, items and critters alike)
@@ -597,7 +598,8 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 	local at = root and root.Position + Vector3.new(0, 3, 0)
 	if not at then return end
 	if not won then
-		popText(at, "It got away!", WHITE)
+		-- 2026-12-17: a lost tutorial tug (YoinkService sends { Retry = true }) coaches instead of scolding
+		popText(at, if type(catch) == "table" and catch.Retry then "Try again! Tap fast!" else "It got away!", WHITE)
 		Sfx.Play("Fail")
 	elseif catch and catch.Full then
 		popText(at, "Inventory full! Place or sell some", Color3.fromRGB(255, 140, 140))
@@ -608,6 +610,11 @@ TugEnd.OnClientEvent:Connect(function(won, catch)
 		combo = if t - lastBugAt < 8 then math.min(combo + 1, 8) else 0
 		lastBugAt = t
 		Sfx.Play("Slurp", 1 + combo * 0.06 + math.random() * 0.05)
+		-- 2026-12-17 (playtest): Common / Uncommon bugs have no egg show (CatchCinema.QuickBug), just this "+N" pop
+		if Cinema.QuickBug(catch) and catch.Gain then
+			popText(at + Vector3.new(0, 1, 0), "+" .. tostring(catch.Gain) .. " 👅", PINK)
+			Sfx.Play("Pop", 1.3 + combo * 0.05, 0.5)
+		end
 	else
 		Sfx.Play("Slurp", 1.1)
 	end
