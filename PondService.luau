@@ -409,7 +409,11 @@ local function updateHeld(player)
 			p.CanTouch = false
 			p.Massless = true
 			if p ~= root then
-				local w = Instance.new("WeldConstraint"); w.Part0 = root; w.Part1 = p; w.Parent = p
+				if m:GetAttribute("Toad") then -- a Weld, so the client can move its legs and wings (ToadCritters.Animate)
+					local w = Instance.new("Weld"); w.Part0 = root; w.Part1 = p; w.C0 = root.CFrame:ToObjectSpace(p.CFrame); w.Parent = p
+				else
+					local w = Instance.new("WeldConstraint"); w.Part0 = root; w.Part1 = p; w.Parent = p
+				end
 			end
 		elseif p:IsA("Light") then p.Enabled = false end
 	end

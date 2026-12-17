@@ -452,6 +452,8 @@ for kind in BrickCritters.Kinds do
 end
 -- v163l: the 7 starter critters are smooth Blender meshes now (ReplicatedStorage.MeshCritters); the brick ones stay as a fallback
 local MeshCritters = require(game:GetService("ReplicatedStorage"):WaitForChild("MeshCritters"))
+-- 2026-12-16: the critters in the Titan Toad's style come first; a kind without one (or switched off) keeps its old model
+local ToadCritters = require(game:GetService("ReplicatedStorage"):WaitForChild("ToadCritters"))
 
 -- v157 (owner: "have animals with mutations visibly resemble the mutation"): a mutated critter LOOKS like its
 -- mutation everywhere it's built (pond, hand, catch hatch, Critters menu): its whole body takes the colour
@@ -567,9 +569,10 @@ function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
 	local tint = name and MUTATION_COLORS[name]
 	if not tint then return end
 	local fam = MUT_FAMILY[name] or "metal"
-	if fam == "glow" then applyGlow(m, tint) end
+	local toad = m:GetAttribute("Toad") ~= nil -- Toadstyle critters know their own body, runes and face
+	if toad then ToadCritters.Recolor(m, fam, tint) elseif fam == "glow" then applyGlow(m, tint) end
 	local i = 0
-	for _, p in if fam == "glow" then {} else m:GetDescendants() do
+	for _, p in if toad or fam == "glow" then {} else m:GetDescendants() do
 		if not p:IsA("BasePart") or p.Transparency >= 1 or p:GetAttribute("Keep") then continue end -- v163l: Keep = eyes, mouth, blush
 		local l = lumOf(p.Color)
 		local eye = (l < 0.1 or l > 0.92) and p.Size.Magnitude < 1.2 -- eyes, pupils, tiny highlights
@@ -664,7 +667,7 @@ function CritterModels.Build(kind: string, cf: CFrame, opts: { glow: boolean?, s
 		return p
 	end
 	local tint = opts.mutation and MUTATION_COLORS[opts.mutation]
-	local body = if MeshCritters.Kinds[kind] then MeshCritters.Place(kind, m, ground) else (builders[kind] or builders.Duckling)(add, tint)
+	local body = if ToadCritters.Has(kind) then ToadCritters.Place(kind, m, ground) elseif MeshCritters.Kinds[kind] then MeshCritters.Place(kind, m, ground) else (builders[kind] or builders.Duckling)(add, tint)
 	m.PrimaryPart = body
 	m.WorldPivot = cf
 	if opts.glow then

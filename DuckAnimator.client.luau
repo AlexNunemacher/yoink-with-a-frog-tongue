@@ -28,6 +28,7 @@ local MeshCritters = require(ReplicatedStorage:WaitForChild("MeshCritters")) -- 
 local NO_ICONS = { MenuEvolve = true } -- the Evolve menu uses 🐟 for the Tadpole
 -- session 35b: every critter's emoji -> its kind (the in-game models, CritterModels, now live in ReplicatedStorage)
 local CritterModels = require(ReplicatedStorage:WaitForChild("CritterModels"))
+local ToadCritters = require(ReplicatedStorage:WaitForChild("ToadCritters")) -- 2026-12-16: critters in the Titan Toad's style
 local YoinkConfig = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local EMOJI_KIND = {}
 for kind, info in YoinkConfig.Critters do
@@ -42,7 +43,7 @@ local NEAR = 140 -- studs: ducks farther away stay still
 ---------------------------------------------------------------- ducks in the world
 local ducks = {}
 local function watch(m)
-	if m:IsA("Model") and (m.Name == "Duckling" or BrickCritters.Kinds[m.Name] or BrickBugs.Kinds[m.Name] or BrickBugs.ItemKinds[m.Name]) then ducks[m] = true end -- session 35: + the brick power-ups
+	if m:IsA("Model") and (m:GetAttribute("Toad") or m.Name == "Duckling" or BrickCritters.Kinds[m.Name] or BrickBugs.Kinds[m.Name] or BrickBugs.ItemKinds[m.Name]) then ducks[m] = true end -- session 35: + the brick power-ups
 end
 for _, d in workspace:GetDescendants() do watch(d) end
 workspace.DescendantAdded:Connect(watch)
@@ -107,7 +108,8 @@ local function attach(label, kind)
 	vf.LightColor = Color3.fromRGB(255, 250, 235)
 	vf.LightDirection = Vector3.new(-1, -1.4, -1.2)
 	local model
-	if MeshCritters.Kinds[kind] then model = MeshCritters.BuildModel(kind)
+	if ToadCritters.Has(kind) then model = CritterModels.Build(kind, CFrame.new(0, 0.95, 0))
+	elseif MeshCritters.Kinds[kind] then model = MeshCritters.BuildModel(kind)
 	elseif kind == "Duckling" then model = DuckModel.BuildModel()
 	elseif BrickCritters.Kinds[kind] then model = BrickCritters.BuildModel(kind)
 	else model = CritterModels.Build(kind, CFrame.new(0, 0.95, 0)) end
@@ -156,8 +158,10 @@ pg.DescendantAdded:Connect(track)
 pg.DescendantRemoving:Connect(function(d) if icons[d] then icons[d] = nil end end)
 
 ---------------------------------------------------------------- every frame
+local frame = 0
 RunService.Heartbeat:Connect(function()
 	local t = os.clock()
+	frame += 1
 	local cam = workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position or Vector3.zero
 	local char = Players.LocalPlayer.Character
@@ -165,6 +169,19 @@ RunService.Heartbeat:Connect(function()
 	local rootPos = root and root.Position or camPos
 	for m in ducks do
 		if not m.Parent then ducks[m] = nil; continue end
+		if m:GetAttribute("Toad") then
+			local root = m.PrimaryPart
+			if not root then continue end
+			local away = math.min((root.Position - camPos).Magnitude, (root.Position - rootPos).Magnitude)
+			-- giants are seen from farther away; small ones past 60 studs move every second frame
+			local big = math.max(1, root.Size.Y / 2)
+			if away < NEAR * math.min(big, 3) and (away < 60 * big or frame % 2 == 0) then
+				local at, on = cam:WorldToViewportPoint(root.Position) -- behind you or well off the screen: leave it still
+				local view = cam.ViewportSize
+				if on or away < 12 * big or (at.Z > 0 and at.X > -view.X * 0.2 and at.X < view.X * 1.2) then ToadCritters.Animate(m, t) end
+			end
+			continue
+		end
 		local body = m:FindFirstChild("Body")
 		if body and body:IsA("BasePart") and math.min((body.Position - camPos).Magnitude, (body.Position - rootPos).Magnitude) < NEAR then
 			if MeshCritters.Kinds[m.Name] then MeshCritters.Animate(m, t) elseif m.Name == "Duckling" then DuckModel.Animate(m, t) elseif BrickBugs.Kinds[m.Name] or BrickBugs.ItemKinds[m.Name] then BrickBugs.Animate(m, t) else BrickCritters.Animate(m, t) end
