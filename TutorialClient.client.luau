@@ -1,190 +1,374 @@
 --[[
 	TutorialClient (StarterPlayer.StarterPlayerScripts, LocalScript)
-	Phase 8: what guides you through the tutorial (the server decides when a step is done):
-	  - a glowing trail (Beam) from your frog to the next goal, and a bouncing arrow over it
-	  - Grandpa Toad's short line for each step (Tutorial.Dialogue, tap or wait to close)
-	  - Grandpa Toad's gift (step 7): confetti, then the Starter Pack popup
-	  - confetti when you evolve for free (Tadpole -> Frog at 100 👅)
-	Phase 10 restyle (References/Snipe For Animals 20-26): no more panel. The objective is a BIG white outlined
-	headline at the top ("YOINK A FLY!  1 / 5"), Grandpa Toad's line sits under it, key hints on the left
-	([E] YOINK, [HOLD] PULL), a bouncing pointing hand on the mobile YOINK button, and a trail of yellow
-	chevrons on the ground to the goal (it replaced the glowing beam). HudObjective is hidden by UIController.
-	Session 35 (References/2026-12-09 Polish Video: "nobody reads a slideshow tutorial"): every goal is at most four
-	words ("Yoink a Fly!"), Grandpa Toad's long lines are gone, the chevrons are WHITE and float above the ground
-	from your frog to the goal, which has a glowing ring on the floor (real Neon + particles + light). No emojis:
-	the pointing hand is a real icon, confetti is a real ParticleEmitter burst, and every finished step reacts
-	(sound + headline pop + a little camera shake + burst).
+	What guides you through the tutorial (the server decides when a step is done; TutorialService has the step list).
+	2026-12-17 remake (owner: "4 word text for everything and directing arrows ... a speech bubble with grandpa toads
+	face as he says the things in the tutorial") -> the Onboarding note:
+	  - Grandpa Toad's speech bubble at the top: his real face (the Map's GrandpaToad mesh, rendered in a ViewportFrame),
+	    the step's line (4 words at most) typed out with a little voice blip, a progress bar and a SKIP button (tap
+	    twice). It replaced the big white headline.
+	  - world goals: white chevrons float from your frog to the goal + a glowing cyan ring on the floor at it
+	  - menu goals (the feature tour): a bouncing pointing hand on the HUD button; opening that menu counts
+	    (TutorialTour remote, one step at a time)
+	  - every finished step reacts: sound, confetti burst, a little camera shake, the bubble pops
+	  - after the tour: chevrons to the Garden gate for a while ("Get 250 for Garden!"), the next goal
+	Steps (data.Tutorial = finished steps): 0 Koi, 1 bug (2 = the old "5 bugs", same goal), 3 pond, 4 buy lollipop,
+	5 lick, 6 Travel Portal, 7 tour (TutorialProgress = tour steps done), 8 = done.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
-local tutoGui = pg:WaitForChild("Tutorial")
-local dialogue = tutoGui:WaitForChild("Dialogue")
+local camera = workspace.CurrentCamera
 
 local FINAL = 8
+local GARDEN_TONGUE = 250
 local PINK = Color3.fromRGB(255, 92, 150)
+local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 
--- Grandpa Toad's line for each step (index = finished steps + 1). Short, no text walls.
--- session 35: four words at most; the headline already says the goal, so only the last one is said
-local LINES = { [9] = "Garden Unlocked!" }
-
----------------------------------------------------------------- headline (Phase 10 style)
-local HEADLINES = {
-	{ "Catch a Rare Critter!", 1 }, { "Yoink a Fly!", 1 }, { "Catch 5 Bugs!", 5 }, { "Place in your Pond!", 1 },
-	{ "Buy a Lollipop!", 1 }, { "Lick for Tongue!", 1 }, { "Visit Grandpa Toad!", 1 }, { "Get 250 Tongue!", 250 },
+---------------------------------------------------------------- the steps (4 words at most)
+local STEP_LINES = {
+	[0] = "Catch the Epic Koi!",
+	[1] = "Now yoink a bug!",
+	[2] = "Now yoink a bug!",
+	[3] = "Put Koi in pond!",
+	[4] = "Buy a lollipop here!",
+	[5] = "Lick to grow tongue!",
+	[6] = "Portal shows new islands!",
 }
-local FONT = Font.new("rbxasset://fonts/families/FredokaOne.json")
-local OUTLINE = Color3.fromRGB(18, 18, 26)
-local camera = workspace.CurrentCamera
-local head = Instance.new("ScreenGui")
-head.Name = "TutorialHeadline"
-head.ResetOnSpawn = false
-head.DisplayOrder = 8
-head.Enabled = false
-head.Parent = pg
-local headScale = Instance.new("UIScale")
-local root = Instance.new("Frame")
-root.BackgroundTransparency = 1
-root.AnchorPoint = Vector2.new(0.5, 0)
-root.Position = UDim2.new(0.5, 0, 0, 70)
-root.Size = UDim2.fromOffset(1000, 300)
-root.Parent = head
-headScale.Parent = root
-local function bigText(size: number, y: number, color: Color3?)
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.FontFace = FONT
-	t.TextSize = size
-	t.TextColor3 = color or Color3.new(1, 1, 1)
-	t.TextWrapped = true
-	t.RichText = true
-	t.AnchorPoint = Vector2.new(0.5, 0)
-	t.Position = UDim2.new(0.5, 0, 0, y)
-	t.Size = UDim2.fromOffset(1000, size * 1.25)
+-- the feature tour (step 7): the HUD button to tap and the menu it opens, in TutorialService.TOUR_STEPS order
+local TOUR = {
+	{ line = "Open your Critters!", gui = "HudRight", button = "Critters", menu = "MenuCritters" },
+	{ line = "Collect them all here!", gui = "HudLeft", button = "Frogedex", menu = "MenuFrogedex" },
+	{ line = "Free daily rewards here!", gui = "HudLeft", button = "DailyStreak", menu = "MenuDaily" },
+	{ line = "Quests give big rewards!", gui = "HudLeft", button = "Quests", menu = "MenuQuests" },
+	{ line = "Shop for power-ups!", gui = "HudLeft", button = "Shop", menu = "MenuShop" },
+	{ line = "Evolve to grow stronger!", gui = "HudLeft", button = "Evolve", menu = "MenuEvolve" },
+}
+-- progress bar: the 7 steps a new player sees
+local BAR_INDEX = { [0] = 0, [1] = 1, [2] = 1, [3] = 2, [4] = 3, [5] = 4, [6] = 5, [7] = 6, [8] = 7 }
+
+---------------------------------------------------------------- Grandpa Toad's speech bubble
+local FONT = UI.Fonts.Heavy
+local INK = Color3.fromRGB(20, 40, 18) -- dark green tint for outlines (never plain black)
+local bubbleGui = Instance.new("ScreenGui")
+bubbleGui.Name = "TutorialBubble"
+bubbleGui.ResetOnSpawn = false
+bubbleGui.DisplayOrder = 8
+bubbleGui.IgnoreGuiInset = false
+bubbleGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+bubbleGui.Parent = pg
+
+local W, H = 470, 112
+local holder = Instance.new("Frame")
+holder.Name = "Holder"
+holder.BackgroundTransparency = 1
+holder.AnchorPoint = Vector2.new(0.5, 0)
+holder.Position = UDim2.new(0.5, 0, 0, 8)
+holder.Size = UDim2.fromOffset(W, H + 70)
+holder.Visible = false
+holder.Parent = bubbleGui
+local scale = Instance.new("UIScale")
+scale.Name = "WindowScale"
+scale.Parent = holder
+local pop = Instance.new("UIScale") -- the bounce when Grandpa speaks (a second UIScale on a child, not the holder)
+
+-- the bubble: white rounded box with a thick dark-green outline and a tail pointing at Grandpa's face
+local bubble = Instance.new("Frame")
+bubble.Name = "Bubble"
+bubble.BackgroundColor3 = Color3.fromRGB(255, 253, 240)
+bubble.Position = UDim2.fromOffset(120, 10)
+bubble.Size = UDim2.fromOffset(W - 122, H - 20)
+bubble.ZIndex = 2
+bubble.Parent = holder
+pop.Parent = bubble
+do
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 18)
+	c.Parent = bubble
 	local s = Instance.new("UIStroke")
-	s.Color = OUTLINE
-	s.Thickness = math.max(2.5, size / 10)
-	s.LineJoinMode = Enum.LineJoinMode.Round
-	s.Parent = t
-	t.Parent = root
-	return t
+	s.Color = INK
+	s.Thickness = 4
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = bubble
+	-- tail: a small rotated square on the left edge, half hidden under the bubble
+	local tail = Instance.new("Frame")
+	tail.Name = "Tail"
+	tail.BackgroundColor3 = bubble.BackgroundColor3
+	tail.AnchorPoint = Vector2.new(0.5, 0.5)
+	tail.Position = UDim2.fromOffset(120, 10 + (H - 20) / 2 + 6)
+	tail.Size = UDim2.fromOffset(22, 22)
+	tail.Rotation = 45
+	tail.ZIndex = 1
+	tail.Parent = holder -- a sibling under the bubble (a child would draw on top of it)
+	local ts = s:Clone()
+	ts.Parent = tail
 end
-local headline = bigText(72, 0)
-headline:FindFirstChildOfClass("UIStroke").Thickness = 8 -- the thick black outline of the reference ("Buy a Trail!")
-local subline = bigText(44, 96, Color3.fromRGB(255, 230, 90))
-subline.Size = UDim2.fromOffset(820, 80)
--- start empty and hidden (a new TextLabel says "Label", which showed mid-screen after the tutorial)
-headline.Text, subline.Text = "", ""
-subline.TextTransparency = 1
-subline:FindFirstChildOfClass("UIStroke").Transparency = 1
-local function popHeadline()
-	local s = headline:FindFirstChild("UIScale") or Instance.new("UIScale")
-	s.Parent = headline
-	s.Scale = 1.35
-	TweenService:Create(s, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+local lineLabel = Instance.new("TextLabel")
+lineLabel.Name = "Texte"
+lineLabel.BackgroundTransparency = 1
+lineLabel.FontFace = FONT
+lineLabel.TextColor3 = Color3.fromRGB(40, 70, 30)
+lineLabel.TextScaled = true
+lineLabel.TextWrapped = true
+lineLabel.Position = UDim2.fromOffset(26, 10)
+lineLabel.Size = UDim2.new(1, -40, 1, -32)
+lineLabel.TextXAlignment = Enum.TextXAlignment.Left
+lineLabel.ZIndex = 3
+lineLabel.Text = ""
+lineLabel.Parent = bubble
+do
+	local c = Instance.new("UITextSizeConstraint")
+	c.MaxTextSize = 34
+	c.Parent = lineLabel
+end
+-- progress bar along the bottom of the bubble
+local barBack = Instance.new("Frame")
+barBack.Name = "Progression"
+barBack.BackgroundColor3 = Color3.fromRGB(205, 220, 190)
+barBack.BorderSizePixel = 0
+barBack.Position = UDim2.new(0, 26, 1, -18)
+barBack.Size = UDim2.new(1, -110, 0, 9)
+barBack.Parent = bubble
+local barFill = Instance.new("Frame")
+barFill.Name = "Remplissage"
+barFill.BackgroundColor3 = Color3.fromRGB(110, 215, 70)
+barFill.BorderSizePixel = 0
+barFill.Size = UDim2.fromScale(0, 1)
+barFill.Parent = barBack
+for _, f in { barBack, barFill } do
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = f
+end
+-- SKIP (purple = skip, StudUI semantics). Tap twice: "SKIP?" -> "SURE?"
+local skip = UI.Button(bubble, { Style = "Chunky", Theme = "purple", Size = Vector2.new(74, 34), Text = "SKIP",
+	FixedTextSize = 18, Position = UDim2.new(1, -44, 1, -12), ZIndex = 6, Name = "Passer" })
+local skipArmed = 0
+local function setSkipText(t: string)
+	pcall(UI.SetButtonText, skip, t)
+end
+skip.Activated:Connect(function()
+	if os.clock() - skipArmed < 3 then
+		remotes:WaitForChild("SetSetting"):FireServer("PasserTuto", true)
+		holder.Visible = false
+		return
+	end
+	skipArmed = os.clock()
+	setSkipText("SURE?")
+	task.delay(3, function() if os.clock() - skipArmed >= 3 then setSkipText("SKIP") end end)
+end)
+
+-- Grandpa's face: a round ViewportFrame with his head
+local portraitRing = Instance.new("Frame")
+portraitRing.Name = "Portrait"
+portraitRing.BackgroundColor3 = INK
+portraitRing.Size = UDim2.fromOffset(H, H)
+portraitRing.Position = UDim2.fromOffset(-6, -2)
+portraitRing.ZIndex = 4
+portraitRing.Parent = holder
+do
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = portraitRing
+end
+local vp = Instance.new("ViewportFrame")
+vp.Name = "Visage"
+vp.AnchorPoint = Vector2.new(0.5, 0.5)
+vp.Position = UDim2.fromScale(0.5, 0.5)
+vp.Size = UDim2.new(1, -8, 1, -8)
+vp.BackgroundColor3 = Color3.fromRGB(150, 225, 120)
+vp.Ambient = Color3.fromRGB(170, 170, 170)
+vp.LightColor = Color3.fromRGB(255, 248, 230)
+vp.LightDirection = Vector3.new(-0.4, -1, -0.6)
+vp.ZIndex = 5
+vp.Parent = portraitRing
+do
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = vp
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 190, 140))
+	g.Rotation = 90
+	g.Parent = vp
+end
+local nameTag = UI.Text(portraitRing, "GRANDPA", { Size = UDim2.fromOffset(110, 26), Position = UDim2.new(0.5, 0, 1, 2),
+	TextSize = 18, Stroke = INK, Thickness = 3, ZIndex = 7 })
+nameTag.AnchorPoint = Vector2.new(0.5, 0.5)
+nameTag.Rotation = -6
+
+local FACE_PARTS = { Head = true, EyeWhite = true, Iris = true, Pupil = true, Shine = true, Lids = true, EyeDomes = true,
+	Glasses = true, Lenses = true, Mustache = true, Mouth = true, TopHat = true, HatBand = true, Cheeks = true, Chin = true,
+	Warts = true, BowTie = true, Body = true, Spots = true }
+local faceCam = Instance.new("Camera")
+faceCam.FieldOfView = 38
+faceCam.Parent = vp
+vp.CurrentCamera = faceCam
+local function buildFace(): boolean
+	local src = ReplicatedStorage:FindFirstChild("TutorialAssets")
+	src = src and src:FindFirstChild("GrandpaToadFace")
+	if not src then
+		local map = workspace:FindFirstChild("Map")
+		local hub = map and map:FindFirstChild("Hub")
+		local ph = hub and hub:FindFirstChild("GrandpaToad_Placeholder")
+		src = ph and ph:FindFirstChild("GrandpaToad")
+	end
+	if not src then return false end
+	local model = Instance.new("Model")
+	local head
+	for _, p in src:GetChildren() do
+		if p:IsA("BasePart") and FACE_PARTS[p.Name] then
+			local c = p:Clone()
+			for _, d in c:GetChildren() do
+				if not (d:IsA("SpecialMesh") or d:IsA("SurfaceAppearance") or d:IsA("Decal") or d:IsA("Texture")) then d:Destroy() end
+			end
+			c.Anchored = true
+			c.Parent = model
+			if p.Name == "Head" then head = c end
+		end
+	end
+	if not head then model:Destroy(); return false end
+	model.Parent = vp
+	local look = head.Position + Vector3.new(0, 1.3, 0)
+	faceCam.CFrame = CFrame.lookAt(look + head.CFrame.LookVector * 14 + Vector3.new(0, 1.2, 0), look)
+	return true
+end
+task.spawn(function()
+	for _ = 1, 30 do
+		if buildFace() then return end
+		task.wait(1)
+	end
+end)
+
+-- the bubble's place: top centre, under anything of the HUD it would cover (Tongue / Coins on phones, weather)
+local function overlapsBelow(): number
+	local hx, hw = holder.AbsolutePosition.X, holder.AbsoluteSize.X
+	local y = 0
+	for _, path in { { "HudStats", "Hud", "Tongue" }, { "HudStats", "Hud", "Coins" }, { "HudEvent", "Evenement" } } do
+		local o: Instance? = pg
+		for _, n in path do o = o and o:FindFirstChild(n) end
+		if o and o:IsA("GuiObject") and o.Visible and o.AbsoluteSize.X > 0 then
+			local ox, ow = o.AbsolutePosition.X, o.AbsoluteSize.X
+			if ox < hx + hw and ox + ow > hx then y = math.max(y, o.AbsolutePosition.Y + o.AbsoluteSize.Y) end
+		end
+	end
+	return y
+end
+local function layout()
+	local v = camera.ViewportSize
+	scale.Scale = math.clamp(math.min(v.X / 1050, v.Y / 620), 0.52, 1.18)
+	holder.Position = UDim2.new(0.5, 0, 0, 8)
+	local below = overlapsBelow()
+	if below > 0 then
+		local top = holder.AbsolutePosition.Y
+		if below > top - 4 then holder.Position = UDim2.new(0.5, 0, 0, 8 + (below - top) + 6) end
+	end
+end
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if holder.Visible then layout() end
+	end
+end)
+
+-- saying a line: pop, then type it out with a little voice blip every other letter
+local shownText = ""
+local typeToken = 0
+local function speak(text: string)
+	if text == shownText then return end
+	shownText = text
+	typeToken += 1
+	local my = typeToken
+	lineLabel.Text = text
+	lineLabel.MaxVisibleGraphemes = 0
+	pop.Scale = 0.85
+	TweenService:Create(pop, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	task.spawn(function()
+		local n = utf8.len(text) or #text
+		for i = 1, n do
+			if my ~= typeToken then return end
+			lineLabel.MaxVisibleGraphemes = i
+			if i % 2 == 1 and text:sub(i, i) ~= " " then Sfx.Play("Pop", 0.7 + math.random() * 0.25, 0.18) end
+			task.wait(0.03)
+		end
+		lineLabel.MaxVisibleGraphemes = -1
+	end)
 end
 
--- key hints on the left (desktop / gamepad), like "W ZOOM IN" in the references
+-- key hints under the bubble (desktop): [E] YOINK  [HOLD] PULL
 local hints = Instance.new("Frame")
+hints.Name = "Touches"
 hints.BackgroundTransparency = 1
--- session 35: under the headline, side by side (on the left they covered the Frogedex / Quests buttons)
 hints.AnchorPoint = Vector2.new(0.5, 0)
-hints.Position = UDim2.new(0.5, 0, 0, 178)
-hints.Size = UDim2.fromOffset(470, 62)
-hints.Parent = head
-local hintScale = Instance.new("UIScale")
-hintScale.Parent = hints
+hints.Position = UDim2.new(0.5, 30, 0, H + 6)
+hints.Size = UDim2.fromOffset(330, 44)
+hints.Visible = false
+hints.Parent = holder
 local function keyHint(key: string, words: string, x: number)
 	local box = Instance.new("TextLabel")
 	box.BackgroundColor3 = Color3.new(1, 1, 1)
 	box.Position = UDim2.fromOffset(x, 0)
-	box.Size = UDim2.fromOffset(if #key > 1 then 104 else 62, 62)
+	box.Size = UDim2.fromOffset(if #key > 1 then 74 else 44, 44)
 	box.FontFace = FONT
-	box.TextSize = if #key > 1 then 24 else 36
-	box.TextColor3 = OUTLINE
+	box.TextSize = if #key > 1 then 18 else 26
+	box.TextColor3 = INK
 	box.Text = key
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 12)
+	c.CornerRadius = UDim.new(0, 10)
 	c.Parent = box
 	local s = Instance.new("UIStroke")
-	s.Color = OUTLINE
-	s.Thickness = 4
+	s.Color = INK
+	s.Thickness = 3
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	s.Parent = box
 	box.Parent = hints
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.FontFace = FONT
-	t.TextSize = 32
-	t.TextColor3 = Color3.new(1, 1, 1)
-	t.TextXAlignment = Enum.TextXAlignment.Left
-	t.Position = UDim2.fromOffset(x + box.Size.X.Offset + 12, 0)
-	t.Size = UDim2.fromOffset(130, 62)
-	t.Text = words
-	local ts = Instance.new("UIStroke")
-	ts.Color = OUTLINE
-	ts.Thickness = 3
-	ts.Parent = t
-	t.Parent = hints
+	UI.Text(hints, words, { Size = UDim2.fromOffset(100, 44), Position = UDim2.fromOffset(x + box.Size.X.Offset + 58, 22),
+		TextSize = 24, Stroke = INK, Thickness = 3 })
 end
-local UserInputService = game:GetService("UserInputService")
-local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 keyHint("E", "YOINK", 0)
-keyHint("HOLD", "PULL", 230)
+keyHint("HOLD", "PULL", 170)
 
--- a bouncing pointing hand on the mobile YOINK button
--- a real icon (CheckUIIcons "Golden Cursor 1st Outline"), turned to point down at the button
+-- the pointing hand: its own ScreenGui that copies the target button's ScreenGui insets, so the positions match
+local pointerGui = Instance.new("ScreenGui")
+pointerGui.Name = "TutorialPointer"
+pointerGui.ResetOnSpawn = false
+pointerGui.DisplayOrder = 9
+pointerGui.Parent = pg
 local hand = Instance.new("ImageLabel")
+hand.Name = "Main"
 hand.BackgroundTransparency = 1
-hand.Image = "rbxassetid://104779476695014"
+hand.Image = "rbxassetid://104779476695014" -- CheckUIIcons "Golden Cursor 1st Outline", turned to point down
 hand.Size = UDim2.fromOffset(84, 84)
 hand.AnchorPoint = Vector2.new(0.5, 1)
 hand.Rotation = 225
 hand.Visible = false
-hand.Parent = head
-
----------------------------------------------------------------- dialogue
-local closeBtn = dialogue:FindFirstChild("Fermer") or Instance.new("TextButton")
-closeBtn.Name = "Fermer"
-closeBtn.BackgroundTransparency = 1
-closeBtn.Text = ""
-closeBtn.Size = UDim2.fromScale(1, 1)
-closeBtn.ZIndex = 20
-closeBtn.Parent = dialogue
-local sayToken = 0
-local function say(text: string, seconds: number?)
-	sayToken += 1
-	local my = sayToken
-	-- Phase 10: Grandpa Toad talks under the headline (the old panel stays hidden)
-	dialogue.Visible = false
-	subline.Text = text
-	popHeadline()
-	subline.TextTransparency = 0
-	subline:FindFirstChildOfClass("UIStroke").Transparency = 0
-	head.Enabled = true
-	Sfx.Play("Pop", 0.8, 0.4)
-	task.delay(seconds or 7, function()
-		if my == sayToken then
-			TweenService:Create(subline, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
-			TweenService:Create(subline:FindFirstChildOfClass("UIStroke"), TweenInfo.new(0.4), { Transparency = 1 }):Play()
-		end
-	end)
+hand.Parent = pointerGui
+local function pointAt(btn: GuiObject?)
+	if not (btn and btn.Visible and btn.AbsoluteSize.X > 0) then
+		hand.Visible = false
+		return
+	end
+	local sg = btn:FindFirstAncestorOfClass("ScreenGui")
+	if not (sg and sg.Enabled) then hand.Visible = false; return end
+	pointerGui.IgnoreGuiInset = sg.IgnoreGuiInset
+	pointerGui.ScreenInsets = sg.ScreenInsets
+	local s = math.clamp(math.min(camera.ViewportSize.X / 1050, camera.ViewportSize.Y / 620), 0.6, 1.1)
+	hand.Size = UDim2.fromOffset(84 * s, 84 * s)
+	hand.Visible = true
+	hand.Position = UDim2.fromOffset(btn.AbsolutePosition.X + btn.AbsoluteSize.X / 2,
+		btn.AbsolutePosition.Y - 4 - math.abs(math.sin(os.clock() * 4)) * 18 * s)
 end
-closeBtn.Activated:Connect(function()
-	sayToken += 1
-	dialogue.Visible = false
-end)
 
----------------------------------------------------------------- confetti
--- session 35: real VFX (ParticleEmitters) instead of UI rectangles: a confetti burst + sparkles around the frog
+---------------------------------------------------------------- confetti + shake (every step reacts)
 local function burst(big: boolean)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -228,7 +412,6 @@ local function burst(big: boolean)
 	ring:Emit(if big then 40 else 20)
 	game:GetService("Debris"):AddItem(a, 2.5)
 end
--- a little camera shake (the reaction rule: sound + pop + shake)
 local function shake(power: number)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -243,26 +426,11 @@ local function shake(power: number)
 		hum.CameraOffset = Vector3.zero
 	end)
 end
-local function confetti()
-	burst(true)
-	shake(0.6)
-end
 
----------------------------------------------------------------- guide: trail + arrow
-local guide = Instance.new("Part")
-guide.Name = "TutorialTarget"
-guide.Size = Vector3.new(1, 1, 1)
-guide.Transparency = 1
-guide.Anchored, guide.CanCollide, guide.CanQuery, guide.CanTouch = true, false, false, false
-guide.Parent = workspace
-local targetAtt = Instance.new("Attachment")
-targetAtt.Parent = guide
--- Phase 10: yellow chevrons on the ground lead the way (they slide toward the goal)
-local beam = { Enabled = false } -- (the old Beam; kept as a flag)
+---------------------------------------------------------------- world guide: chevrons + ring
 local chevFolder = Instance.new("Model") -- a Model, so the Highlight outline works
 chevFolder.Name = "TutorialChevrons"
 chevFolder.Parent = workspace
--- a dark outline so the white chevrons also read on the white plaza
 local chevOutline = Instance.new("Highlight")
 chevOutline.FillTransparency = 1
 chevOutline.OutlineColor = Color3.fromRGB(20, 45, 80)
@@ -277,7 +445,7 @@ for i = 1, CHEVRONS do
 	for _, side in { -1, 1 } do
 		local p = Instance.new("Part")
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-		p.Material = Enum.Material.Neon -- white chevrons that glow a little (reference: "Buy a Trail!")
+		p.Material = Enum.Material.Neon
 		p.Color = Color3.fromRGB(235, 245, 255)
 		p.Size = Vector3.new(0.65, 0.22, 2.4)
 		p:SetAttribute("Side", side)
@@ -293,13 +461,13 @@ local function groundAt(pos: Vector3): Vector3
 	local hit = workspace:Raycast(pos + Vector3.new(0, 6, 0), Vector3.new(0, -30, 0), rayParams)
 	return if hit then hit.Position + Vector3.new(0, 0.15, 0) else pos
 end
+local function hideChevrons()
+	for _, m in chevrons do m.Parent = nil end
+end
 local function drawChevrons(from: Vector3, to: Vector3, now: number)
 	local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
 	local len = flat.Magnitude
-	if len < 10 then
-		for _, m in chevrons do m.Parent = nil end
-		return
-	end
+	if len < 10 then hideChevrons(); return end
 	local dir = flat.Unit
 	local offset = (now * 5) % GAP
 	for i, m in chevrons do
@@ -307,23 +475,18 @@ local function drawChevrons(from: Vector3, to: Vector3, now: number)
 		if d > len - 2 then
 			m.Parent = nil
 		else
-			-- they float a bit over the ground and bob in a wave toward the goal
 			local base = groundAt(from + dir * d) + Vector3.new(0, 1.1 + math.sin(now * 4 - d * 0.5) * 0.18, 0)
 			local cf = CFrame.lookAt(base, base + dir)
 			for _, p in m:GetChildren() do
 				local side = p:GetAttribute("Side")
-				-- the two arms meet at the tip, in front: a wide ">" pointing at the goal
 				local a = math.rad(52)
 				p.CFrame = cf * CFrame.new(side * 1.2 * math.sin(a), 0, 1.2 * math.cos(a)) * CFrame.Angles(0, side * a, 0)
-				-- fade in near the frog, fade out at the ring
 				p.Transparency = math.max(math.clamp((d - (len - 8)) / 6, 0, 0.8), math.clamp(1 - (d - 3) / 4, 0, 1) * 0.8)
 			end
 			m.Parent = chevFolder
 		end
 	end
 end
--- session 35: a glowing ring on the floor at the goal (replaced the bouncing arrow), real VFX:
--- Neon segments, rising sparkles (ParticleEmitter) and a light
 local CYAN = Color3.fromRGB(70, 230, 255)
 local ringModel = Instance.new("Model")
 ringModel.Name = "TutorialRing"
@@ -365,7 +528,6 @@ ringLight.Color = CYAN
 ringLight.Range = 10
 ringLight.Brightness = 1.6
 ringLight.Parent = ringCenter
-local arrowGui = { Enabled = false } -- (the old billboard arrow; kept as a flag)
 local function drawRing(at: Vector3?, now: number)
 	if not at then
 		ringModel.Parent = nil
@@ -373,7 +535,7 @@ local function drawRing(at: Vector3?, now: number)
 	end
 	local base = groundAt(at)
 	ringCenter.CFrame = CFrame.new(base + Vector3.new(0, 0.05, 0))
-	ringAtt.WorldCFrame = CFrame.new(base + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, 0)
+	ringAtt.WorldCFrame = CFrame.new(base + Vector3.new(0, 0.1, 0))
 	local pulse = 1 + math.sin(now * 4) * 0.06
 	for i, p in ringSegs do
 		local a = (i - 0.5) / SEGS * math.pi * 2 + now * 0.6
@@ -387,13 +549,13 @@ local function rootPart(): BasePart?
 	local char = player.Character
 	return char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
-local function nearest(kind: string): Vector3?
+local function nearest(kind: string, name: string?): Vector3?
 	local root = rootPart()
 	local folder = workspace:FindFirstChild("Yoinkables")
 	if not (root and folder) then return nil end
 	local best, bd
 	for _, m in folder:GetChildren() do
-		if m:GetAttribute("Type") == kind and not m:GetAttribute("Busy") then
+		if m:GetAttribute("Type") == kind and not m:GetAttribute("Busy") and (not name or m:GetAttribute("Kind") == name) then
 			local base = m:GetAttribute("Base")
 			local p = if typeof(base) == "CFrame" then base.Position else m:GetPivot().Position
 			local d = (p - root.Position).Magnitude
@@ -404,153 +566,175 @@ local function nearest(kind: string): Vector3?
 end
 local function partPos(path: { string }): Vector3?
 	local o: Instance? = workspace
-	for _, n in path do
-		o = o and o:FindFirstChild(n)
-	end
+	for _, n in path do o = o and o:FindFirstChild(n) end
 	if not o then return nil end
 	return if o:IsA("BasePart") then o.Position elseif o:IsA("Model") then o:GetPivot().Position else nil
 end
--- where the next goal is, for "finished" steps done
+
+---------------------------------------------------------------- what to say and where to point, every frame
+local current -- latest snapshot
+local gardenUntil = 0 -- after the tour: point at the Garden gate until then (the next goal)
+local override, overrideUntil = nil, 0 -- a short extra line (gift, evolution) shown before the step line
+local function sayFor(text: string, seconds: number)
+	override, overrideUntil = text, os.clock() + seconds
+end
+
+local function tourStep(snap): number?
+	if (snap.Tutorial or 0) ~= FINAL - 1 then return nil end
+	local i = math.clamp((snap.TutorialProgress or 0) + 1, 1, #TOUR)
+	return i
+end
+local function tourButton(t): GuiObject?
+	local g = pg:FindFirstChild(t.gui)
+	local panel = g and g:FindFirstChild("Panneau")
+	local b = panel and panel:FindFirstChild(t.button)
+	return if b and b:IsA("GuiObject") then b else nil
+end
+local function menuOpen(name: string): boolean
+	local g = pg:FindFirstChild(name)
+	local f = g and g:FindFirstChild("Fenetre")
+	return g ~= nil and g.Enabled and f ~= nil and f.Visible
+end
+
+-- world goal for a step
 local function goalFor(done: number, snap): Vector3?
-	-- v163k: the rare critter comes first, then the fly and 5 bugs
-	if done == 0 then return nearest("Critter") end
+	if done == 0 then return nearest("Critter", "Koi") or nearest("Critter") end
 	if done <= 2 then return nearest("Bug") end
 	if done == 3 then
-		-- 2026-12-15: critters wait in the Inventory now; at the pond the PLACE BEST button (PondClient) puts them in
 		if #(snap.Inventory or {}) == 0 then return nearest("Critter") end -- sold it? catch another
 		local pond = player:GetAttribute("Pond")
 		local p = pond and partPos({ "Map", "PlayerPonds", "Pond_" .. pond, "IncomeAnchor" })
 		return p and Vector3.new(p.X, 7, p.Z)
 	end
-	-- v163j (owner: "make the arrows direct them to the gym, then the lolipop to lick"): buy step -> the gym ring
-	-- (walking in opens the shop), lick step -> the lollipop on the lick pad
-	if done == 4 then return partPos({ "Map", "Shops", "LollipopGym", "Ring" }) or partPos({ "Map", "Shops", "LollipopGym", "PromptAnchor" }) end
-	if done == 5 then return partPos({ "Map", "Shops", "LollipopGym", "PromptAnchor" }) end
-	if done == 6 then return partPos({ "Map", "Hub", "GrandpaToad_Placeholder", "PromptAnchor" }) end
-	if done == 7 then return partPos({ "Map", "Zone2_Garden", "Gate" }) end
+	if done == 4 then return partPos({ "Map", "Shops", "LollipopGym", "Ring" }) end
+	if done == 5 then return partPos({ "Map", "Shops", "LollipopGym", "LickPad", "Top" }) or partPos({ "Map", "Shops", "LollipopGym", "LickPad" }) end
+	if done == 6 then return partPos({ "Map", "Hub", "TravelPortal" }) end
 	return nil
 end
 
-local current -- latest snapshot
-local lastTarget = 0
+local tourSent = {} -- [index] = os.clock() it was sent (one send per step, again after 3 s if the server missed it)
+local lastTarget, goal = 0, nil
 RunService.Heartbeat:Connect(function()
+	local now = os.clock()
 	local root = rootPart()
-	local done = current and current.Tutorial or FINAL
-	if not root or done >= FINAL then
-		beam.Enabled, arrowGui.Enabled = false, false
-		for _, m in chevrons do m.Parent = nil end
+	local snap = current
+	local done = if snap then math.clamp(snap.Tutorial or 0, 0, FINAL) else FINAL
+	local garden = done >= FINAL and now < gardenUntil and (snap and (snap.Tongue or 0) < GARDEN_TONGUE)
+	if not root or (done >= FINAL and not garden and now > overrideUntil) then
+		holder.Visible = false
+		hand.Visible = false
+		hideChevrons()
 		drawRing(nil, 0)
-		-- finished: only Grandpa's last line (while it's showing)
-		headline.Text = ""
-		hints.Visible, hand.Visible = false, false
-		head.Enabled = subline.TextTransparency < 0.99
 		return
 	end
-	-- headline: objective + progress, hints and the hand for the yoinking steps
-	-- v163g (new-player test): buying the lolly puts you on the pad, frozen, and the gym panel covered the headline;
-	-- the kid stood there 20 s. Once licking is done, the headline says "Press LEAVE!" under the panel and the hand
-	-- points at LEAVE.
+	-- the catch cinematic owns the screen
+	local cinema = pg:FindFirstChild("CatchCinema")
+	local inCinema = cinema ~= nil and cinema.Enabled
+	holder.Visible = not inCinema
+	if holder.Visible and holder.AbsoluteSize.X > 0 and lineLabel.Text == "" then layout() end
+
+	-- the line: a short extra line first (gift ...), else this step's
+	local line
+	local tour = snap and tourStep(snap)
 	local gymGui = pg:FindFirstChild("GymTraining")
 	local leaveBtn = if gymGui and gymGui.Enabled then gymGui:FindFirstChild("Leave") else nil
 	local onPad = leaveBtn ~= nil and leaveBtn:IsA("GuiObject") and leaveBtn.Visible and done >= 6
-	local headFrame = headScale.Parent :: Frame -- the headline frame (root here is the frog)
-	headFrame.Position = UDim2.new(0.5, 0, 0, if onPad then 250 * headScale.Scale else 70)
-	local step = HEADLINES[done + 1]
-	if step then
-		local prog = math.min((current and current.TutorialProgress) or 0, step[2])
-		local txt = step[1] .. (if step[2] > 1 then '  <font color="#FFD23F">' .. prog .. " / " .. step[2] .. "</font>" else "")
-		if onPad then txt = "Press LEAVE!" end
-		if headline.Text ~= txt then
-			local changed = headline:GetAttribute("Step") ~= done
-			headline.Text = txt
-			headline:SetAttribute("Step", done)
-			if changed then popHeadline() end
-		end
-	end
-	local v = camera.ViewportSize
-	headScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.45, 1)
-	hintScale.Scale = headScale.Scale
-	local cinema = pg:FindFirstChild("CatchCinema")
-	head.Enabled = not (cinema and cinema.Enabled) -- the catch cinematic owns the screen
-	local yoinking = done <= 2
-	hints.Visible = yoinking and not touch
-	local mobile = pg:FindFirstChild("HudMobile")
-	local btn = mobile and mobile.Enabled and mobile:FindFirstChild("Yoink", true)
-	if yoinking and btn and btn:IsA("GuiObject") and btn.Visible then
-		local inset = game:GetService("GuiService"):GetGuiInset()
-		hand.Visible = true
-		hand.Position = UDim2.fromOffset(btn.AbsolutePosition.X + btn.AbsoluteSize.X / 2,
-			btn.AbsolutePosition.Y + inset.Y - 8 - math.abs(math.sin(os.clock() * 4)) * 18)
+	if now < overrideUntil and override then
+		line = override
+	elseif garden then
+		line = "Get 250 for Garden!"
 	elseif onPad then
-		local inset = game:GetService("GuiService"):GetGuiInset()
-		local y = leaveBtn.AbsolutePosition.Y + (if gymGui.IgnoreGuiInset then 0 else inset.Y) -- both GUIs share this space (checked in play)
-		hand.Visible = true
-		hand.Position = UDim2.fromOffset(leaveBtn.AbsolutePosition.X + leaveBtn.AbsoluteSize.X / 2, y - 8 - math.abs(math.sin(os.clock() * 4)) * 18)
+		line = "Now press LEAVE!"
+	elseif tour then
+		line = TOUR[tour].line
+	elseif done == 3 and #((snap and snap.Inventory) or {}) == 0 then
+		line = "Catch another critter!"
+	else
+		line = STEP_LINES[done] or ""
+	end
+	speak(line)
+	local bar = BAR_INDEX[math.min(done, FINAL)] or 7
+	if tour then bar += (tour - 1) / #TOUR end
+	barFill.Size = UDim2.fromScale(math.clamp(bar / 7, 0, 1), 1)
+	skip.Visible = done < FINAL
+	hints.Visible = done <= 2 and not touch
+
+	-- the hand: mobile YOINK on the catch steps, LEAVE on the pad, the HUD button on the tour
+	if tour and not onPad then
+		local t = TOUR[tour]
+		local btn = tourButton(t)
+		if menuOpen(t.menu) or (not btn and pg:FindFirstChild(t.gui) and time() > 15) then
+			-- opened it (or that button doesn't exist here): that tour step is done
+			if not tourSent[tour] or now - tourSent[tour] > 3 then
+				tourSent[tour] = now
+				remotes:WaitForChild("TutorialTour"):FireServer(tour)
+			end
+			hand.Visible = false
+		else
+			pointAt(btn)
+		end
+	elseif onPad then
+		pointAt(leaveBtn)
+	elseif done <= 2 and touch then
+		local mobile = pg:FindFirstChild("HudMobile")
+		local btn = mobile and mobile.Enabled and mobile:FindFirstChild("Yoink", true)
+		pointAt(if btn and btn:IsA("GuiObject") then btn else nil)
 	else
 		hand.Visible = false
 	end
-	local now = os.clock()
+
+	-- world guide
 	if now - lastTarget > 0.3 then -- bugs move and respawn: re-pick a few times a second
 		lastTarget = now
-		local goal = goalFor(done, current)
-		guide:SetAttribute("Has", goal ~= nil)
-		if goal then guide.Position = goal end
+		goal = if garden then partPos({ "Map", "Zone2_Garden", "Gate" }) elseif tour or onPad then nil else (snap and goalFor(done, snap))
 	end
-	local has = guide:GetAttribute("Has") == true
-	-- the trail starts at the frog's root
-	local att = root:FindFirstChild("TutorialAttach") or Instance.new("Attachment")
-	if att.Parent ~= root then
-		att.Name = "TutorialAttach"
-		att.Parent = root
-	end
-	beam.Attachment0 = att
-	local far = has and (guide.Position - root.Position).Magnitude > 10
-	beam.Enabled = far
-	if far then drawChevrons(root.Position, guide.Position, now) else for _, m in chevrons do m.Parent = nil end end
-	drawRing(if has then guide.Position else nil, now)
+	if goal and (goal - root.Position).Magnitude > 10 then drawChevrons(root.Position, goal, now) else hideChevrons() end
+	drawRing(goal, now)
 end)
 
 ---------------------------------------------------------------- step changes
 local shownFor = -1
-local lastGift = 0 -- the gift message already says what's next (step 8), so don't cover it
 local function onData(snap)
 	current = snap
 	local done = math.clamp(snap.Tutorial or 0, 0, FINAL)
-	if done == shownFor then return end
+	local key = done * 100 + (if done == FINAL - 1 then (snap.TutorialProgress or 0) else 0)
+	if key == shownFor then return end
 	local first = shownFor == -1
-	shownFor = done
-	-- every finished step reacts: a sound, the headline pops, a burst and a little shake
-	if not first and done > 0 then
-		Sfx.Play("Unlock", 1.1, 0.5)
-		burst(done >= FINAL)
-		shake(0.35)
-	end
-	if done == FINAL - 1 and os.clock() - lastGift < 3 then return end
-	if first and done >= FINAL then return end -- returning players: nothing to say
-	if snap.Settings and snap.Settings.PasserTuto and done >= FINAL then return end
-	local line = LINES[done + 1]
-	if line then
-		say(line, 6)
-	end
+	shownFor = key
+	if first then return end
+	-- every finished step (and tour step) reacts: a sound, a burst and a little shake
+	Sfx.Play("Unlock", 1.1, 0.5)
+	burst(done >= FINAL)
+	shake(0.35)
+	if done >= FINAL and snap.Settings and snap.Settings.PasserTuto then overrideUntil = 0 end
 end
 ClientData.Changed:Connect(onData)
 task.spawn(function() onData(ClientData.Get()) end)
 
----------------------------------------------------------------- gifts and free evolutions
-remotes:WaitForChild("TutorialFx").OnClientEvent:Connect(function(kind, a, b)
+---------------------------------------------------------------- gifts, the end, free evolutions
+remotes:WaitForChild("TutorialFx").OnClientEvent:Connect(function(kind, a)
 	if kind == "Gift" then
-		lastGift = os.clock()
-		confetti()
+		burst(true)
+		shake(0.6)
 		Sfx.Play("Perfect", 1, 0.6)
-		say("Gift: +" .. tostring(a) .. " Tongue!", 5)
-		task.delay(4, function()
+		sayFor("Gift: +" .. tostring(a) .. " Tongue!", 2.5)
+		task.delay(2.5, function() sayFor("Tongue unlocks new islands!", 3) end)
+	elseif kind == "Done" then
+		burst(true)
+		shake(0.6)
+		Sfx.Play("Perfect", 1, 0.6)
+		sayFor("You did it, frog!", 3)
+		gardenUntil = os.clock() + 3 + 40
+		-- the Starter Pack after the tour (it came with Grandpa's gift before the remake)
+		task.delay(8, function()
 			local pack = pg:FindFirstChild("MenuStarterPack")
 			local toggle = pack and pack:FindFirstChild("Basculer")
 			if toggle then toggle:Fire(true) end
 		end)
 	elseif kind == "Frog" then
-		confetti()
+		burst(true)
+		shake(0.6)
 		Sfx.Play("Perfect", 1, 0.6)
-		say("You're a " .. tostring(a) .. "!", 5)
+		sayFor("You're a " .. tostring(a) .. "!", 3)
 	end
 end)

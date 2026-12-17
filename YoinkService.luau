@@ -287,7 +287,7 @@ end
 -- ring (by its angle round the island centre), from the floor's edge + SHORE_GAP out to SHORE_OUTER, on open water or
 -- shallows only (not the rim rocks, the Garden terrace, the docks or the boardwalk). Players reach it by stepping off
 -- the Garden gate landing into the lake (the rim walls are open only there).
-local TUTORIAL_SPAWN_STEPS = 4
+local TUTORIAL_SPAWN_STEPS = 2 -- 2026-12-17 tutorial remake: the ring is for steps 1-2 (the Koi, one bug)
 local SHORE_GAP = 19 -- studs past the floor's edge: grass bank, rim wall and docks (floor r 137 -> the ring starts at r 156)
 local SHORE_OUTER = 205 -- studs from the island centre (the start area's outer walls are 231+ out)
 local island -- { center, r } (false = no floor found)
@@ -436,7 +436,9 @@ local function critterKind(area): string
 	local zone = area.part:GetAttribute("Zone") or 1
 	-- 2026-12-15: a climb ledge picks from its own odds (ClimbConfig.Odds: higher ledge = rarer)
 	if area.climbTier then return Climb.PickCritter(zone, area.climbTier, area.climbTop, rng) or weightedPick(critterLists[zone]).Name end
-	if area.tutorial or not critterLists[zone] then return "Duckling" end
+	-- 2026-12-17 tutorial remake: the tutorial ring's one critter is the Epic Koi (only the tutorial player sees it)
+	if area.tutorial then return "Koi" end
+	if not critterLists[zone] then return "Duckling" end
 	return weightedPick(critterLists[zone]).Name
 end
 -- a thing at ground point g: bugs and power-ups hover, critters stand (every wild critter is a tiny bit bigger or smaller;
@@ -618,6 +620,7 @@ local function removeAndRespawn(m)
 		local r = if typ == "Item" then S.ITEM_RESPAWN else { S.RESPAWN_MIN, S.RESPAWN_MAX }
 		task.delay(rng:NextNumber(r[1], r[2]), again, if typ == "Critter" then spawnCritter else topUp, cluster)
 	elseif area then
+		if area.tutorial and typ == "Critter" then return end -- 2026-12-17: the tutorial Koi doesn't come back
 		task.delay(rng:NextNumber(S.RESPAWN_MIN, S.RESPAWN_MAX), again, spawnOne, area, typ)
 	end
 end
@@ -634,7 +637,8 @@ local function syncTutorialSpawns(player)
 	for _, area in areas do
 		if not area.tutorial then continue end
 		if need then
-			for _ = 1, area.settings.Critters or 0 do spawnOne(player, area, "Critter") end
+			-- 2026-12-17: one Koi, and only while the Koi step is still to do
+			if (d.Tutorial or 0) == 0 then spawnOne(player, area, "Critter") end
 			for _ = 1, area.settings.Bugs or 0 do spawnOne(player, area, "Bug") end
 		else
 			for e in table.clone(pool.byArea[area] or {}) do
@@ -705,7 +709,9 @@ function YoinkService.FlyStormOn(): boolean return flyStorm end
 ---------------------------------------------------------------- tutorial progress
 -- Tutorial = last finished step (see UIController OBJECTIVES). Phase 3 handles steps 1-3.
 -- v163k (owner: "change the tutorial so that you catch a rare critter first, then catch bugs"): critter, fly, 5 bugs
-local STEP_GOALS = { [0] = { "Critter", 1 }, [1] = { "Bug", 1 }, [2] = { "Bug", 5 } }
+-- 2026-12-17 remake (owner: "capture an epic koi ... then catch one bug"): Koi, then ONE bug, which also skips the old
+-- "5 more bugs" step 2 (kept at 1 bug so a save that was on it finishes with the next bug)
+local STEP_GOALS = { [0] = { "Critter", 1 }, [1] = { "Bug", 1 }, [2] = { "Bug", 1 } }
 local function advanceTutorial(d, event)
 	local goal = STEP_GOALS[d.Tutorial]
 	if not goal or goal[1] ~= event then return end
@@ -713,6 +719,7 @@ local function advanceTutorial(d, event)
 	if d.TutorialProgress >= goal[2] then
 		d.Tutorial += 1
 		d.TutorialProgress = 0
+		if d.Tutorial == 2 then d.Tutorial = 3 end
 	end
 end
 
@@ -727,7 +734,11 @@ local bugsSinceGolden = {} -- [player] = bugs since the last Golden Fly (pity)
 local FIRST_LUCK_SECONDS = 90
 local FIRST_LUCK_CRITTER = "Koi"
 local FIRST_LUCK_COINS = 250
-local FIRST_LUCK_MIN_ONE_IN = 750 -- v163j: the first critter is at least "1 in 750"
+local FIRST_LUCK_MIN_ONE_IN = 5000 -- 2026-12-17 (owner: "rarer then 1/5000"): the first Koi is MORE than "1 in 5000"
+-- (v163j: 750). firstKoiRoll picks a random size from FIRST_LUCK_SIZES, then a random mutation from the ones that put the
+-- whole catch (Koi x size x mutation) above FIRST_LUCK_MIN_ONE_IN and at most FIRST_LUCK_MAX_ONE_IN
+local FIRST_LUCK_MAX_ONE_IN = 60000 -- so the starter Koi isn't an endgame earner
+local FIRST_LUCK_SIZES = { "Big", "Large", "Huge", "Giant" } -- big enough to see it is special
 local FIRST_BUGS, FIRST_BUGS_TONGUE = 5, 150 -- v163j: a new frog's first 5 bugs give at least 150 tongue
 local function luckyRain(player, text)
 	local folder = ReplicatedStorage:FindFirstChild("Remotes")
@@ -847,6 +858,28 @@ local function applyPity(d, kind, zone)
 	return kind, upgraded
 end
 
+-- 2026-12-17: the tutorial Koi's size and mutation (see FIRST_LUCK_MIN_ONE_IN): { size = <Sizes entry>, mutation = <Mutations entry> }
+local function firstKoiRoll(kind)
+	local speciesOneIn = Config.CritterOneIn(kind)
+	local sizeName = FIRST_LUCK_SIZES[rng:NextInteger(1, #FIRST_LUCK_SIZES)] -- every size equally likely
+	local fits, all = {}, {}
+	for _, name in FIRST_LUCK_SIZES do
+		local size = Config.Size(name)
+		if not size then continue end
+		local base = speciesOneIn * (if size.Mult > 1 then size.OneIn else 1)
+		for _, mu in Config.Mutations do
+			local total = base * mu.OneIn
+			if total > FIRST_LUCK_MIN_ONE_IN and total <= FIRST_LUCK_MAX_ONE_IN then
+				local o = { size = size, mutation = mu }
+				table.insert(all, o)
+				if name == sizeName then table.insert(fits, o) end
+			end
+		end
+	end
+	if #fits == 0 then fits = all end
+	return if #fits > 0 then fits[rng:NextInteger(1, #fits)] else nil -- then any mutation that fits that size
+end
+
 local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation, minOneIn)
 	local info = Config.Critters[kind]
 	local mutation
@@ -874,6 +907,11 @@ local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation, mi
 		end
 	end
 	local size = weightedPick(sizes)
+	-- 2026-12-17: the tutorial Koi (forced mutation + the 5000 floor): a random size and mutation, rarer than 1 in 5000
+	if forceMutation and minOneIn and minOneIn >= FIRST_LUCK_MIN_ONE_IN then
+		local pick = firstKoiRoll(kind)
+		if pick then size, mutation = pick.size, pick.mutation end
+	end
 	-- coins/s in your pond: zone value x rarity x size x mutation (EconomyConfig)
 	local rate = Econ.CritterRate(zone or 1, info.Rarity, size.Mult, if mutation then mutation.Mult else 1)
 	-- the odds the cinematic shows: this critter in its zone x its size (if rarer than Normal) x its mutation
@@ -1218,6 +1256,8 @@ local function onYoink(player, target, stamp)
 	-- 2026-12-15 (owner: tap rapidly, harder per rarity): critters fight by their rarity's curve, bugs and
 	-- power-ups by the easy curve over their own seconds (EconomyConfig.TugCurves / TugRule)
 	local curve = if typ == "Bug" or typ == "Item" then Econ.TugCurve(nil, seconds or 4) else Econ.TugCurve(rarity)
+	-- 2026-12-17 tutorial remake ("make people win quick"): the very first critter (the Epic Koi) pulls like a Common
+	if typ == "Critter" and (data.Tutorial or 0) == 0 then curve = Econ.TugCurve("Common") end
 	local tapPower, drain = Econ.TugRule(curve, Config.TUG_START, data.TongueLevel)
 	seconds = Econ.TugSeconds(curve.Seconds, data.TongueLevel) -- the win time at the curve's Rate
 	local start = if perfect then Config.TUG_START_PERFECT else Config.TUG_START

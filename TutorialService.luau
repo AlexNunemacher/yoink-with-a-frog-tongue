@@ -1,18 +1,24 @@
 --[[
 	TutorialService (ServerScriptService.Services.TutorialService, ModuleScript)
-	Phase 8: runs the 8 tutorial steps on real events and logs the onboarding funnel.
-	data.Tutorial = number of finished steps (0..8). The steps themselves are finished where they happen:
-	  1-3 YoinkService (bugs, critter) · 4 PondService (Place / Equip Best near your pond; 2026-12-15: was the
-	  walk-in deposit) · 5-6 TrainingService (lollipop, lick)
-	  7 here: talk to Grandpa Toad (his F prompt) -> gift of +25 👅 (TutorialFx "Gift"; the client
-	    shows confetti, then the Starter Pack)
-	  8 here: tongue reaches 100 (TutorialProgress follows the tongue so the banner fills up)
+	2026-12-17 remake (owner: "capture an epic koi with a random mutation and size rarer than 1/5000, then catch one bug,
+	then train in the gym, then tell them how to unlock new areas, show all major features and menus, 4 word text").
+	-> the Onboarding note. data.Tutorial = number of finished steps (0..8), the same save field and the same 8 as before,
+	so players who finished the old tutorial (8) never see it again and other scripts' checks (>= 8, == 3 ...) still hold.
+	  0 -> 1  Catch the Epic Koi      YoinkService (the tutorial ring has one Koi, just for you; rarer than 1 in 5000)
+	  1 -> 3  Yoink one bug           YoinkService (the old "5 bugs" step 2 is skipped: one bug finishes both)
+	  3 -> 4  Place Koi in pond       PondService
+	  4 -> 5  Buy a lollipop          ShopService / TrainingService (the gym)
+	  5 -> 6  Lick to train           TrainingService
+	  6 -> 7  Unlock new islands      here: walk into the Travel Portal (Map.Hub.TravelPortal) -> +25 tongue gift.
+	                                  Grandpa Toad's ring also finishes it (players who were on the old "Visit Grandpa")
+	  7 -> 8  Feature tour            here: TutorialTour remote, the client sends the index of each menu you opened
+	                                  (TutorialProgress = tour steps done, TOUR_STEPS of them). Was "reach 250 tongue".
 	Also here:
 	  - Tadpoles become Frogs for free at 100 👅 (Super Hop), with confetti (TutorialFx "Frog")
-	  - the "Skip tutorial" setting (PasserTuto) finishes the tutorial
+	  - the "Skip tutorial" setting (PasserTuto, also the SKIP button on Grandpa's bubble) finishes the tutorial
 	  - analytics: AnalyticsService onboarding funnel, step 1 = joined, step n+1 = step n finished
 	    (Studio playtests aren't recorded; check the Creator Dashboard after publishing)
-	  - Studio only: ServerStorage.DevSetData (BindableEvent: player, {field = value}) for testing
+	  - Studio only: ServerStorage.DevSetData (BindableEvent: player, {field = value}) and /newplayer for testing
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,11 +32,12 @@ local TutorialService = {}
 local DataService, remotes
 
 TutorialService.FINAL = 8
-TutorialService.GIFT_TONGUE = 25 -- Grandpa Toad's Golden Fly gift (step 7)
-TutorialService.GARDEN_TONGUE = 250 -- step 8 goal (the Garden gate, EconomyConfig.Zones[2].Gate) (v163k: 250; v163j 200, was 300)
-local STEP_NAMES = { -- v163k: the critter comes first
-	"Catch a critter", "Yoink a bug", "Yoink 5 more", "Place it in your pond",
-	"Buy a lollipop", "Lick for tongue", "Visit Grandpa Toad", "Reach 250 tongue",
+TutorialService.GIFT_TONGUE = 25 -- Grandpa Toad's gift when you find the portal (step 7)
+TutorialService.TOUR_STEPS = 6 -- Critters, Frogedex, Daily, Quests, Shop, Evolve (TutorialClient TOUR, same order)
+TutorialService.PORTAL_RADIUS = 14 -- studs from the Travel Portal's centre (flat) that count as "at the portal"
+local STEP_NAMES = {
+	"Catch the Epic Koi", "Yoink a bug", "(skipped)", "Place it in your pond",
+	"Buy a lollipop", "Lick to train", "Find the portal", "Feature tour",
 }
 
 ---------------------------------------------------------------- analytics (onboarding funnel)
@@ -52,6 +59,13 @@ local function logProgress(player, d)
 	logged[player] = math.max(from, done)
 end
 
+local function finish(player)
+	DataService.Update(player, function(dd)
+		dd.Tutorial = TutorialService.FINAL
+		dd.TutorialProgress = 0
+	end)
+end
+
 ---------------------------------------------------------------- checks after every data change
 local busy = {}
 local function check(player)
@@ -61,25 +75,15 @@ local function check(player)
 	busy[player] = true
 	logProgress(player, d)
 
-	-- "Skip tutorial" in Settings
+	-- "Skip tutorial" in Settings / the SKIP button
 	if d.Settings and d.Settings.PasserTuto and d.Tutorial < TutorialService.FINAL then
-		DataService.Update(player, function(dd)
-			dd.Tutorial = TutorialService.FINAL
-			dd.TutorialProgress = 0
-		end)
+		finish(player)
 	end
 
-	-- step 8: the banner follows your tongue up to 100
-	if d.Tutorial == TutorialService.FINAL - 1 then
-		local goal = TutorialService.GARDEN_TONGUE
-		if d.Tongue >= goal then
-			DataService.Update(player, function(dd)
-				dd.Tutorial = TutorialService.FINAL
-				dd.TutorialProgress = 0
-			end)
-		elseif d.TutorialProgress ~= math.floor(d.Tongue) then
-			DataService.Update(player, function(dd) dd.TutorialProgress = math.floor(dd.Tongue) end)
-		end
+	-- the tour counts its own steps in TutorialProgress. A save from the old tutorial ("reach 250 tongue" kept the
+	-- tongue there) starts the tour from the top.
+	if d.Tutorial == TutorialService.FINAL - 1 and (d.TutorialProgress or 0) > TutorialService.TOUR_STEPS then
+		DataService.Update(player, function(dd) dd.TutorialProgress = 0 end)
 	end
 
 	-- free evolutions (Frog at 100 👅): happen on their own
@@ -91,23 +95,55 @@ local function check(player)
 	busy[player] = nil
 end
 
----------------------------------------------------------------- step 7: talk to Grandpa Toad
-local function onToad(player)
+---------------------------------------------------------------- step 7: the portal (or Grandpa Toad) -> gift
+local function onPortal(player)
 	local d = DataService.Get(player)
 	if not d or d.Tutorial ~= TutorialService.FINAL - 2 then return end
 	DataService.Update(player, function(dd)
 		dd.Tutorial = TutorialService.FINAL - 1
-		dd.TutorialProgress = math.floor(dd.Tongue + TutorialService.GIFT_TONGUE)
+		dd.TutorialProgress = 0
 		dd.Tongue += TutorialService.GIFT_TONGUE
 	end)
 	remotes.TutorialFx:FireClient(player, "Gift", TutorialService.GIFT_TONGUE)
 end
 
+---------------------------------------------------------------- step 8: the feature tour
+local lastTour = {}
+local function onTour(player, index)
+	if type(index) ~= "number" or index ~= index then return end
+	local now = os.clock()
+	if now - (lastTour[player] or 0) < 0.25 then return end
+	lastTour[player] = now
+	local d = DataService.Get(player)
+	if not d or d.Tutorial ~= TutorialService.FINAL - 1 then return end
+	index = math.floor(index)
+	-- one step at a time, in order (the client sends the step it just finished)
+	if index ~= (d.TutorialProgress or 0) + 1 then return end
+	if index >= TutorialService.TOUR_STEPS then
+		finish(player)
+		remotes.TutorialFx:FireClient(player, "Done")
+	else
+		DataService.Update(player, function(dd) dd.TutorialProgress = index end)
+	end
+end
+
 ---------------------------------------------------------------- start
+local function ringOf(model: Instance?, radius: number?): (Vector3?, number?)
+	if not model then return nil end
+	local c, r = model:GetAttribute("Center"), model:GetAttribute("Radius")
+	if typeof(c) == "Vector3" and type(r) == "number" then return c, r end
+	if model:IsA("Model") then return model:GetPivot().Position, radius end
+	return nil
+end
+
 function TutorialService.Start(services, remoteFolder)
 	DataService = services.DataService
 	remotes = remoteFolder
 	remotes:WaitForChild("TutorialFx")
+	local tour = remotes:FindFirstChild("TutorialTour") or Instance.new("RemoteEvent")
+	tour.Name = "TutorialTour" -- client -> server: (index) the tour step you just finished
+	tour.Parent = remotes
+	tour.OnServerEvent:Connect(onTour)
 
 	DataService.Changed.Event:Connect(function(player)
 		task.defer(check, player)
@@ -115,12 +151,18 @@ function TutorialService.Start(services, remoteFolder)
 	Players.PlayerRemoving:Connect(function(plr)
 		logged[plr] = nil
 		busy[plr] = nil
+		lastTour[plr] = nil
 	end)
 
-	-- step 7: walking into Grandpa Toad's ring (Map.Hub.ToadRing) counts as talking to him
-	local ring = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Hub") and workspace.Map.Hub:WaitForChild("ToadRing", 10)
-	local center, radius = ring and ring:GetAttribute("Center"), ring and ring:GetAttribute("Radius")
-	if typeof(center) == "Vector3" and type(radius) == "number" then
+	-- step 7: the Travel Portal by spawn (its "Where to?" window shows every island and the tongue it needs) or
+	-- Grandpa Toad's ring (Map.Hub.ToadRing)
+	local hub = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Hub")
+	local spots = {}
+	local pc, pr = ringOf(hub and hub:WaitForChild("TravelPortal", 10), TutorialService.PORTAL_RADIUS)
+	if pc then table.insert(spots, { pc, pr }) else warn("[TutorialService] Map.Hub.TravelPortal not found") end
+	local tc, tr = ringOf(hub and hub:WaitForChild("ToadRing", 10))
+	if tc then table.insert(spots, { tc, tr }) end
+	if #spots > 0 then
 		task.spawn(function()
 			while true do
 				task.wait(0.3)
@@ -130,14 +172,18 @@ function TutorialService.Start(services, remoteFolder)
 					local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
 					if not root then continue end
 					local p = root.Position
-					if Vector3.new(p.X - center.X, 0, p.Z - center.Z).Magnitude <= radius and p.Y > center.Y - 3 and p.Y < center.Y + 12 then
-						onToad(plr)
+					for _, s in spots do
+						local c, r = s[1], s[2]
+						if Vector3.new(p.X - c.X, 0, p.Z - c.Z).Magnitude <= r and math.abs(p.Y - c.Y) < 16 then
+							onPortal(plr)
+							break
+						end
 					end
 				end
 			end
 		end)
 	else
-		warn("[TutorialService] Map.Hub.ToadRing not found: tutorial step 7 can't finish")
+		warn("[TutorialService] no portal / ToadRing found: tutorial step 7 can't finish")
 	end
 
 	-- Studio-only test hook: set saved fields on a player
