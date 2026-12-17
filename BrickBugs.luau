@@ -500,8 +500,79 @@ local function bodyOf(def)
 	for _, d in def.Parts do if d.name == "Body" then return d end end
 end
 
+---------------------------------------------------------------- 2026-12-17: the Titan Toad style bugs
+-- (owner: "Model all things in the bugs tab with the new style models in blender, remake and improve in realism").
+-- Made in Blender (Art/Critters/Toadstyle/bugkit.py, bugs/*.py), put in ReplicatedStorage.ToadBugModels.<Kind> by
+-- ServerStorage.ToadBugInstall: MeshParts with the attributes Joint (Body, WingL/R, Wing2L/R, ShellL/R, LegL/R,
+-- LegBL/R, TentacleL/R, Halo) and Role, a Joints folder (Pivot, template space) and the template's bounding-box centre
+-- (attribute Center). BuildModel keeps the old invisible Body brick as the PrimaryPart (same size, pivot and facing,
+-- so YoinkService's x1.8, the bob, aiming and the hatch frame work as before) and lays the meshes so their centre sits
+-- where the brick bug's centre was. A kind with no template (or Enabled = false on it or on the folder) is built from
+-- bricks as before.
+local RS = game:GetService("ReplicatedStorage")
+local function toadTemplate(kind: string): Model?
+	local f = RS:FindFirstChild("ToadBugModels")
+	local t = f and f:FindFirstChild(kind)
+	if t and t:IsA("Model") and t:GetAttribute("Enabled") ~= false and f:GetAttribute("Enabled") ~= false then return t end
+	return nil
+end
+BrickBugs.HasToad = function(kind: string): boolean return toadTemplate(kind) ~= nil end
+
+local oldCentres = {}
+local function oldCentre(kind: string, def): Vector3 -- the brick bug's bounding-box centre, from its Body brick
+	local c = oldCentres[kind]
+	if c then return c end
+	local lo, hi = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, d in def.Parts do lo, hi = lo:Min(d.pos - d.size / 2), hi:Max(d.pos + d.size / 2) end
+	local b = def.Parts[1]
+	for _, d in def.Parts do if d.name == "Body" then b = d end end
+	c = (lo + hi) / 2 - b.pos
+	oldCentres[kind] = c
+	return c
+end
+
+local function buildToad(kind: string, def, tpl: Model, cf: CFrame): Model
+	local m = Instance.new("Model")
+	m.Name = kind
+	local bdef = bodyOf(def)
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Size = bdef.size
+	body.Transparency = 1
+	body.Anchored, body.CanCollide, body.CanTouch, body.CastShadow = true, false, false, false
+	body.CFrame = cf
+	body.Parent = m
+	local centre = tpl:GetAttribute("Center") or Vector3.zero
+	local off = CFrame.new(oldCentre(kind, def) - centre) -- template space -> body space
+	for _, p in tpl:GetChildren() do
+		if not p:IsA("BasePart") then continue end
+		local c = p:Clone()
+		c.CFrame = cf * off * p.CFrame
+		c.Parent = m
+	end
+	if def.Light then
+		local l = Instance.new("PointLight")
+		l.Color, l.Range, l.Brightness = def.Light, 8, 1.5
+		l.Parent = body
+	end
+	if def.Sparkles then
+		local s = Instance.new("Sparkles")
+		s.SparkleColor = def.Sparkles
+		s.Parent = body
+	end
+	m:SetAttribute("ToadBug", true)
+	m.PrimaryPart = body
+	return m
+end
+
 function BrickBugs.BuildModel(kind: string, cf: CFrame): Model
 	local def = defs[kind]
+	local tpl = def and toadTemplate(kind)
+	if tpl then
+		local ok, m = pcall(buildToad, kind, def, tpl, cf)
+		if ok then return m end
+		warn("[BrickBugs] " .. kind .. ": " .. tostring(m) .. " (brick bug instead)")
+	end
 	local m = Instance.new("Model")
 	m.Name = kind
 	local origin = cf * CFrame.new(-bodyOf(def).pos)
@@ -540,10 +611,79 @@ end
 
 ---------------------------------------------------------------- animation (client)
 local rigs = setmetatable({}, { __mode = "k" })
+local sin, max = math.sin, math.max
+local ANG = CFrame.Angles
+
+-- the Titan Toad style bugs: every joint turns round its pivot. Wings flap (Wing2 a beat later), wing cases lift now and
+-- then, spider legs paddle, a hopper's back legs kick, tentacles sway, a halo floats and turns
+local function toadTurn(word: string, side: number, t: number, def): CFrame?
+	if word == "Wing" or word == "Wing2" then
+		local amp = def.Amp or 0.6
+		local a = sin(t * (def.Flap or 14) - (if word == "Wing2" then 0.7 else 0)) * amp + amp * 0.25
+		return ANG(0, 0, side * a)
+	elseif word == "Shell" then
+		local open = max(0, sin(t * 1.5)) ^ 3 * 0.45
+		return ANG(-open * 0.5, 0, side * open)
+	elseif word == "Leg" then
+		return ANG(sin(t * 3.2 + side) * 0.1, sin(t * 3.2) * 0.12 * side, 0)
+	elseif word == "LegB" then
+		return ANG(-max(0, sin(t * 2.2)) ^ 4 * 0.7, 0, 0)
+	elseif word == "Tentacle" then
+		return ANG(sin(t * 2 + side) * 0.22, 0, sin(t * 1.6) * 0.15 * side)
+	elseif word == "Antenna" then
+		return ANG(sin(t * 2.3 + side) * 0.08, 0, 0)
+	end
+	return nil
+end
+local function animateToad(model: Model, t: number, def, body: BasePart)
+	local st = rigs[model]
+	if not st then
+		local tpl = toadTemplate(model.Name)
+		if not tpl then return end
+		local s = body.Size.X / bodyOf(def).size.X -- bugs are scaled x1.8
+		local shift = oldCentre(model.Name, def) - (tpl:GetAttribute("Center") or Vector3.zero)
+		local joints = {}
+		local frame = body.CFrame
+		st = { joints = joints, phase = (math.abs(body.Position.X * 7.1 + body.Position.Z * 3.3)) % 6.28 }
+		for _, p in model:GetChildren() do
+			local jn = p:IsA("BasePart") and p:GetAttribute("Joint")
+			if not jn or jn == "Body" then continue end
+			local j = joints[jn]
+			if not j then
+				local cfg = tpl:FindFirstChild("Joints") and tpl.Joints:FindFirstChild(jn)
+				local pv = (cfg and cfg:GetAttribute("Pivot") or Vector3.zero)
+				local word, sd = jn:match("^(%a-%d?)([LR]?)$")
+				if not word or word == "" then word, sd = jn, "" end
+				local at = (pv + shift) * s
+				j = { word = word, side = if sd == "L" then -1 elseif sd == "R" then 1 else 0, at = CFrame.new(at), un = CFrame.new(-at), parts = {}, rest = {} }
+				joints[jn] = j
+			end
+			table.insert(j.parts, p)
+			table.insert(j.rest, frame:ToObjectSpace(p.CFrame))
+		end
+		rigs[model] = st
+	end
+	t += st.phase
+	local frame = body.CFrame
+	for _, j in st.joints do
+		local a
+		if j.word == "Halo" then
+			a = CFrame.new(0, sin(t * 1.6) * 0.06, 0) * ANG(0, t * 0.6, 0)
+		else
+			a = toadTurn(j.word, j.side, t, def)
+		end
+		if not a then continue end
+		local base = frame * j.at * a * j.un
+		for i, p in j.parts do p.CFrame = base * j.rest[i] end
+	end
+end
+BrickBugs._toadTurn = toadTurn -- for tests
+
 function BrickBugs.Animate(model: Model, t: number)
 	local def = defs[model.Name]
 	local body = model:FindFirstChild("Body")
 	if not (def and body and body:IsA("BasePart")) then return end
+	if model:GetAttribute("ToadBug") then return animateToad(model, t, def, body) end
 	local bdef = bodyOf(def)
 	local st = rigs[model]
 	if not st then
