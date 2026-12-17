@@ -192,6 +192,8 @@ local function turn(j, q): CFrame?
 	elseif w == "Ear" then
 		local k = math.max(0, sin(t * 0.9 + j.side * 0.5)) ^ 24 -- a quick flick now and then
 		return ANG(sin(q.ph) * 0.15 * mv - sin(t * 22) * 0.18 * k, 0, j.side * -0.05 * sin(t * 1.3))
+	elseif w == "Fluke" then -- whales and dolphins: the tail beats up and down, its tip (Fluke2) a little later
+		return ANG(sin(t * 2.6 - (j.n - 1) * 0.9) * R.wave * 0.7 * (1 + mv * 0.3), 0, 0)
 	elseif w == "Tail" or w == "Seg" or w == "Tentacle" then
 		local sp = if R.hover or q.swim > 0.5 then 4 else 2.2 + mv * 4
 		local o = t * sp - j.n * 0.9 + (if j.side ~= 0 then j.side * 0.8 else 0)
