@@ -320,8 +320,9 @@ end
 
 -- buttons inside menus that open other menus
 local shop = pg.MenuShop.Fenetre
-local gift = shop.Entete:FindFirstChild("Gift")
-if gift then gift.Activated:Connect(function() open("MenuGift") end) end
+-- 2026-12-17 (Robux audit): the shop's GIFT button no longer opens MenuGift. That menu is the old mock-up (made-up
+-- player names, a "GIFT 149" button wired to nothing), and opening it closed the shop, which cancelled GiftClient's
+-- real player picker. GiftClient alone handles the GIFT button now.
 for _, n in { "BugJar" } do
 	local card = shop.Corps.Liste:FindFirstChild(n)
 	local odds = card and card:FindFirstChild("Odds")

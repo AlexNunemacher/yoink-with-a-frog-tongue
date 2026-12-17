@@ -107,12 +107,12 @@ ShopConfig.Products = {
 	-- v161c (owner: "add the ability to buy strength and tongue for robux"): they grow with you too
 	--   StrengthPack Minutes  that many minutes of licking your best lollipop (EconomyConfig.LICKS_PER_SECOND), as
 	--                         TONGUE since 2026-12-15 (Strength removed). These 3 are HIDDEN from the shop (no
-	--                         StrengthOrder row); kept only so a purchase still in flight is granted. Owner decides
+	--                         StrengthOrder row; OffSale since 2026-12-17, so Remotes.Buy refuses them too); kept only so a purchase still in flight is granted. Owner decides
 	--                         on the Creator Dashboard whether to archive or rename them.
 	--   TonguePack Pct Min    +Pct of your tongue length, at least Min studs
-	Strength1 = { Name = "Strength Snack", Robux = 5, Id = 3742579451, Contents = { { Kind = "StrengthPack", Minutes = 10 } } },
-	Strength2 = { Name = "Strength Feast", Robux = 49, Id = 3742579482, Contents = { { Kind = "StrengthPack", Minutes = 120 } } },
-	Strength3 = { Name = "Strength Mountain", Robux = 199, Id = 3742579502, Contents = { { Kind = "StrengthPack", Minutes = 720 } } },
+	Strength1 = { Name = "Strength Snack", Robux = 5, Id = 3742579451, OffSale = true, Contents = { { Kind = "StrengthPack", Minutes = 10 } } },
+	Strength2 = { Name = "Strength Feast", Robux = 49, Id = 3742579482, OffSale = true, Contents = { { Kind = "StrengthPack", Minutes = 120 } } },
+	Strength3 = { Name = "Strength Mountain", Robux = 199, Id = 3742579502, OffSale = true, Contents = { { Kind = "StrengthPack", Minutes = 720 } } },
 	Tongue1 = { Name = "Tongue Stretch", Robux = 5, Id = 3742579516, Contents = { { Kind = "TonguePack", Pct = 0.1, Min = 250 } } },
 	Tongue2 = { Name = "Mega Stretch", Robux = 49, Id = 3742579535, Contents = { { Kind = "TonguePack", Pct = 0.5, Min = 2500 } } },
 	Tongue3 = { Name = "Giga Stretch", Robux = 199, Id = 3742579552, Contents = { { Kind = "TonguePack", Pct = 2, Min = 15000 } } },

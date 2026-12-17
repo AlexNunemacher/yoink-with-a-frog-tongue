@@ -275,6 +275,30 @@ local function givePass(player, key: string)
 end
 
 ---------------------------------------------------------------- buying
+-- 2026-12-17 (Robux audit): paid random items (jars, Lucky Yoinks, luck boosts, bundles holding them, the x2 Luck pass)
+-- are not sold where the law restricts them (PolicyService.ArePaidRandomItemsRestricted), checked here on the server.
+local PolicyService = game:GetService("PolicyService")
+local randomRestricted = {} -- player -> true / false, asked once per visit
+local function isRandomRestricted(player): boolean
+	if randomRestricted[player] ~= nil then return randomRestricted[player] end
+	local ok, info = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
+	if not ok or type(info) ~= "table" then return true end -- unknown: don't sell it, ask again next time
+	local restricted = info.ArePaidRandomItemsRestricted == true
+	if player.Parent then randomRestricted[player] = restricted end
+	return restricted
+end
+local function isRandomItem(key: string): boolean
+	if key == "x2Luck" then return true end
+	local p = Shop.Products[key]
+	for _, line in (p and p.Contents or {}) do
+		if line.Kind == "Jar" or line.Kind == "Lucky" or line.Kind == "Luck" or (line.Kind == "Pass" and line.Pass == "x2Luck") then
+			return true
+		end
+	end
+	return false
+end
+ShopService.IsRandomItem = isRandomItem
+
 local lastBuy = {}
 local function onBuy(player, key)
 	if type(key) ~= "string" then return false, "" end
@@ -285,6 +309,7 @@ local function onBuy(player, key)
 	if not d then return false, "Still loading..." end
 	local pass, product = Shop.Passes[key], Shop.Products[key]
 	if not (pass or product) then return false, "" end
+	if isRandomItem(key) and isRandomRestricted(player) then return false, "Sorry, this one isn't sold in your country." end
 	local giftTo = giftTargetOf(player)
 	if giftTo and (pass or product.Once) then
 		return false, "That one can't be gifted. Pick a jar, Lucky Yoinks or coins!"
@@ -328,20 +353,32 @@ local function processReceipt(info)
 		warn("[ShopService] unknown product id " .. tostring(info.ProductId))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	if table.find(d.Receipts, info.PurchaseId) then return Enum.ProductPurchaseDecision.PurchaseGranted end
+	-- 2026-12-17 (Robux audit): no save in memory mode or on a Studio /newplayer profile (it would never say done)
+	local noSave = DataService.IsMemoryMode() or DataService.IsFresh(player)
+	if table.find(d.Receipts, info.PurchaseId) then
+		-- a retry of one already given: say done only once it is saved (the last SaveNow may have failed)
+		if noSave or DataService.SaveNow(player) then return Enum.ProductPurchaseDecision.PurchaseGranted end
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
 	local giftTo = giftTargetOf(player)
 	local ok, err
 	if giftTo and not Shop.Products[key].Once then
 		ok, err = pcall(grantGift, player, giftTo, key, info.PurchaseId)
-		if ok and not DataService.IsMemoryMode() then DataService.SaveNow(giftTo) end
+		if ok and not DataService.IsMemoryMode() and not DataService.IsFresh(giftTo) then DataService.SaveNow(giftTo) end
 	else
 		ok, err = pcall(grant, player, key, info.PurchaseId)
 	end
 	if not ok then
 		warn("[ShopService] granting " .. key .. " failed: " .. tostring(err))
+		-- 2026-12-17 (Robux audit): forget the receipt id, so Roblox's retry gives it again (was: the retry found the
+		-- id and said "done" with items missing). A line given before the error may come twice; nothing paid is lost.
+		DataService.Update(player, function(dd)
+			local i = table.find(dd.Receipts, info.PurchaseId)
+			if i then table.remove(dd.Receipts, i) end
+		end)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	if not DataService.IsMemoryMode() and not DataService.SaveNow(player) then
+	if not noSave and not DataService.SaveNow(player) then
 		-- given in this server already; Roblox will retry later and the saved receipt id stops a second gift
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
@@ -731,9 +768,9 @@ function ShopService.Start(services, remoteFolder)
 		if purchased and key then givePass(player, key) end
 	end)
 
-	Players.PlayerAdded:Connect(function(plr) task.spawn(checkPasses, plr) end)
+	Players.PlayerAdded:Connect(function(plr) task.spawn(checkPasses, plr); task.spawn(isRandomRestricted, plr) end)
 	for _, plr in Players:GetPlayers() do task.spawn(checkPasses, plr) end
-	Players.PlayerRemoving:Connect(function(plr) lastBuy[plr] = nil end)
+	Players.PlayerRemoving:Connect(function(plr) lastBuy[plr] = nil; randomRestricted[plr] = nil end)
 	DataService.Changed.Event:Connect(function(player, d)
 		if player.Parent then setSkin(player, d) end
 	end)
