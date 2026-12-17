@@ -246,11 +246,10 @@ local function turn(j, q): CFrame?
 	elseif w == "Fluke" then -- whales and dolphins: the tail beats up and down, its tip (Fluke2) a little later
 		return ANG(sin(t * 2.6 - (j.n - 1) * 0.9) * R.wave * 0.7 * (1 + mv * 0.3), 0, 0)
 	elseif w == "Tail" or w == "Seg" or w == "Tentacle" then
-		local sp = if R.hover or q.swim > 0.5 then 4 else 2.2 + mv * 4
-		local o = t * sp - j.n * 0.9 + (if j.side ~= 0 then j.side * 0.8 else 0)
+		local o = q.tph - j.n * 0.9 + (if j.side ~= 0 then j.side * 0.8 else 0)
 		if q.rig == "bird" then return ANG(sin(t * 1.5) * R.wave, sin(t * 0.8) * R.wave * 0.6, 0) end
 		if w == "Tentacle" then return ANG(sin(o) * R.wave, 0, cos(o * 0.8) * R.wave) end
-		return ANG(if q.rig == "snake" then 0 else sin(t * 1.3 - j.n) * 0.05, sin(o) * R.wave * (1 + mv * 0.3), 0)
+		return ANG(if q.rig == "snake" then 0 else sin(t * 1.1 - j.n) * 0.04, sin(o) * R.wave * (0.85 + mv * 0.3), 0)
 	elseif w == "Claw" then
 		return ANG(sin(t * 1.4 + j.side) * 0.06, j.side * (sin(t * 3) * 0.5 + 0.5) * 0.18, 0)
 	elseif w == "Antenna" then
@@ -314,7 +313,10 @@ function ToadCritters.Animate(model: Model, t: number)
 	st.mv += (math.clamp(go / dt / 2, 0, 1) - st.mv) * math.min(1, dt * 8)
 	st.ph += math.min(go, 8 * dt) * info.rate * 2
 	local mv, tt = st.mv, t + st.seed
-	local q = { t = tt, mv = if st.held then 0 else mv, ph = st.ph, swim = if st.pond then 1 else 0, held = st.held, R = R, rig = info.rig, step = info.step }
+	-- 2026-12-17 (owner: "their tails move back and forth rapidly"): the tail's phase is summed frame by frame. It was
+	-- sin(clock * speed) with the speed following the walk, so every small change of pace made the tail jump.
+	st.tph = (st.tph or st.seed) + dt * (if R.hover or st.pond then 2.4 else 1.5 + math.min(mv, 1) * 2.1)
+	local q = { t = tt, tph = st.tph, mv = if st.held then 0 else mv, ph = st.ph, swim = if st.pond then 1 else 0, held = st.held, R = R, rig = info.rig, step = info.step }
 
 	-- the body: breathes, hops, sways in the water. Standing feet stay where they are
 	local up, pitch, roll, loose = sin(tt * 2.1) * 0.018, 0, 0, 0

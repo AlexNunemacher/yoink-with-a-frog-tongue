@@ -401,7 +401,9 @@ local function startPuppet(m: Instance, res, handle)
 	puppet = p
 	-- 2026-12-15 (owner: "make sure the tongue that wraps around it expands"): the coil hugs the whole body, so a
 	-- bigger (rarer, mutated) critter gets a wider coil and more coils up its height; it moves with the critter
-	local radius = math.max(size.X, size.Z) * 0.5 + 0.1
+	-- 2026-12-17 (owner: "decrease the size of tongue when wrapping things"): the coil hugs the body's narrow side,
+	-- not the widest span (wings, tails and horns made it huge), and climbs about half the height
+	local radius = math.min(size.X, size.Z) * 0.5 * 0.85 + 0.06
 	handle.wrap = {
 		around = function()
 			local pv = clone:GetPivot()
@@ -409,10 +411,10 @@ local function startPuppet(m: Instance, res, handle)
 			return CFrame.new(pv * p.center) * CFrame.Angles(0, yaw, 0)
 		end,
 		radius = radius,
-		height = math.max(size.Y * 0.8, 0.4),
+		height = math.max(size.Y * 0.5, 0.4),
 		squeeze = function() return math.clamp(p.shown, 0, 1) end,
 	}
-	handle.width = TONGUE_W * math.clamp(math.sqrt(radius), 1, 1.6) -- a fatter tongue for a big catch
+	handle.width = TONGUE_W * math.clamp(math.sqrt(radius), 1, 1.3) -- a fatter tongue for a big catch
 	return clone
 end
 
