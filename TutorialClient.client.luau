@@ -274,16 +274,19 @@ local function overlapsBelow(): number
 end
 -- docked = a menu, the Travel window or the gym screen is open: the bubble goes to the bottom-left corner, out of the
 -- window's way (its X is top-right) and clear of LEAVE (bottom middle)
-local docked = false
+local docked: string | false = false -- "gym", "menu" or false
 local function layout()
 	local v = camera.ViewportSize
 	-- touch: at least 0.65 (Grandpa's words ~22 px on a phone; 0.545 gave ~18 px, small for an 8-year-old)
 	scale.Scale = math.clamp(math.min(v.X / 1050, v.Y / 620), if touch then 0.65 else 0.52, 1.18)
 	if docked then
 		-- keep left of the middle column (LEAVE, the gym's TAP TO LICK / PRESS LEAVE signs, a menu's centre): at most
-		-- half the screen minus ~230 px x the gym HUD scale
-		local hs = math.clamp(math.min(v.X / 1050, v.Y / 620), 0.52, 1.18)
-		scale.Scale = math.min(scale.Scale, math.max((v.X / 2 - 230 * hs - 10) / (W + 10), 0.45))
+		-- half the screen minus ~230 px x the gym HUD scale. Phones over a menu keep the readable 0.65 (the window
+		-- fills the screen there anyway; its X is top-right, the bubble bottom-left).
+		if docked == "gym" or not touch then
+			local hs = math.clamp(math.min(v.X / 1050, v.Y / 620), 0.52, 1.18)
+			scale.Scale = math.min(scale.Scale, math.max((v.X / 2 - 230 * hs - 10) / (W + 10), 0.45))
+		end
 		holder.AnchorPoint = Vector2.new(0, 1)
 		holder.Position = UDim2.new(0, 10, 1, -14 + 70 * scale.Scale) -- the holder has 70 px of key-hint room under the bubble
 		return
@@ -787,7 +790,7 @@ RunService.Heartbeat:Connect(function()
 			if not bubbleGui.Enabled then bubbleGui.Enabled = true end
 			if not pointerGui.Enabled then pointerGui.Enabled = true end
 		end
-		local dock = menu ~= nil or training or travel
+		local dock: string | false = if training then "gym" elseif menu ~= nil or travel then "menu" else false
 		if dock ~= wasDocked then
 			wasDocked = dock
 			docked = dock
