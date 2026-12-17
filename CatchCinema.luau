@@ -176,7 +176,7 @@ local function lockCamera(getTarget)
 	local r0 = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if r0 and not savedOffset then savedOffset = CFrame.new(r0.Position):ToObjectSpace(camera.CFrame) end
 	camera.CameraType = Enum.CameraType.Scriptable
-	TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = 55 }):Play()
+	TweenService:Create(camera, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FieldOfView = 61 }):Play() -- 2026-12-17 (owner: "zoom the camera out a little bit"): was 55
 	camConn = RunService.RenderStepped:Connect(function(dt)
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if not root then return end
@@ -191,7 +191,7 @@ local function lockCamera(getTarget)
 		-- above you don't tip the camera down at the ground (or up at the sky)
 		local focus = a:Lerp(b, 0.55)
 		local eyeY = math.clamp(focus.Y, a.Y, a.Y + 6) + 1.5
-		local back = a - dir * (7 + dist * 0.2) + side * (3.5 + dist * 0.12)
+		local back = a - dir * (8.5 + dist * 0.24) + side * (4 + dist * 0.13)
 		local pos = Vector3.new(back.X, eyeY, back.Z)
 		-- 2026-12-15b (owner: "it's able to clip the camera into the pond walls"): the camera never sits inside the
 		-- ground, a cliff or a slab too big to fade (pulled in toward the shot, quickly); smaller walls fade (ClearView)

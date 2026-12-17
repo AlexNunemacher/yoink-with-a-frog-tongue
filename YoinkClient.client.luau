@@ -414,7 +414,7 @@ local function startPuppet(m: Instance, res, handle)
 		height = math.max(size.Y * 0.5, 0.4),
 		squeeze = function() return math.clamp(p.shown, 0, 1) end,
 	}
-	handle.width = TONGUE_W * math.clamp(math.sqrt(radius), 1, 1.3) -- a fatter tongue for a big catch
+	handle.width = TONGUE_W * math.clamp(math.sqrt(radius), 1, 1.15) -- a fatter tongue for a big catch
 	return clone
 end
 

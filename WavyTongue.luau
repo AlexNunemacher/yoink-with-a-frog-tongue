@@ -257,7 +257,9 @@ function WavyTongue:DrawWrap(a: Vector3, around: CFrame, radius: number, height:
 		local sy = math.clamp(height / (count * coilH), sxz * 0.6, sxz * 1.6)
 		-- a slow throb so it looks alive
 		local throb = 1 + math.sin(t * 9) * 0.03
-		local sc = Vector3.new(sxz * throb, sy, sxz * throb)
+		-- 2026-12-17 (owner: "make it a little thinner so more of the animal is visible"): each band is 0.65 as tall,
+		-- still spaced as before, so the critter shows between the bands
+		local sc = Vector3.new(sxz * throb, sy * 0.65, sxz * throb)
 		-- the first coil's start (+X side in the mesh) faces the frog
 		local flat = Vector3.new(a.X - around.Position.X, 0, a.Z - around.Position.Z)
 		if flat.Magnitude < 0.05 then flat = around.LookVector end
