@@ -28,8 +28,8 @@ return {
 	-- where things go (compass degrees round the hub; Dist = studs out from the hub)
 	Layout = {
 		HillSector = { From = 296, To = 100 }, -- clockwise From -> To: the hill's half of the island
-		Shop = { Compass = 191, Dist = 62 }, -- on the old PlatformKit pad, opposite the hill
-		Portal = { Compass = 239, Dist = 72 },
+		Shop = { Compass = 165, Dist = 66 }, -- 2026-12-16 ground floor: right as you arrive (ClimbHillTools.LayoutGround)
+		Portal = { Compass = 110, Dist = 65 }, -- 2026-12-16 ground floor: left as you arrive (ClimbHillTools.LayoutGround)
 	},
 	-- markers (ClimbHillTools.Build writes them into Art; positions are part centres, like the Garden's)
 	Grapples = {
@@ -45,7 +45,7 @@ return {
 		{ CFrame = CFrame.new(194.614, 323.700, 603.405) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(52.000, 14.000, 38.000) },
 	},
 	SpawnAreas = {
-		[0] = { CFrame = CFrame.new(135.322, 202.700, 540.656) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(15.000, 14.000, 15.000) },
+		[0] = { CFrame = CFrame.new(135.85, 202.80, 524.03), Size = Vector3.new(14, 14, 14) }, -- the hill foot (2026-12-16 ground floor)
 		[1] = { CFrame = CFrame.new(192.097, 233.700, 560.062) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(40.000, 14.000, 30.000) },
 		[2] = { CFrame = CFrame.new(226.713, 264.700, 582.461) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(36.000, 14.000, 24.000) },
 		[3] = { CFrame = CFrame.new(162.707, 295.700, 599.052) * CFrame.Angles(0, 0.31416, 0), Size = Vector3.new(24.000, 14.000, 36.000) },
