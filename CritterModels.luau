@@ -454,6 +454,7 @@ end
 local MeshCritters = require(game:GetService("ReplicatedStorage"):WaitForChild("MeshCritters"))
 -- 2026-12-16: the critters in the Titan Toad's style come first; a kind without one (or switched off) keeps its old model
 local ToadCritters = require(game:GetService("ReplicatedStorage"):WaitForChild("ToadCritters"))
+local MutationLooks = require(game:GetService("ReplicatedStorage"):WaitForChild("MutationLooks"))
 
 -- v157 (owner: "have animals with mutations visibly resemble the mutation"): a mutated critter LOOKS like its
 -- mutation everywhere it's built (pond, hand, catch hatch, Critters menu): its whole body takes the colour
@@ -568,6 +569,10 @@ function CritterModels.IsFace(p: BasePart): boolean return FACE[p.Name] == true 
 function CritterModels.ApplyMutation(m: Model, name: string?, body: BasePart?)
 	local tint = name and MUTATION_COLORS[name]
 	if not tint then return end
+	-- 2026-12-17 (owner: "improve their looks"): every mutation has its own skin, add-ons and particles (MutationLooks,
+	-- table in Art/Mutations/MUTATIONS.md). The old family look below stays for the brick / mesh critters (+ the add-ons).
+	if MutationLooks.Apply(m, name, body or m.PrimaryPart) then return end
+	pcall(MutationLooks.AddOns, m, name)
 	local fam = MUT_FAMILY[name] or "metal"
 	local toad = m:GetAttribute("Toad") ~= nil -- Toadstyle critters know their own body, runes and face
 	if toad then ToadCritters.Recolor(m, fam, tint) elseif fam == "glow" then applyGlow(m, tint) end

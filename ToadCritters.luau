@@ -134,6 +134,9 @@ local function infoOf(kind: string)
 	return info
 end
 
+-- the template's measurements (MutationLooks fits its add-ons with them): center / size of the Body joint, byName joints, tpl
+function ToadCritters.Info(kind: string) return if folder:FindFirstChild(kind) then infoOf(kind) else nil end
+
 ---------------------------------------------------------------- building
 function ToadCritters.Place(kind: string, m: Model, ground: CFrame): BasePart
 	local info = infoOf(kind)
@@ -270,17 +273,25 @@ local function newState(model, root, info)
 	for _, p in info.tpl:GetChildren() do if p:IsA("BasePart") then rest[p.Name] = p.CFrame end end
 	for _, p in model:GetChildren() do
 		local j = p:IsA("BasePart") and info.byName[p:GetAttribute("Joint")]
-		if not (j and rest[p.Name]) then continue end
+		-- 2026-12-17: a mutation's add-on (MutationLooks) rides on a joint too, at its own MutRest; MutSpin = it circles MutPivot
+		local r = j and (rest[p.Name] or p:GetAttribute("MutRest"))
+		if not r then continue end
 		table.insert(st.parts, p)
 		table.insert(st.joint, j.i)
-		table.insert(st.rest, rest[p.Name])
+		table.insert(st.rest, r)
+		local spin = p:GetAttribute("MutSpin")
+		if spin then
+			st.spin = st.spin or {}
+			local pv = p:GetAttribute("MutPivot") or info.center
+			st.spin[#st.parts] = { spin, CF(pv.X, 0, pv.Z), CF(-pv.X, 0, -pv.Z) }
+		end
 		if st.held then
 			st.welds = st.welds or {}
 			st.welds[#st.parts] = p:FindFirstChildOfClass("Weld") or false
 		end
 		local role = p:GetAttribute("Role")
 		if role == "Eye" or role == "Iris" or role == "Glint" then table.insert(st.eyes, p) end -- everything that blinks (Iris, Glint: natural eyes)
-		if info.rarity == "Mythic" and role:sub(1, 4) == "Rune" and p.Material == Enum.Material.Neon then table.insert(st.runes, { p, p.Color }) end
+		if info.rarity == "Mythic" and role and role:sub(1, 4) == "Rune" and p.Material == Enum.Material.Neon then table.insert(st.runes, { p, p.Color }) end
 	end
 	states[model] = st
 	return st
@@ -353,8 +364,10 @@ function ToadCritters.Animate(model: Model, t: number)
 		end
 	end
 	local toRoot, rootCF, cfs = info.toRoot, root.CFrame, st.cfs
+	local spin = st.spin
 	for i, ji in st.joint do
-		local c = toRoot * J[ji] * st.rest[i]
+		local s = spin and spin[i]
+		local c = if s then toRoot * J[ji] * s[2] * ANG(0, tt * s[1], 0) * s[3] * st.rest[i] else toRoot * J[ji] * st.rest[i]
 		if sc ~= 1 then c = c.Rotation + c.Position * sc end
 		cfs[i] = c
 	end
