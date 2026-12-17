@@ -417,6 +417,12 @@ YoinkConfig.Spawning = {
 	-- round any other object (trees, rocks, fences, signs, ponds, docks, the gym, grapple posts, boards, props)
 	PORTAL_CLEAR = 25,
 	SHOP_CLEAR = 25,
+	-- 2026-12-16 ground floors (lead's call): the islands under Map.Future have six spawn areas, a portal, a shop and the
+	-- decor on one half-round floor, and 25 left no room for an even spread. There the gap is FUTURE_CLEAR studs between
+	-- the portal's / shop's circle and the critter's BODY (FUTURE_BODY = how far that zone's biggest critter reaches from
+	-- its middle at the largest wild scale, 2.4). The start island and the Garden keep the 25s. Raise FUTURE_CLEAR for more room.
+	FUTURE_CLEAR = 12,
+	FUTURE_BODY = { [3] = 6.5, [4] = 9.4, [5] = 8.1, [6] = 9.4, [7] = 7.3, [8] = 8.9, [9] = 9.4, [10] = 11.8, [11] = 9.4, [12] = 10.2, [13] = 9.4, [14] = 6.8, [15] = 10.2 },
 	OBJECT_CLEAR = 10,
 	-- 2026-12-16 (owner: "Don't let spawns happen too close to the area where you have to grapple or where you have to
 	-- get off the ledge"): no critter / bug / power-up within GRAPPLE_START_CLEAR studs (flat) of a grapple's Start pad

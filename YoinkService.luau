@@ -143,9 +143,11 @@ local function inKeepClear(pos: Vector3): boolean
 		add(hub and hub:FindFirstChild("TravelPortal"), S.PORTAL_CLEAR)
 		local future = map and map:FindFirstChild("Future")
 		for _, z in (future and future:GetChildren() or {}) do
-			add(z:FindFirstChild("PortalNewLook"), S.PORTAL_CLEAR)
+			local zone = tonumber(z.Name:match("^Zone(%d+)")) -- 2026-12-16: island floors, see YoinkConfig FUTURE_CLEAR
+			local pad = S.FUTURE_CLEAR + (S.FUTURE_BODY[zone] or 12)
+			add(z:FindFirstChild("PortalNewLook"), pad)
 			local shops = z:FindFirstChild("IslandShops")
-			for _, s in (shops and shops:GetChildren() or {}) do add(s, S.SHOP_CLEAR) end
+			for _, s in (shops and shops:GetChildren() or {}) do add(s, pad) end
 		end
 		local shops = map and map:FindFirstChild("Shops")
 		for _, s in (shops and shops:GetChildren() or {}) do
