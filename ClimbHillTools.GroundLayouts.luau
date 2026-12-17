@@ -274,4 +274,27 @@ return {
 		},
 		Spawns = { { 9.3, -34.5 }, { 17, -17 }, { 25.5, 2.5 }, { 63.5, 21 }, { 50, 10.5 }, { 39.5, -5 } },
 	},
+	Celestial = { -- the hill stands opposite the arrival here: shop on the left, the open floor is the near half
+		Middle = { 0, -35 },
+		Portal = { -52, -52 }, -- = Layout.Portal in the island module
+		Shop = { At = { -67.5, -11 } },
+		Foot = { 4, -9 },
+		SpawnSize = 14,
+		Pieces = {
+			{ Name = "Fountain", From = { -72, -30 }, Reach = 5, Only = { "Fountain" }, At = { 44, -64 }, Side = "Right" },
+			{ Name = "HaloBlossom", From = { -57, -51 }, Reach = 6, Only = { "HaloPillar", "BlossomTree" }, At = { 27, -76 }, Canopy = true, Side = "Right" },
+			{ Name = "CloudsA", From = { -57, -34 }, Reach = 5, Only = { "Cloud" }, At = { 60, -52 }, Side = "Right" },
+			{ Name = "CloudB", From = { -64, -13 }, Reach = 4, Only = { "Cloud" }, At = { 76, -9 }, Side = "Right" },
+			{ Name = "CloudC", From = { -64, -4 }, Reach = 4, Only = { "Cloud" }, At = { -29, -77 }, Side = "Left" },
+			{ Name = "BlossomA", From = { -78, -17 }, Reach = 5, Only = { "BlossomTree" }, At = { 81, -24 }, Canopy = true, Side = "Right" },
+			{ Name = "BlossomB", From = { -13, -76 }, Reach = 5, Only = { "BlossomTree" }, At = { -43, -76 }, Canopy = true, Side = "Left" },
+			{ Name = "CloudPuff", From = { -50, -62 }, Reach = 5, Only = { "CloudPuff" }, At = { -69, -41 }, Side = "Left" },
+			{ Name = "BoulderA", From = { -24, -78 }, Reach = 5, Only = { "MarbleBoulder" }, At = { 72, -38 }, Side = "Right" },
+			{ Name = "BoulderB", From = { -70, -40 }, Reach = 4, Only = { "MarbleBoulder" }, At = { 32, -4 }, Side = "Right" },
+			{ Name = "HaloPillar", From = { -64, -43 }, Reach = 3, Only = { "HaloPillar" }, At = { 73, -28 }, Side = "Right" },
+			{ Name = "HarpB", From = { -48, -44 }, Reach = 3, Only = { "Harp" }, At = { 10, -66 }, Front = true, Side = "Right" },
+			{ Name = "Harp", From = { -43, -53 }, Reach = 3, Only = { "Harp" }, At = { 13, -72 }, Front = true, Side = "Right" },
+		},
+		Spawns = { { -23, -9.5 }, { -26, -27 }, { -14, -43 }, { 50, -23 }, { 34, -34 }, { 18, -45 } },
+	},
 }
