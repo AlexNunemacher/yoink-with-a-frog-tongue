@@ -183,6 +183,11 @@ function M.Survey(d): string
 	return table.concat(L, "\n")
 end
 
+function M.PivotCompass(i: Instance): number
+	local l = (if i:IsA("Model") then i:GetPivot() else (i :: BasePart).CFrame).LookVector
+	return if math.abs(l.X) + math.abs(l.Z) < 0.01 then 180 else math.deg(math.atan2(l.X, l.Z)) % 360
+end
+
 ---------------------------------------------------------------- pieces
 -- finds each piece's props (first run: the props standing at From, later: the GroundPiece attribute)
 local function gather(F, L, tag: boolean?)
@@ -205,10 +210,13 @@ local function gather(F, L, tag: boolean?)
 		local v = st and st:FindFirstChild(pc.Name)
 		local cf = v and v.Value
 		if not cf and #mine > 0 then
-			-- first time: middle of its outline, front = FrontWas (compass degrees its front looks at before the first move)
+			-- first time: middle of its outline; front = FrontWas (compass degrees), or the way its biggest prop's pivot looks
+			-- (every kit in Art/HubKit is built with its front along the pivot's -Z: MarkPivot / MarkFront)
 			local x0, x1, z0, z1 = math.huge, -math.huge, math.huge, -math.huge
 			for _, u in mine do for _, p in u.pts do x0, x1, z0, z1 = math.min(x0, p.X), math.max(x1, p.X), math.min(z0, p.Y), math.max(z1, p.Y) end end
-			local c = math.rad(pc.FrontWas or 180)
+			local big = mine[1]
+			for _, u in mine do if u.size.Magnitude > big.size.Magnitude then big = u end end
+			local c = math.rad(pc.FrontWas or M.PivotCompass(big.inst))
 			cf = frameAt(F, Vector2.new((x0 + x1) / 2, (z0 + z1) / 2), Vector2.new(math.sin(c), math.cos(c)))
 			if tag and st then
 				v = Instance.new("CFrameValue")
@@ -271,7 +279,7 @@ function M.Layout(d, L): string
 		local st = store(d.Name, true) :: Instance
 		local val = st:FindFirstChild("_Portal")
 		if not val then
-			local c = math.rad(L.PortalFrontWas) -- compass its front looked at before the first move
+			local c = math.rad(L.PortalFrontWas or M.PivotCompass(F.zone.PortalNewLook)) -- compass its front looked at before the first move
 			val = Instance.new("CFrameValue")
 			val.Name = "_Portal"
 			val.Value = frameAt(F, Vector2.new(glow.Position.X - F.hub.X, glow.Position.Z - F.hub.Z), Vector2.new(math.sin(c), math.cos(c)))
@@ -286,6 +294,33 @@ function M.Layout(d, L): string
 		end
 		val.Value = to
 		table.insert(out, ("  portal -> compass %.0f @%.0f"):format(po.Compass, po.Dist))
+	end
+	-- the shop wagon: its counter faces the entrance (the ring's Center attributes move along, like T.MoveShop)
+	local shops = F.zone:FindFirstChild("IslandShops")
+	if L.Shop and shops then
+		local v = F.at(L.Shop.At)
+		for _, w in shops:GetChildren() do
+			if not w:IsA("Model") then continue end
+			local cf = w:GetBoundingBox()
+			local counter = w:FindFirstChild("LadybugLucy_Counter", true)
+			local look = (if counter then counter.CFrame else w:GetPivot()).LookVector
+			local at = Vector2.new(cf.X - F.hub.X, cf.Z - F.hub.Z)
+			local D = frameAt(F, v, lookDir(F, L, v, L.Shop.Face)) * frameAt(F, at, Vector2.new(look.X, look.Z).Unit):Inverse()
+			for _, q in w:GetDescendants() do
+				local c = q:GetAttribute("Center")
+				if typeof(c) == "Vector3" then q:SetAttribute("Center", D * c) end
+			end
+			if typeof(w:GetAttribute("Center")) == "Vector3" then w:SetAttribute("Center", D * w:GetAttribute("Center")) end
+			w:PivotTo(D * w:GetPivot())
+		end
+		table.insert(out, ("  shop -> {%.0f, %.0f} = compass %.0f @%.0f"):format(L.Shop.At[1], L.Shop.At[2], math.deg(math.atan2(v.X, v.Y)) % 360, v.Magnitude))
+	end
+	-- the hill-foot spawn box (marker Tier0; the island module's SpawnAreas[0] has to say the same)
+	if L.Foot then
+		local t0 = F.zone.ClimbHill.SpawnAreas.Tier0
+		t0.Size = Vector3.new(14, 14, 14)
+		t0.CFrame = CFrame.new(F.world(F.at(L.Foot), 7))
+		table.insert(out, ("  foot = CFrame.new(%.2f, %.1f, %.2f)"):format(t0.Position.X, t0.Position.Y, t0.Position.Z))
 	end
 	-- spawn areas: L1..L3, R1..R3 become SpawnArea_Zone<N>, _2 .. _6
 	local zoneName = "SpawnArea_Zone" .. d.Zone
@@ -354,6 +389,25 @@ function M.FreeFloor(F, v: Vector2, r: number): boolean
 	return true
 end
 
+-- the solid hill on a 3-stud grid (view frame): a ray from above hits something of it over the floor. Works for every
+-- way the hills are built (Farm: 1189 small colliders, Safari: a few big ones)
+function M.HillCells(F): { { number } }
+	if F.cells then return F.cells end
+	local ray = RaycastParams.new()
+	ray.FilterType = Enum.RaycastFilterType.Include
+	ray.FilterDescendantsInstances = { F.zone.ClimbHill, F.zone.ClimbHillJumpGuard }
+	ray.RespectCanCollide = true
+	local out = {}
+	for f = -87, 87, 3 do for r = -90, 90, 3 do
+		if r * r + f * f < 92 * 92 then
+			local hit = workspace:Raycast(F.world(F.at({ r, f }), 220), Vector3.new(0, -219.2, 0), ray)
+			if hit then table.insert(out, { r, f }) end
+		end
+	end end
+	F.cells = out
+	return out
+end
+
 ---------------------------------------------------------------- what stands on the floor, as outlines
 local function scene(F, L)
 	local S = { pieces = {}, rim = {}, hill = {}, spawns = {} }
@@ -380,12 +434,16 @@ local function scene(F, L)
 			if p:IsA("BasePart") and seen(p) and not p:FindFirstAncestor("Grapples") then
 				local pts = {}
 				local lo, hi = corners(p, F.hub, pts)
-				-- the big look meshes have loose boxes: the colliders are their true outline at the foot
-				if hi > 0.6 and lo < 12 and (p.CanCollide or (p.Size.X < 14 and p.Size.Z < 14)) and p.Size.X * p.Size.Z < 3000 then
+				-- small look parts at the foot; the solid hill itself comes from M.HillCells (its meshes have loose boxes)
+				if hi > 0.6 and lo < 12 and not p.CanCollide and p.Size.X < 14 and p.Size.Z < 14 then
 					table.insert(S.hill, { name = p.Name, h = hull(pts), mid = Vector2.new(p.Position.X - F.hub.X, p.Position.Z - F.hub.Z), r = p.Size.Magnitude / 2 })
 				end
 			end
 		end
+	end
+	for _, c in M.HillCells(F) do
+		local a, b = c[1], c[2]
+		table.insert(S.hill, { name = "hill", h = hull({ F.at({ a - 1.5, b - 1.5 }), F.at({ a + 1.5, b - 1.5 }), F.at({ a + 1.5, b + 1.5 }), F.at({ a - 1.5, b + 1.5 }) }), mid = F.at(c), r = 2.2 })
 	end
 	local zoneName = "SpawnArea_Zone" .. F.d.Zone
 	for i = 1, 6 do
@@ -426,13 +484,13 @@ function M.Validate(d, L, R, body: number?): string
 	say(true, ("closest two pieces: %.1f (%s)"):format(worst, w1))
 	for _, a in solid do
 		local g, who = nearest(a.h, S.rim)
-		if g < 0.5 then say(false, ("%s is %.1f from the rim fence (%s)"):format(a.name, g, who)) end
+		if g < 0.5 and not (a.def and a.def.Canopy) then say(false, ("%s is %.1f from the rim fence (%s)"):format(a.name, g, who)) end
 		g, who = nearest(a.h, S.hill)
 		if g < 1 then say(false, ("%s is %.1f from the hill (%s)"):format(a.name, g, who)) end
 		-- 2 on the floor: every corner inside the round floor (r 89), its bottom on or in the ground
 		local far = 0
 		for _, p in a.h do far = math.max(far, p.Magnitude) end
-		if far > 89 then say(false, ("%s reaches %.0f studs out (floor edge 89)"):format(a.name, far)) end
+		if far > (if a.def and a.def.Canopy then 96 else 89) then say(false, ("%s reaches %.0f studs out (floor edge 89)"):format(a.name, far)) end
 		if a.lo and a.lo > 0.35 then say(false, ("%s floats %.1f"):format(a.name, a.lo)) end
 	end
 	-- 3 grapple pads: G1 Start and the exit Start keep open floor round them
@@ -483,6 +541,11 @@ function M.Validate(d, L, R, body: number?): string
 			local off = math.deg(math.acos(math.clamp(look:Dot((F.entry - at).Unit), -1, 1)))
 			say(off <= 25, ("%s faces %.0f deg off the entrance"):format(p.name, off))
 		end
+	end
+	local counter = F.zone:FindFirstChild("IslandShops") and F.zone.IslandShops:FindFirstChild("LadybugLucy_Counter", true)
+	if counter and sv then
+		local off = math.deg(math.acos(math.clamp(Vector2.new(counter.CFrame.LookVector.X, counter.CFrame.LookVector.Z).Unit:Dot((F.entry - sv).Unit), -1, 1)))
+		say(off <= 25, ("shop counter faces %.0f deg off the entrance"):format(off))
 	end
 	-- 6 left and right, as the arriving player sees them
 	local function angle(v: Vector2): number -- degrees right (+) / left (-) of the line arrival -> middle of the open floor
@@ -572,17 +635,14 @@ function M.Plan(d, L, withHill: boolean?): string
 	if d.Island.ExitCompass then local e = math.rad(d.Island.ExitCompass) table.insert(o, "e " .. pt(F.hub + Vector3.new(math.sin(e), 0, math.cos(e)) * 80)) end
 	if withHill then
 		local rows = {}
+		local on = {}
+		for _, c in M.HillCells(F) do on[c[2]] = on[c[2]] or {} on[c[2]][c[1]] = true end
 		for f = -87, 87, 3 do
 			local runs, from = {}, nil
 			for r = -90, 93, 3 do
-				local v = F.at({ r, f })
-				local solid = false
-				if r * r + f * f < 92 * 92 then
-					local dot = hull({ v, v + Vector2.new(0.1, 0), v + Vector2.new(0, 0.1) })
-					for _, h in S.hill do if (h.mid - v).Magnitude < h.r + 2 and gap(dot, h.h) < 1.3 then solid = true break end end
-				end
+				local solid = on[f] and on[f][r]
 				if solid and not from then from = r elseif not solid and from then
-					if r - from >= 6 then table.insert(runs, from .. ":" .. (r - 3)) end
+					table.insert(runs, from .. ":" .. (r - 3))
 					from = nil
 				end
 			end
