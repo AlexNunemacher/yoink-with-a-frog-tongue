@@ -3,7 +3,7 @@
 	Phase 4: zone locks.
 	  - Each zone gate (e.g. Map.Zone2_Garden.Gate) has RequiredLength (tongue length needed).
 	  - The client opens its own copy of the gate's Barrier when you have enough tongue (MovementClient).
-	  - The server checks twice a second: a player inside a locked zone (by climbing or swinging
+	  - The server checks 4 times a second: a player inside a locked zone, or standing on its parts (by climbing or swinging
 	    around the gate) is sent back outside it and told how much tongue they need.
 	  - 2026-12-15: the send-back spot is checked at run time (see "send-back spots" below): you always land
 	    standing on flat solid ground with room above you, outside the zone, facing away from it.
@@ -18,6 +18,18 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig")) -- v163b: 
 local GateService = {}
 local DataService, remotes
 local portalGlows: { BasePart }? = nil -- filled on the first travel request (launch audit 2026-12-17)
+-- 2026-12-17: YoinkService checks moves against teleport hacks; a teleport the server makes itself is trusted (TrustMove),
+-- and a client position it doubts (MovePlausible false) is not believed for "near a portal". Required lazily.
+local yoinkService
+local function Yoink()
+	yoinkService = yoinkService or require(game:GetService("ServerScriptService").Services:WaitForChild("YoinkService"))
+	return yoinkService
+end
+local function trustMove(char: Model)
+	local plr = Players:GetPlayerFromCharacter(char)
+	local ys = plr and Yoink()
+	if ys and ys.TrustMove then ys.TrustMove(plr) end
+end
 
 local function required(zone)
 	if zone.Need then return zone.Need end -- the floating islands (Farm, Jungle, Safari, Arctic)
@@ -74,6 +86,30 @@ local function goodFloor(hit: RaycastResult): boolean
 	return not (lake and hit.Instance:IsDescendantOf(lake)) -- the lake floor counts as falling (FallGuard)
 end
 
+-- 2026-12-17 (Breaker #6, gaps in the send-back): a zone's Contains is a simple shape (the Garden: a ring r 236-350,
+-- |angle| < 88; an island: a cylinder from 4 studs under its floor), and its hill, mountain and walls reach past it,
+-- and an island's underside hangs below it. So standing ON a locked zone's own parts counts as being in it too: an
+-- island's whole folder (Map.Future.Zone<N>_Placeholder), the Garden's ClimbHill / WaterfallMountain / GardenWalls /
+-- Terrace (not its gate, landing, stairs or marsh flowers, which stand in the start area), at Y >= 12 (the lake shore
+-- colliders are lower). Checked in Edit: no send-back spot or travel spot stands on such a part of its own zone.
+local GARDEN_FLOORS = { ClimbHill = true, WaterfallMountain = true, GardenWalls = true, Terrace = true }
+local function zoneFolder(zone): Instance?
+	if zone.Island then
+		local future = workspace.Map:FindFirstChild("Future")
+		return future and future:FindFirstChild(zone.Island)
+	end
+	return zone.Gate and workspace.Map:FindFirstChild(zone.Gate)
+end
+local function floorIsZone(part: Instance, zone, rootY: number): boolean
+	local folder = zoneFolder(zone)
+	if not (folder and part:IsDescendantOf(folder)) then return false end
+	if zone.Island then return true end
+	if rootY < 12 then return false end
+	local top = part
+	while top.Parent and top.Parent ~= folder do top = top.Parent end
+	return GARDEN_FLOORS[top.Name] == true
+end
+
 -- the feet position if a character can stand at (x, z) with the floor near height y, else nil
 local function standable(x: number, z: number, y: number, zone, away: Vector3): Vector3?
 	local hit = workspace:Raycast(Vector3.new(x, y + MAX_UP, z), Vector3.new(0, -(MAX_UP + MAX_DOWN), 0), rayParams)
@@ -87,7 +123,7 @@ local function standable(x: number, z: number, y: number, zone, away: Vector3): 
 	if #workspace:GetPartsInPart(bodyProbe, overlapParams) > 0 then return nil end -- headroom: no wall, stair, rock
 	if zone then
 		local root = feet + Vector3.new(0, 3, 0)
-		if zone.Contains(root) or zone.Contains(root - away * MARGIN) then return nil end
+		if zone.Contains(root) or zone.Contains(root - away * MARGIN) or floorIsZone(hit.Instance, zone, root.Y) then return nil end
 	end
 	return feet
 end
@@ -161,6 +197,7 @@ local function placeCharacter(char: Model, root: BasePart, feet: Vector3, look: 
 	local pos = feet + Vector3.new(0, up + 0.05, 0)
 	if hum then hum.Sit = false end
 	char:PivotTo(CFrame.lookAt(pos, pos + Vector3.new(look.X, 0, look.Z)))
+	trustMove(char)
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
 end
@@ -189,14 +226,25 @@ end
 
 local lastSent = {}
 
+-- the locked zone whose own parts you stand on (floorIsZone), or nil
+local function lockedFloorAt(pos: Vector3, tongue: number)
+	local hit = workspace:Raycast(pos, Vector3.new(0, -8, 0), rayParams)
+	if not hit then return nil end
+	for _, zone in MovementConfig.Zones do
+		if tongue < required(zone) and floorIsZone(hit.Instance, zone, pos.Y) then return zone end
+	end
+	return nil
+end
+
 local function check()
+	ignoreCharacters()
 	for _, plr in Players:GetPlayers() do
 		local char = plr.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local data = DataService.Get(plr)
 		if root and data then
 			local tongue = data.Tongue or 0
-			local zone = lockedZoneAt(root.Position, tongue)
+			local zone = lockedZoneAt(root.Position, tongue) or lockedFloorAt(root.Position, tongue)
 			if zone then
 				local need = required(zone)
 				local feet, away = sendBackSpot(zone, tongue)
@@ -204,6 +252,7 @@ local function check()
 					placeCharacter(char, root, feet, away)
 				else -- nothing standable found (warned once): the old way
 					char:PivotTo(CFrame.new(zone.ReturnTo) * CFrame.Angles(0, math.pi, 0))
+					trustMove(char)
 					root.AssemblyLinearVelocity = Vector3.zero
 				end
 				local now = os.clock()
@@ -257,6 +306,8 @@ function GateService.Start(services, remoteFolder)
 		for _, glow in portalGlows do
 			if glow.Parent and (glow.Position - root.Position).Magnitude < 16 then near = true break end
 		end
+		local ys = Yoink()
+		if ys.MovePlausible and not ys.MovePlausible(plr) then near = false end -- teleported there by the client
 		if not near then return false, "Walk into a portal first!" end
 		if (data.Tongue or 0) < dest.Need then
 			return false, ("%s needs %s 👅 (you have %s)"):format(dest.Name, Econ.Short(dest.Need), Econ.Short(math.floor(data.Tongue or 0)))
@@ -268,13 +319,14 @@ function GateService.Start(services, remoteFolder)
 			placeCharacter(char, root, feet, Vector3.new(0, 0, -1))
 		else
 			char:PivotTo(CFrame.new(dest.Spot))
+			trustMove(char)
 			root.AssemblyLinearVelocity = Vector3.zero
 		end
 		return true, "Welcome to " .. dest.Name .. "!"
 	end
 	task.spawn(function()
 		while true do
-			task.wait(0.5)
+			task.wait(0.25) -- 2026-12-17: was 0.5 (Breaker #6: a teleport had half a second inside)
 			local ok, err = pcall(check)
 			if not ok then warn("[GateService] " .. tostring(err)) end
 		end

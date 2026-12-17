@@ -13,7 +13,8 @@
 	API:
 	  DataService.Get(player) -> data table (nil until loaded)
 	  DataService.WaitFor(player) -> data table (yields until loaded, nil if the player left)
-	  DataService.Update(player, fn(data)) -> applies a change, then replicates it
+	  DataService.Update(player, fn(data)) -> applies a change, then replicates it (undone if fn errors, error re-raised)
+	  DataService.Transaction(player, fn) -> ok, err: several changes that all happen or none (Robux receipts)
 	  DataService.Changed: BindableEvent (player, data)
 ]]
 local DataStoreService = game:GetService("DataStoreService")
@@ -199,11 +200,78 @@ function DataService.WaitFor(player)
 	return profiles[player] and profiles[player].Data
 end
 
+-- 2026-12-17 (Breaker playtest): a change that errors half-way is undone, so the data is never left half-changed.
+-- restorePoint copies the data before the change: every field and small table in full, big lists (more than BIG
+-- entries: Inventory, Pond.Critters, Frogedex...) only as a list of the same entries (cheap; an insert / remove /
+-- reorder is undone, an edit inside one critter record is not). restoreInto puts it back in place, so tables other
+-- code holds stay the same tables.
+local BIG = 64
+-- copies: the tables made here (merged back in place); a big list's entries are the live ones (put back as they are)
+local function restorePoint(t, full: boolean?, copies)
+	local n = 0
+	if not full then
+		for _ in t do
+			n += 1
+			if n > BIG then
+				local c = table.clone(t)
+				copies[c] = true
+				return c
+			end
+		end
+	end
+	local c = {}
+	copies[c] = true
+	for k, v in t do c[k] = if type(v) == "table" then restorePoint(v, full, copies) else v end
+	return c
+end
+local function restoreInto(target, saved, copies)
+	for k in target do
+		if saved[k] == nil then target[k] = nil end
+	end
+	for k, v in saved do
+		local cur = target[k]
+		if type(v) == "table" and type(cur) == "table" and copies[v] then
+			restoreInto(cur, v, copies)
+		else
+			target[k] = v
+		end
+	end
+end
+
+-- applies fn(data) and replicates it. If fn errors, the data goes back to how it was and the error is raised again
+-- (callers that pcall, like ShopService's receipts, still see it fail).
 function DataService.Update(player, fn)
 	local p = profiles[player]
 	if not p then return false end
-	fn(p.Data)
+	local copies = {}
+	local saved = restorePoint(p.Data, false, copies)
+	local ok, err = pcall(fn, p.Data)
+	if not ok then
+		warn("[DataService] a change failed and was undone: " .. tostring(err))
+		restoreInto(p.Data, saved, copies)
+		error(err, 0)
+	end
 	replicate(player, p.Data)
+	return true
+end
+
+-- 2026-12-17: several changes (and DataService.Update calls) that must all happen or none, like the lines of a Robux
+-- purchase: fn() runs; if it errors, the whole data (a full copy, big lists too) goes back to how it was before.
+-- -> ok, err. Use for rare things only (the full copy costs ~1 ms with a big Inventory).
+function DataService.Transaction(player, fn): (boolean, any)
+	local p = profiles[player]
+	if not p then return false, "no data" end
+	local copies = {}
+	local saved = restorePoint(p.Data, true, copies)
+	local ok, err = pcall(fn, p.Data)
+	if not ok then
+		if profiles[player] == p then
+			warn("[DataService] a transaction failed and was undone: " .. tostring(err))
+			restoreInto(p.Data, saved, copies)
+			replicate(player, p.Data)
+		end
+		return false, err
+	end
 	return true
 end
 

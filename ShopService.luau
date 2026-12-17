@@ -9,7 +9,8 @@
 	  ShopFx (RemoteEvent) server -> client: (key, lines) after a purchase is given (the client shows it)
 
 	Developer products go through MarketplaceService.ProcessReceipt:
-	  - the receipt id is saved in data.Receipts in the same change that gives the items, so a retry
+	  - every line is given first, then the receipt id goes in data.Receipts, all in one DataService.Transaction
+	    (an error undoes the lot and records nothing: NotProcessedYet, the retry gives it all), so a retry
 	    never gives twice
 	  - the data is saved right away (DataService.SaveNow) before telling Roblox it's done
 	Gamepasses: checked on join (UserOwnsGamePassAsync) and after buying; saved in data.Gamepasses,
@@ -225,18 +226,29 @@ local function giveLine(player, line, lines)
 	end
 end
 
--- give a product: returns the lines to show. receiptId is saved in the same change (no double gifts)
+local function recordReceipt(d, receiptId: string?)
+	if receiptId then
+		table.insert(d.Receipts, receiptId)
+		while #d.Receipts > MAX_RECEIPTS do table.remove(d.Receipts, 1) end
+	end
+end
+
+-- give a product: returns the lines to show. 2026-12-17 (Breaker playtest #4): every line is given FIRST and the
+-- receipt id is recorded LAST, all inside one DataService.Transaction: if any line errors, everything it gave is
+-- undone and the receipt is not recorded (the error is raised again -> processReceipt says NotProcessedYet and
+-- Roblox's retry gives the whole product). Was: receipt saved first, so a retry after a half-given product said
+-- "done" with items missing.
 local function grant(player, key: string, receiptId: string?)
 	local p = Shop.Products[key]
-	DataService.Update(player, function(d)
-		d.Purchases[key] = (d.Purchases[key] or 0) + 1
-		if receiptId then
-			table.insert(d.Receipts, receiptId)
-			while #d.Receipts > MAX_RECEIPTS do table.remove(d.Receipts, 1) end
-		end
-	end)
 	local lines = {}
-	for _, line in p.Contents do giveLine(player, line, lines) end
+	local ok, err = DataService.Transaction(player, function()
+		for _, line in p.Contents do giveLine(player, line, lines) end
+		DataService.Update(player, function(d)
+			d.Purchases[key] = (d.Purchases[key] or 0) + 1
+			recordReceipt(d, receiptId)
+		end)
+	end)
+	if not ok then error(err, 0) end
 	setSkin(player, DataService.Get(player))
 	remotes.ShopFx:FireClient(player, key, lines)
 	return lines
@@ -251,14 +263,13 @@ local function giftTargetOf(buyer)
 end
 local function grantGift(buyer, target, key: string, receiptId: string?)
 	local p = Shop.Products[key]
-	DataService.Update(buyer, function(d)
-		if receiptId then
-			table.insert(d.Receipts, receiptId)
-			while #d.Receipts > MAX_RECEIPTS do table.remove(d.Receipts, 1) end
-		end
-	end)
+	-- 2026-12-17: the friend gets every line first (all or nothing), then the receipt goes on the buyer
 	local lines = {}
-	for _, line in p.Contents do giveLine(target, line, lines) end
+	local ok, err = DataService.Transaction(target, function()
+		for _, line in p.Contents do giveLine(target, line, lines) end
+	end)
+	if not ok then error(err, 0) end
+	DataService.Update(buyer, function(d) recordReceipt(d, receiptId) end)
 	setSkin(target, DataService.Get(target))
 	table.insert(lines, 1, "🎁 A gift from " .. buyer.DisplayName .. "!")
 	remotes.ShopFx:FireClient(target, key, lines)
@@ -370,8 +381,8 @@ local function processReceipt(info)
 	end
 	if not ok then
 		warn("[ShopService] granting " .. key .. " failed: " .. tostring(err))
-		-- 2026-12-17 (Robux audit): forget the receipt id, so Roblox's retry gives it again (was: the retry found the
-		-- id and said "done" with items missing). A line given before the error may come twice; nothing paid is lost.
+		-- grant / grantGift undo everything they gave on an error and record the receipt last (Transaction), so this only
+		-- makes sure the id is not kept: Roblox's retry then gives the whole product again (Robux audit + network fix)
 		DataService.Update(player, function(dd)
 			local i = table.find(dd.Receipts, info.PurchaseId)
 			if i then table.remove(dd.Receipts, i) end
@@ -437,6 +448,12 @@ function ShopService.Start(services, remoteFolder)
 	for i, s in Config.Sizes do sizeRank[s.Name] = i end
 	local function today() return math.floor(os.time() / 86400) end
 	local function makeQuests(d, day)
+		-- 2026-12-17 playtest: a brand-new frog's first list is ShopConfig.FirstDayQuests (Bugs / Pond / Licks, ~10 min)
+		if (d.Quests == nil or (d.Quests.Day or 0) == 0) and Shop.FirstDayQuests then
+			local first = {}
+			for _, q in Shop.FirstDayQuests do table.insert(first, { Kind = q.Kind, Arg = q.Arg, Goal = q.Goal, Have = 0 }) end
+			return first
+		end
 		local r = Random.new(day * 7919 + (d.FirstJoin or 0) % 100003)
 		local zone = bestZone(d)
 		local list = {}
@@ -463,8 +480,8 @@ function ShopService.Start(services, remoteFolder)
 		local day = today()
 		d.Quests = d.Quests or {}
 		if d.Quests.Day ~= day or not d.Quests.List or #d.Quests.List == 0 then
+			d.Quests.List = makeQuests(d, day) -- (before Day is set: makeQuests spots a brand-new frog by Day == 0)
 			d.Quests.Day = day
-			d.Quests.List = makeQuests(d, day)
 			d.Quests.Claimed = {}
 		end
 		d.Playtime = d.Playtime or {}
@@ -554,10 +571,23 @@ function ShopService.Start(services, remoteFolder)
 			for _, q in d.Quests.List do
 				if q.Have >= q.Goal then continue end
 				local hit = false
+				if q.Kind == "Pond" then
+					-- 2026-12-17 day-1 quest: critters in your pond right now (any event re-counts it)
+					local n = 0
+					for _ in (d.Pond and d.Pond.Critters) or {} do n += 1 end
+					if n > q.Have then
+						q.Have = math.min(q.Goal, n)
+						if q.Have >= q.Goal then table.insert(finished, q) end
+					end
+					continue
+				end
 				if kind == "Bug" then
 					hit = q.Kind == "Bugs"
+				elseif kind == "Lick" then
+					hit = q.Kind == "Licks" -- TrainingService fires (player, "Lick") on each active lick while a Licks quest is open
 				elseif kind == "Critter" and info then
-					if q.Kind == "Species" then hit = info.Kind == q.Arg or info.Name == q.Arg
+					if q.Kind == "Critters" then hit = true
+					elseif q.Kind == "Species" then hit = info.Kind == q.Arg or info.Name == q.Arg
 					elseif q.Kind == "Rarity" then hit = (rarityRank[info.Rarity] or 0) >= (rarityRank[q.Arg] or 99)
 					elseif q.Kind == "Size" then hit = (sizeRank[info.Size] or 0) >= (sizeRank[q.Arg] or 99) end
 				end

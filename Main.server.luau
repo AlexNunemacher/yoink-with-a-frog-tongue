@@ -5,7 +5,8 @@
 
 	Remotes (ReplicatedStorage.Remotes, created here):
 	  GetData     RemoteFunction  client -> server : snapshot (yields until the player's data loads)
-	  DataChanged RemoteEvent     server -> client : snapshot after every change
+	  DataChanged RemoteEvent     server -> client : { F = snapshot } first, then { O = ops } with only what changed
+	                                               (2026-12-17, see "replication" below; ClientData rebuilds it)
 	  SetSetting  RemoteEvent     client -> server : (key: string, value: boolean)
 	  RedeemCode  RemoteFunction  client -> server : (code: string) -> (ok: boolean, message: string)
 ]]
@@ -128,14 +129,156 @@ local function updateLeaderstats(player, data)
 	if title then title.Value = Econ.DexTitle(data) end
 end
 
+-- replication (2026-12-17 network fix; the Breaker playtest: with 301 critters one full snapshot was 86 KB and it went
+-- out on every change, ~300-600 KB/s per player while licking). Now:
+--   * the first message to a player is the full snapshot: { F = snapshot }
+--   * after that only what changed: { O = { { path, 1, value } | { path, 0 } } }  (1 = set, 0 = remove; path = list of
+--     keys from the snapshot's top, e.g. { "Items", "LuckyYoinks" }). A table where most entries changed (an Inventory
+--     sell shifts every index after it) is sent whole as one op.
+--   * a change that only touches HOT numbers (coins ticking up, tongue from licks, playtime) waits up to FLUSH_EVERY s
+--     and goes out together with the next ones; anything else (catches, items, tutorial, settings...) goes out at
+--     once, so it still arrives before any effect remote the service fires right after its DataService.Update.
+-- ClientData applies the ops on a copy, so ClientData.Get() keeps the same full snapshot shape and Changed still fires.
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+local FLUSH_EVERY = 0.3
+local HOT = { Coins = true, Tongue = true, ServerTime = true, CoinsPerSecond = true, Playtime = true }
+local sent = {} -- [player] = deep copy of what the client has (nil = nothing yet: send the full snapshot)
+local pending = {} -- [player] = true: HOT changes not sent yet
+
+local function deepCopy(t)
+	local c = {}
+	for k, v in t do c[k] = if type(v) == "table" then deepCopy(v) else v end
+	return c
+end
+
+local function opPath(path, k)
+	local p = table.clone(path)
+	table.insert(p, k)
+	return p
+end
+
+-- ops that turn `old` into `new` (both plain tables); `path` = where they sit in the snapshot
+local function diffInto(old, new, path, ops)
+	local start, n = #ops, 0
+	for k, v in new do
+		n += 1
+		local o = old[k]
+		if type(v) == "table" then
+			if type(o) == "table" then
+				table.insert(path, k)
+				diffInto(o, v, path, ops)
+				table.remove(path)
+			else
+				table.insert(ops, { opPath(path, k), 1, v })
+			end
+		elseif v ~= o then
+			table.insert(ops, { opPath(path, k), 1, v })
+		end
+	end
+	for k in old do
+		if new[k] == nil then table.insert(ops, { opPath(path, k), 0 }) end
+	end
+	local made = #ops - start
+	if #path > 0 and made > 4 and made > n / 3 then -- most of this table changed: send it whole
+		for i = #ops, start + 1, -1 do ops[i] = nil end
+		table.insert(ops, { table.clone(path), 1, new })
+	end
+end
+
+-- keep `sent` in step with the ops (values copied: the live data keeps changing under us)
+local function applyOps(root, ops)
+	for _, op in ops do
+		local path, t = op[1], root
+		for i = 1, #path - 1 do
+			local k = path[i]
+			if type(t[k]) ~= "table" then t[k] = {} end
+			t = t[k]
+		end
+		local v = op[3]
+		t[path[#path]] = if op[2] == 0 then nil elseif type(v) == "table" then deepCopy(v) else v
+	end
+end
+
+-- Studio meter (ServerStorage attribute DevNetMeter = true): rough bytes the old full snapshots would have sent vs
+-- what is sent now, on player attributes NetOldBytes / NetNewBytes / NetMsgs. Off in live games.
+local function meterOn(): boolean
+	return RunService:IsStudio() and ServerStorage:GetAttribute("DevNetMeter") == true
+end
+local function sizeOf(v): number
+	local t = typeof(v)
+	if t == "string" then return #v + 2 end
+	if t == "number" then return 9 end
+	if t == "boolean" or t == "nil" then return 1 end
+	if t == "table" then
+		local n = 2
+		for k, x in v do n += sizeOf(k) + sizeOf(x) end
+		return n
+	end
+	return 13 -- Color3 / Vector3 / other datatypes
+end
+local function meter(player, oldBytes: number, newMsg)
+	if not meterOn() then return end
+	player:SetAttribute("NetOldBytes", (player:GetAttribute("NetOldBytes") or 0) + oldBytes)
+	if newMsg then
+		player:SetAttribute("NetNewBytes", (player:GetAttribute("NetNewBytes") or 0) + sizeOf(newMsg))
+		player:SetAttribute("NetMsgs", (player:GetAttribute("NetMsgs") or 0) + 1)
+	end
+end
+
+-- send what changed; force = false: hold back changes that only touch HOT numbers
+local function replicate(player, data, force: boolean)
+	local snap = snapshot(data)
+	local base = sent[player]
+	if not base then
+		sent[player] = deepCopy(snap)
+		pending[player] = nil
+		local msg = { F = snap }
+		DataChanged:FireClient(player, msg)
+		meter(player, 0, msg)
+		return
+	end
+	local ops = {}
+	diffInto(base, snap, {}, ops)
+	if #ops == 0 then pending[player] = nil; return end
+	if not force then
+		local hotOnly = true
+		for _, op in ops do
+			if not HOT[op[1][1]] then hotOnly = false break end
+		end
+		if hotOnly then pending[player] = true; return end
+	end
+	pending[player] = nil
+	applyOps(base, ops)
+	local msg = { O = ops }
+	DataChanged:FireClient(player, msg)
+	meter(player, 0, msg)
+end
+
 DataService.Changed.Event:Connect(function(player, data)
 	updateLeaderstats(player, data)
-	if player.Parent then DataChanged:FireClient(player, snapshot(data)) end
+	if meterOn() then meter(player, sizeOf(snapshot(data)), nil) end
+	if player.Parent then replicate(player, data, false) end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(FLUSH_EVERY)
+		for player in pending do
+			local data = DataService.Get(player)
+			if data and player.Parent then
+				local ok, err = pcall(replicate, player, data, true)
+				if not ok then warn("[Main] replicate: " .. tostring(err)) end
+			else
+				pending[player] = nil
+			end
+		end
+	end
 end)
 
 Players.PlayerAdded:Connect(makeLeaderstats)
 for _, plr in Players:GetPlayers() do if not plr:FindFirstChild("leaderstats") then makeLeaderstats(plr) end end
-Players.PlayerRemoving:Connect(function(plr) last[plr] = nil end)
+Players.PlayerRemoving:Connect(function(plr) last[plr] = nil; sent[plr] = nil; pending[plr] = nil end)
 
 -- remote handlers -----------------------------------------------------------
 GetData.OnServerInvoke = function(player)

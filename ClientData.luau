@@ -25,7 +25,43 @@ local function set(snap)
 	changed:Fire(snap)
 end
 
-remotes:WaitForChild("DataChanged").OnClientEvent:Connect(set)
+-- 2026-12-17 (network fix): the server sends { F = full snapshot } first, then { O = ops } with only what changed
+-- (op = { path, 1, value } set or { path, 0 } remove; Main.server "replication"). The ops are applied to a copy:
+-- every table on a changed path is a new table, the rest is shared, so scripts that kept the old snapshot still see
+-- the old values, and Get() / Changed give the same full snapshot as before.
+local function applyOps(ops)
+	local root = table.clone(current)
+	local fresh = { [root] = true }
+	for _, op in ops do
+		local path = op[1]
+		if type(path) ~= "table" or #path == 0 then continue end
+		local t = root
+		for i = 1, #path - 1 do
+			local k = path[i]
+			local child = t[k]
+			if type(child) ~= "table" then
+				child = {}
+				fresh[child] = true
+			elseif not fresh[child] then
+				child = table.clone(child)
+				fresh[child] = true
+			end
+			t[k] = child
+			t = child
+		end
+		if op[2] == 0 then t[path[#path]] = nil else t[path[#path]] = op[3] end
+	end
+	return root
+end
+
+remotes:WaitForChild("DataChanged").OnClientEvent:Connect(function(msg)
+	if type(msg) ~= "table" then return end
+	if msg.F then
+		set(msg.F)
+	elseif msg.O and current then
+		set(applyOps(msg.O))
+	end
+end)
 
 task.spawn(function()
 	local ok, snap = pcall(function() return remotes:WaitForChild("GetData"):InvokeServer() end)

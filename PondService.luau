@@ -426,12 +426,22 @@ PondService.UpdateHeld = updateHeld
 local function notice(player, text)
 	if remotes and remotes:FindFirstChild("Notice") then remotes.Notice:FireClient(player, text) end
 end
+-- 2026-12-17: players with no pond yet (all 8 taken), first come first served (assign / free below)
+local waiting = {}
+local NO_POND_TEXT = "All 8 ponds are taken! You'll get the next free one. Keep catching!"
+local function questPond(player)
+	local ev = game:GetService("ServerStorage"):FindFirstChild("QuestProgress")
+	if ev then ev:Fire(player, "Pond") end
+end
 
 -- 2026-12-15 (owner: "you have to be in the first area and around your pond to put critters into your pond and equip
 -- the best loadout ... display a little notification that says you must be near your pond"). Replaces the walk-in
 -- deposit (walk into your pond with a full belly).
 PondService.FAR_TEXT = "You must be near your pond!"
+local yoinkService -- 2026-12-17: YoinkService's move check (a client-teleported position isn't "near"); required lazily
 function PondService.NearOwnPond(player): boolean
+	yoinkService = yoinkService or require(script.Parent:WaitForChild("YoinkService"))
+	if yoinkService.MovePlausible and not yoinkService.MovePlausible(player) then return false end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	return root ~= nil and Move.NearPond(root.Position, PondService.GetPond(player))
 end
@@ -545,7 +555,14 @@ local function onCritterAction(player, action, id)
 	lastAction[player] = t
 	local data = DataService.Get(player)
 	local pond = PondService.GetPond(player)
-	if not (data and pond) or type(action) ~= "string" then return false, "" end
+	if not data or type(action) ~= "string" then return false, "" end
+	-- 2026-12-17 (Breaker #9): with no pond (all 8 taken) you can still sell, favorite and hold; placing waits
+	if not pond then
+		if action == "ToPond" or action == "EquipBest" then
+			notice(player, NO_POND_TEXT)
+			return false, NO_POND_TEXT
+		end
+	end
 
 	if action == "ToPond" then
 		-- 2026-12-15: Place (Inventory -> pond): only in the start area near YOUR pond, if a pond slot is free
@@ -563,6 +580,7 @@ local function onCritterAction(player, action, id)
 					placedStep(d)
 				end)
 				if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, 1, 0) end
+				questPond(player) -- 2026-12-17: day-1 quest "critters in your pond" ticks at once (ShopService)
 				refresh(player)
 				return true, c.Name .. " jumped into your pond! 💦"
 			end
@@ -596,6 +614,7 @@ local function onCritterAction(player, action, id)
 			placedStep(d)
 		end)
 		if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, changed, 0) end
+		questPond(player) -- 2026-12-17: day-1 quest "critters in your pond" ticks at once (ShopService)
 		refresh(player)
 		local gain = Econ.Income(DataService.Get(player)) - before
 		return true, ("⭐ Equipped your best! %d swapped in%s"):format(changed, if gain > 0 then (", +" .. Econ.Short(gain) .. " coins/s") else "")
@@ -709,11 +728,20 @@ local function assign(player)
 			return pond
 		end
 	end
+	-- 2026-12-17 (Breaker #9): all 8 ponds taken (the server should be capped at 8: Max Players, owner's to-do). You wait
+	-- in line and get the next pond that frees up; until then you can still catch, sell and train, and the tutorial's
+	-- "place it in your pond" step is skipped for you (PondService loop) so the tutorial can finish.
 	warn("[PondService] no free pond for " .. player.Name .. " (server should be capped at 8 players)")
+	if not table.find(waiting, player) then table.insert(waiting, player) end
+	task.delay(6, function()
+		if player.Parent and not PondService.GetPond(player) then notice(player, NO_POND_TEXT) end
+	end)
 	return nil
 end
 
 local function free(player)
+	local i = table.find(waiting, player)
+	if i then table.remove(waiting, i) end
 	local pond = PondService.GetPond(player)
 	if pond and pond:GetAttribute("Owner") == tostring(player.UserId) then
 		pond:SetAttribute("Owner", "")
@@ -722,6 +750,14 @@ local function free(player)
 		updateSigns(pond, nil)
 		updateBillboard(pond, nil)
 		rebuildCritters(pond, nil)
+		-- the first player waiting in line gets it
+		while #waiting > 0 do
+			local nextPlr = table.remove(waiting, 1)
+			if nextPlr.Parent and not PondService.GetPond(nextPlr) then
+				if assign(nextPlr) then notice(nextPlr, "🏡 A pond is free! It's yours now. Place your critters in it!") end
+				break
+			end
+		end
 	end
 end
 
@@ -793,6 +829,10 @@ function PondService.Start(services, remoteFolder)
 						if income > 0 then updateBillboard(pond, plr, data) end
 						updateSigns(pond, data)
 					end
+				elseif data and tick % 2 == 0 and data.Tutorial == 3 and table.find(waiting, plr) then
+					-- 2026-12-17: no pond for you yet: the "place it in your pond" tutorial step can't be done, skip it
+					DataService.Update(plr, placedStep)
+					notice(plr, NO_POND_TEXT)
 				end
 			end
 		end
