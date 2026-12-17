@@ -158,7 +158,7 @@ local skipArmed = 0
 local function setSkipText(t: string)
 	pcall(UI.SetButtonText, skip, t)
 end
-skip.Activated:Connect(function()
+local function onSkip()
 	if os.clock() - skipArmed < 3 then
 		remotes:WaitForChild("SetSetting"):FireServer("PasserTuto", true)
 		holder.Visible = false
@@ -167,7 +167,11 @@ skip.Activated:Connect(function()
 	skipArmed = os.clock()
 	setSkipText("SURE?")
 	task.delay(3, function() if os.clock() - skipArmed >= 3 then setSkipText("SKIP") end end)
-end)
+end
+skip.Activated:Connect(onSkip)
+-- touch: SKIP is ~45 x 20 px at phone scale; an invisible 48 px tap zone over it (UIResponsive, like the menus' X)
+local okResp, Responsive = pcall(require, ReplicatedStorage:WaitForChild("UIResponsive"))
+if okResp and Responsive and Responsive.MinTap then Responsive.MinTap(skip, onSkip, 48) end
 
 -- Grandpa's face: a round ViewportFrame with his head
 local portraitRing = Instance.new("Frame")
@@ -254,7 +258,8 @@ end)
 local function overlapsBelow(): number
 	local hx, hw = holder.AbsolutePosition.X, holder.AbsoluteSize.X
 	local y = 0
-	for _, path in { { "HudStats", "Hud", "Tongue" }, { "HudStats", "Hud", "Coins" }, { "HudEvent", "Evenement" } } do
+	for _, path in { { "HudStats", "Hud", "Tongue" }, { "HudStats", "Hud", "Coins" }, { "HudEvent", "Evenement" },
+		{ "HudLeft", "Panneau" }, { "HudRight", "Panneau" } } do
 		local o: Instance? = pg
 		for _, n in path do o = o and o:FindFirstChild(n) end
 		if o and o:IsA("GuiObject") and o.Visible and o.AbsoluteSize.X > 0 then
@@ -662,7 +667,9 @@ RunService.Heartbeat:Connect(function()
 	hints.Visible = done <= 2 and not touch
 
 	-- the hand: mobile YOINK on the catch steps, LEAVE on the pad, the HUD button on the tour
-	if tour and not onPad then
+	if tour and not onPad and now < overrideUntil then
+		hand.Visible = false -- Grandpa's gift lines first; the tour hand comes with the tour line
+	elseif tour and not onPad then
 		local t = TOUR[tour]
 		local btn = tourButton(t)
 		if menuOpen(t.menu) or (not btn and pg:FindFirstChild(t.gui) and time() > 15) then
