@@ -28,7 +28,7 @@ return {
 	-- where things go (compass degrees round the hub; Dist = studs out from the hub)
 	Layout = {
 		HillSector = { From = 34, To = 218 }, -- clockwise From -> To: the hill's half of the island (rock 36 -> 216)
-		Shop = { Compass = 291, Dist = 4 }, -- 2026-12-16 ground floor: right as you arrive (ClimbHillTools.LayoutGround)
+		Shop = { Compass = 291, Dist = 4 }, -- 2026-12-16 ground floor: left as you arrive (ClimbHillTools.LayoutGround)
 		Portal = { Compass = 219, Dist = 61 }, -- 2026-12-16 ground floor: left as you arrive (ClimbHillTools.LayoutGround)
 	},
 	-- markers (ClimbHillTools.Build writes them into Art; positions are part centres, like the Garden's)
