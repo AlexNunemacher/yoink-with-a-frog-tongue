@@ -20,6 +20,7 @@
 	see-through ones, and everything in `present` stays behind it or beside it.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -645,6 +646,12 @@ local function setup(S)
 	S.ui = S.host.frame(S.host.gui, { Name = "HatchLabels", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 6 })
 	S.fx = HatchFx.new(S.folder)
 
+	-- load the critter inside now, while the egg falls: its meshes are only fetched when first seen, and it would burst out in pieces
+	if S.typ == "Critter" then
+		local tpl = ReplicatedStorage:FindFirstChild("ToadCritterModels")
+		tpl = tpl and tpl:FindFirstChild(S.kind)
+		if tpl then task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, { tpl }) end
+	end
 	-- the egg, up in the sky
 	S.egg = EggModels.Build(S.typ, S.kind, S.base, nil, catch.Rarity)
 	S.egg.Parent = S.folder
