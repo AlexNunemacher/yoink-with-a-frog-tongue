@@ -18,6 +18,8 @@ local folder = game:GetService("ReplicatedStorage"):WaitForChild("ToadCritterMod
 local sin, cos, abs, pi = math.sin, math.cos, math.abs, math.pi
 local CF, ANG, ID = CFrame.new, CFrame.Angles, CFrame.identity
 
+local LocalHide = require(game:GetService("ReplicatedStorage"):WaitForChild("LocalHide"))
+
 function ToadCritters.Has(kind: string): boolean
 	local tpl = folder:FindFirstChild(kind)
 	return tpl ~= nil and tpl:GetAttribute("Enabled") ~= false and folder:GetAttribute("Enabled") ~= false
@@ -301,8 +303,9 @@ function ToadCritters.Animate(model: Model, t: number)
 		end
 	end
 	-- blink
+	-- (not while a scene hides this critter: LocalHide owns the part then. lid stays as it was, so it catches up after)
 	local lid = (tt % 4.3) < 0.11
-	if lid ~= st.lid then
+	if lid ~= st.lid and not (st.eyes[1] and LocalHide.Has(st.eyes[1])) then
 		st.lid = lid
 		for _, p in st.eyes do p.LocalTransparencyModifier = if lid then 1 else 0 end
 	end
