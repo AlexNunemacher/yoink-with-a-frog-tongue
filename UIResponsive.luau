@@ -27,12 +27,16 @@
 	  MinTap(button, onTap, px?)      touch only: an invisible "TapZone" child, at least px (44) screen px, centred on a
 	                                  small button, that calls onTap (a GuiButton's own hit area cannot be enlarged, so
 	                                  the caller passes the same function the button runs). Returns it, or nil.
+	  Tap(button, fn)                 button.Activated -> fn, plus MinTap(button, fn) (2026-12-17 launch audit).
+	                                  Studio only: ReplicatedStorage attribute DevForceTouch = true makes IsTouch() true,
+	                                  to read back tap zones on a PC (the Device Simulator still reports a keyboard).
 	  MakeSafe(screenGui)             interactive HUD gui -> ScreenInsets = CoreUISafeInsets (clear of top bar + notch).
 	  Changed(fn) -> connection       fn() on viewport size or top bar inset changes.
 ]]
 local Players = game:GetService("Players")
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 
 local M = {}
 
@@ -75,6 +79,7 @@ function M.FitScale(unitSize: Vector2, opts): number
 end
 
 function M.IsTouch(): boolean
+	if RunService:IsStudio() and game:GetService("ReplicatedStorage"):GetAttribute("DevForceTouch") == true then return true end
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 end
 
@@ -249,6 +254,12 @@ function M.MinTap(button: GuiButton, onTap: () -> (), px: number?)
 		onTap()
 	end)
 	return hit
+end
+
+-- 2026-12-17 (launch audit): the button's click and its touch tap zone run the same function
+function M.Tap(button: GuiButton, fn: () -> ())
+	button.Activated:Connect(function() fn() end)
+	M.MinTap(button, fn)
 end
 
 function M.MakeSafe(gui: ScreenGui)

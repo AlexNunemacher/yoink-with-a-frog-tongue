@@ -19,6 +19,7 @@ local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local ConfirmBox = require(ReplicatedStorage:WaitForChild("ConfirmBox"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 44 px tap zones on touch
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -125,7 +126,7 @@ for i, item in Econ.Wagon do
 	emojiIcon(card:FindFirstChild("Icone"), item.Emoji)
 	local btn = card:FindFirstChild("AchatArgent")
 	if btn then
-		btn.Activated:Connect(function()
+		Responsive.Tap(btn, function() -- 2026-12-17: ~34 px on a phone, 44 px tap zone
 			local ok, okServer, msg = pcall(function() return WagonBuy:InvokeServer(item.Key) end)
 			if not ok then okServer, msg = false, "Couldn't reach Lucy, try again." end
 			showToast(msg, if okServer then GOOD else BAD)
@@ -215,7 +216,6 @@ local sizeBtn = sizeRow and sizeRow:FindFirstChild("Acheter")
 if slotBtn then slotBtn.Activated:Connect(function() lodgeBuy("Slots") end) end
 if sizeBtn then sizeBtn.Activated:Connect(function() lodgeBuy("Size") end) end
 -- 2026-12-16 (UI audit): the Buy buttons are 52 tall = ~31 px on a phone; touch gets 44 px+ tap zones
-local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
 Responsive.MinTap(slotBtn, function() lodgeBuy("Slots") end)
 Responsive.MinTap(sizeBtn, function() lodgeBuy("Size") end)
 

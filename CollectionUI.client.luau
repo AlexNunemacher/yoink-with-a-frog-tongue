@@ -567,7 +567,7 @@ do
 		paintBtn(eq, "green")
 		UI.SetButtonText(eq, "⭐ BEST")
 		Motion.BindButton(eq, 1.05, nil)
-		eq.Activated:Connect(function()
+		Responsive.Tap(eq, function() -- 2026-12-17: ~26 px on a phone, 44 px tap zone
 			local ok, msg = CritterAction:InvokeServer("EquipBest")
 			flash(msg)
 		end)
@@ -824,7 +824,7 @@ do
 		end
 	end
 	local claiming = false
-	set.button.Activated:Connect(function()
+	Responsive.Tap(set.button, function() -- 2026-12-17: ~26 px on a phone, 44 px tap zone
 		if set.state == "todo" then
 			Motion.Shake(set.button)
 			Motion.Float(set.button, "Catch them all!", Color3.fromRGB(255, 225, 90))

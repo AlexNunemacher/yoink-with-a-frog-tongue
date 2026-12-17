@@ -156,7 +156,7 @@ end
 for i in Econ.Lollipops do
 	local card = gymList:FindFirstChild("Carte_" .. i)
 	local btn = card and card:FindFirstChild("AchatArgent")
-	if btn then btn.Activated:Connect(function() ask(btn, "Lollipop", i) end) end
+	if btn then Responsive.Tap(btn, function() ask(btn, "Lollipop", i) end) end -- 2026-12-17: 44 px tap zone on touch
 end
 -- v161b (owner: "fix all the [lollipops] having 1 texture" + "fill the space in the menu"): every card shows its own
 -- little 3D lollipop (EconomyConfig.LollipopLooks), big enough to fill the card between the name and the info pill,

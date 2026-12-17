@@ -35,7 +35,8 @@ H.RELEASE = TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 H.HOVER_SCALE = 1.06
 H.PRESS_SCALE = 0.92
 H.TILT = 6 -- extra icon tilt on hover (degrees)
-H.TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+H.TOUCH = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+	or (game:GetService("RunService"):IsStudio() and game:GetService("ReplicatedStorage"):GetAttribute("DevForceTouch") == true) -- Studio touch test
 H.TOUCH_BOOST = 1.3
 
 local BADGE_NAMES = { Nouveau = true, SetBadge = true, QuestBadge = true }

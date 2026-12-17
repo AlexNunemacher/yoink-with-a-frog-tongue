@@ -253,7 +253,7 @@ for _, e in cards do
 	end
 	if e.case and e.case:IsA("GuiButton") then e.case.Activated:Connect(choose) end
 	if e.btn and e.btn:IsA("GuiButton") then
-		e.btn.Activated:Connect(function()
+		Responsive.Tap(e.btn, function() -- 2026-12-17: ~31 px on a phone, 44 px tap zone
 			selected = e.skin.Name
 			local snap = ClientData.Get()
 			if snap and e.skin.Robux and not Shop.OwnsSkin(snap, e.skin.Name) then
@@ -423,7 +423,7 @@ for _, e in frogCards do
 		e.case.Activated:Connect(function() selectedFrog = e.skin.Name; paintFrogs(ClientData.Get()) end)
 	end
 	if e.btn and e.btn:IsA("GuiButton") then
-		e.btn.Activated:Connect(function()
+		Responsive.Tap(e.btn, function() -- 2026-12-17: 44 px tap zone on touch
 			selectedFrog = e.skin.Name
 			local snap = ClientData.Get()
 			if snap and e.skin.Robux and not Shop.OwnsFrogSkin(snap, e.skin.Name) then

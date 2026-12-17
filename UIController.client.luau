@@ -53,7 +53,7 @@ end
 
 ---------------------------------------------------------------- screen scaling for the HUD
 -- phones/tablets: HUD a bit bigger (fingers need ~44 px targets) and moved off the thumbstick / Jump button
-local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local TOUCH = Responsive.IsTouch() -- 2026-12-17: same test as UIResponsive (Studio DevForceTouch too)
 local TOUCH_BOOST = 1.3
 local camera = workspace.CurrentCamera
 -- 2026-12-16: the HUD button guis keep clear of the Roblox top bar and notches (CoreUISafeInsets, was DeviceSafeInsets).
@@ -355,7 +355,7 @@ for menuName, pillName in { MenuCritters = "Capacite", MenuStarterPack = "Minute
 end
 local codesRow = pg.MenuSettings.Fenetre.Corps.Liste:FindFirstChild("Ligne_Codes")
 if codesRow and codesRow:FindFirstChild("OuvrirCodes") then
-	codesRow.OuvrirCodes.Activated:Connect(function() open("MenuCodes") end)
+	Responsive.Tap(codesRow.OuvrirCodes, function() open("MenuCodes") end) -- 2026-12-17: ~24 px on a phone, 44 px tap zone
 end
 
 -- mobile-only YOINK button
@@ -520,7 +520,7 @@ end
 local function bindCodeBox(box: Instance?, button: Instance?, result: Instance?)
 	if not (box and button and result) then return end
 	local busy = false
-	button.Activated:Connect(function()
+	Responsive.Tap(button, function() -- 2026-12-17: 44 px tap zone on touch
 		if busy then return end
 		busy = true
 		local ok, msg = ClientData.RedeemCode(box.Text)
@@ -678,4 +678,29 @@ if RunService:IsStudio() then
 		elseif k == Enum.KeyCode.N then tug.Anneau.Visible = not tug.Anneau.Visible
 		end
 	end)
+end
+
+-- 2026-12-17 (launch audit): on phones some auto-sized captions shrink under 9 px (HUD button captions, hotbar names,
+-- rarity tags, shop timers). Touch only, so the PC look is unchanged: those TextScaled labels get a 9 px minimum.
+if Responsive.IsTouch() then
+	local MIN_TEXT = { Texte = true, Ombre = true, Nom = true, TagRarete = true, Duree = true, Quantite = true, Etiquette = true }
+	local GUIS = { HudLeft = true, HudRight = true, Hotbar = true, HudStats = true, MenuFrogedex = true, MenuShop = true }
+	local function minText(d: Instance)
+		if not (d:IsA("TextLabel") and d.TextScaled and MIN_TEXT[d.Name]) then return end
+		local sg = d:FindFirstAncestorWhichIsA("ScreenGui")
+		if not (sg and GUIS[sg.Name]) or d:FindFirstChild("MinText") then return end
+		local had = d:FindFirstChildWhichIsA("UITextSizeConstraint")
+		if had then
+			had.MaxTextSize = math.max(had.MaxTextSize, 9)
+			had.MinTextSize = math.max(had.MinTextSize, 9)
+			return
+		end
+		local c = Instance.new("UITextSizeConstraint")
+		c.Name = "MinText"
+		c.MinTextSize = 9
+		c.MaxTextSize = 100
+		c.Parent = d
+	end
+	for _, d in pg:GetDescendants() do minText(d) end
+	pg.DescendantAdded:Connect(minText)
 end
