@@ -356,6 +356,14 @@ local function obstacles(): { Rect }
 		local r = rectOf(find(path))
 		if r then table.insert(out, r) end
 	end
+	-- BuffHud's pills (Settings > Show Buffs): only the pills that show, not their fixed 300x200 holder
+	local buffs = find({ "BuffHud", "Liste" })
+	if buffs and buffs.Visible then
+		for _, pill in buffs:GetChildren() do
+			local pr = pill:IsA("GuiObject") and rectOf(pill)
+			if pr then table.insert(out, pr) end
+		end
+	end
 	local pond = pg:FindFirstChild("TeleportPond", true)
 	local r = pond and rectOf(pond)
 	if r then table.insert(out, r) end
