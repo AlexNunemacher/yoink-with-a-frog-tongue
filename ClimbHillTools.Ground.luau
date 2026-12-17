@@ -126,7 +126,7 @@ local function units(F)
 			for _, p in pts do x0, x1, z0, z1 = math.min(x0, p.X), math.max(x1, p.X), math.min(z0, p.Y), math.max(z1, p.Y) end
 			local rim = false
 			for _, w in RIMMY do if c.Name:find(w) or inst.Name:find(w) then rim = true end end
-			if c.Name == "IronFence" then rim = false end
+			if c.Name == "IronFence" or c:GetAttribute("GroundPiece") then rim = false end
 			if inst.Name == "ObjectKit" and ((x0 + x1) / 2) ^ 2 + ((z0 + z1) / 2) ^ 2 > 74 ^ 2 then rim = true end -- loose rail posts
 			table.insert(out, { inst = c, name = c.Name, home = inst.Name, parts = parts, pts = pts, lo = lo, hi = hi,
 				size = Vector2.new(x1 - x0, z1 - z0), mid = Vector2.new((x0 + x1) / 2, (z0 + z1) / 2), rim = rim,
