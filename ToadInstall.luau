@@ -57,14 +57,14 @@ function Install.Run(assetId: string?, importName: string?): string
 			p.CFrame = space:ToObjectSpace(s.CFrame)
 			p.Color = Color3.fromHex(f[4])
 			p.TextureID = ""
-			p.Material = if plain == "Eye" or plain == "Rune" then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			p.Material = if plain == "Eye" or plain == "Rune" or plain == "Glint" then Enum.Material.Neon else Enum.Material.SmoothPlastic
 			p.Transparency, p.Reflectance = 0, 0
 			p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow, p.Massless = true, false, false, true, false, true
 			p.DoubleSided = false
 			p.CollisionFidelity = Enum.CollisionFidelity.Box
 			p:SetAttribute("Joint", f[2])
 			p:SetAttribute("Role", role)
-			if plain == "Eye" or plain == "Face" then p:SetAttribute("Keep", true) end
+			if plain == "Eye" or plain == "Face" or plain == "Iris" or plain == "Glint" then p:SetAttribute("Keep", true) end -- Iris, Glint: the natural eyes (2026-12-17)
 			p.Parent = model
 			n += 1
 			if not joints:FindFirstChild(f[2]) then
@@ -84,7 +84,7 @@ function Install.Run(assetId: string?, importName: string?): string
 		model:SetAttribute("AssetId", assetId or "?")
 		model.WorldPivot = CFrame.identity
 		local _, size = model:GetBoundingBox()
-		local eye = model:FindFirstChild("Head_Eye") or model:FindFirstChild("Body_Eye")
+		local eye = model:FindFirstChild("Head_Eye") or model:FindFirstChild("Body_Eye") or model:FindFirstChild("Head_Iris") or model:FindFirstChild("Body_Iris")
 		if eye and eye.Position.Z > 0.2 then error(kind .. " came in back to front") end
 		local old = home:FindFirstChild(kind)
 		if old then

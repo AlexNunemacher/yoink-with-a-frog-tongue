@@ -2,7 +2,7 @@
 	ToadCritters (ReplicatedStorage, ModuleScript), 2026-12-16
 	The critters in the Titan Toad's style. Made in Blender (Art/Critters/Toadstyle, HOW_TO_ADD_A_CRITTER.md), put here by
 	ServerStorage.ToadInstall. One template per kind: ReplicatedStorage.ToadCritterModels.<Kind>, MeshParts standing on
-	y = 0 facing -Z, with the attributes Joint (what moves) and Role (Main, Dark, Light, Accent, Face, Eye, Rune).
+	y = 0 facing -Z, with the attributes Joint (what moves) and Role (Main, Dark, Light, Accent, Face, Eye, Iris, Glint, Rune).
 
 	ToadCritters.Has(kind)                  -> true when the kind has a switched-on template
 	    Back to the old model: set the template's attribute Enabled = false (or the folder's, for all of them).
@@ -279,7 +279,7 @@ local function newState(model, root, info)
 			st.welds[#st.parts] = p:FindFirstChildOfClass("Weld") or false
 		end
 		local role = p:GetAttribute("Role")
-		if role == "Eye" then table.insert(st.eyes, p) end
+		if role == "Eye" or role == "Iris" or role == "Glint" then table.insert(st.eyes, p) end -- everything that blinks (Iris, Glint: natural eyes)
 		if info.rarity == "Mythic" and role:sub(1, 4) == "Rune" and p.Material == Enum.Material.Neon then table.insert(st.runes, { p, p.Color }) end
 	end
 	states[model] = st
