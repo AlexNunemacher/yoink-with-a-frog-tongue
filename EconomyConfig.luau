@@ -344,8 +344,12 @@ end
 -- (popping the x2 bubbles: ~75%; Lil' Lolly is generous for the tutorial). So training is a real second way to grow
 -- (and it works while you rest), but catching (which also brings critters and coins) stays the fastest. Was Strength per lick (1 ... 5.2T) and costs 1 ... 50Qa (x12 a step).
 EconomyConfig.Lollipops = {
+	-- 2026-12-17 playtest (speedrunner: "fastest route to the Garden = stand still"): licks now pay in full only while
+	-- you tap (LickIdleShare below: AFK = 20%, no coins). Owner: keep the Garden at ~2:30 from join, so the tapping route
+	-- stays as fast as the old AFK one: same powers, Swirl Pop 900 -> 600 so the tutorial coins (Koi + Golden Fly
+	-- ~500 + the pinned Koi's 8-12/s) buy it at the gym step. Tapping Swirl Pop = 3 tongue/s, AFK = 0.6/s.
 	{ Name = "Lil' Lolly", Cost = 1, Power = 0.5, Rarity = "Common", Blurb = "Your very first lolly!" }, -- Lily Marsh
-	{ Name = "Swirl Pop", Cost = 900, Power = 1.5, Rarity = "Uncommon", Blurb = "Swirly and stretchy." }, -- Garden
+	{ Name = "Swirl Pop", Cost = 600, Power = 1.5, Rarity = "Uncommon", Blurb = "Swirly and stretchy." }, -- Garden
 	{ Name = "Jawbreaker", Cost = 30_000, Power = 4, Rarity = "Rare", Blurb = "Crunchy power." }, -- Farm
 	{ Name = "Mega Sucker", Cost = 120_000, Power = 12, Rarity = "Epic", Blurb = "Bigger than your head." }, -- Jungle
 	{ Name = "Rainbow Whirl", Cost = 1_300_000, Power = 40, Rarity = "Legendary", Blurb = "So many colors." }, -- Safari
@@ -405,6 +409,11 @@ function EconomyConfig.LollipopCoins(index: number?): number
 end
 -- buy them in order; you always lick with the best one you own. Licking = standing on the gym pad.
 EconomyConfig.LICKS_PER_SECOND = 2
+-- 2026-12-17 playtest fix (AFK licking beat playing): the pad still licks twice a second, but a lick pays in full only
+-- if you tapped / clicked / pressed in the last LickActiveWindow s (TrainingUI sends Train("Lick") on each tap). Standing
+-- still pays LickIdleShare of the tongue and no coins, so yoinking (or tapping on the pad) always beats going AFK.
+EconomyConfig.LickActiveWindow = 1.25
+EconomyConfig.LickIdleShare = 0.2
 -- 2026-12-15 (owner: "you have to use the clicking at a perfect time mechanic to get the 2 times stat buffs while you're
 -- licking the Lollipop"): the x2 Tongue no longer comes from free bubbles. While you lick, the SERVER starts a timing ring
 -- over the lollipop every EveryMin..EveryMax s (the Perfect Yoink / grapple ring look: shrinks 1.8x -> 0.9x over Time s).
@@ -418,7 +427,11 @@ EconomyConfig.LickRing = {
 	Overrun = 0.25, -- the ring keeps shrinking to phase 1.25, then it's gone (a miss)
 	Boost = 4, -- seconds of x2 Tongue per perfect hit
 	ComboStep = 0.5, ComboMax = 3, -- +0.5 s per hit in a row, at most +3 s (x2 for 7 s at combo 7+)
-	LagSlack = 0.3, -- + 2x ping: how old a click stamp may be when it reaches the server
+	LagSlack = 0.3, -- (old: how old a client click stamp could be; no longer used, the server times the click itself)
+	-- 2026-12-17 (Breaker playtest: the client's stamp could be faked): the server times the click itself, like
+	-- YoinkService's Perfect Yoink (PERFECT_LAG_EARLY / _LATE): pressed ~half a round trip before it arrived, and green
+	-- at any moment from LagEarly s before that to LagLate s after it counts
+	LagEarly = 0.12, LagLate = 0.05,
 }
 function EconomyConfig.LickRingBoost(combo: number): number
 	local r = EconomyConfig.LickRing
@@ -541,7 +554,7 @@ EconomyConfig.Shop = {
 	-- Robux coin packs give minutes of YOUR income (so they stay good as you grow), with a floor for
 	-- new players and a ceiling at about Zone 5 income, so only super-progressed players outgrow them.
 	CoinPacks = {
-		{ Robux = 25, Minutes = 20, Min = 1_000 },
+		{ Robux = 9, Minutes = 20, Min = 1_000 }, -- 2026-12-17: 9, like ShopConfig.Coins1 and the product on Roblox (was 25)
 		{ Robux = 99, Minutes = 120, Min = 6_000 },
 		{ Robux = 399, Minutes = 600, Min = 40_000 },
 	},

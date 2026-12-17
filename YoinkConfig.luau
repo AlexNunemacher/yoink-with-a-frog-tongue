@@ -62,7 +62,8 @@ YoinkConfig.BUG_ORDER = { "Fly", "Gnat", "Mosquito", "Moth", "Butterfly", "Ladyb
 	"EmberFly", "LavaBeetle", "PetalButterfly", "LanternFly", "CometFly", "StarBeetle", "HaloFly", "RainbowMoth" }
 do -- rarity tier and "1 in N" of each bug (Golden Flies: ~1 in 17 from GoldenChance)
 	local tiers = { Fly = "Common", Gnat = "Common", Mosquito = "Uncommon", Moth = "Uncommon", Butterfly = "Rare", Ladybug = "Rare",
-		Dragonfly = "Epic", Grasshopper = "Epic", Beetle = "Legendary", Firefly = "Legendary", GoldenFly = "Mythic" }
+		Dragonfly = "Epic", Grasshopper = "Epic", Beetle = "Legendary", Firefly = "Legendary",
+		GoldenFly = "Epic" } -- 2026-12-17 playtest: was "Mythic" at 1 in 17; Epic matches its odds (Dragonfly ~1 in 14, Grasshopper ~1 in 23)
 	for name, b in YoinkConfig.Bugs do if b.Rarity then tiers[name] = b.Rarity end end -- v158 themed bugs carry their own
 	-- session 30: rare finds a bit easier (Rare x1.4, Epic x1.6, Legendary x1.8 of their old weight)
 	local BOOST = { Rare = 1.7, Epic = 2.1, Legendary = 2.5 } -- (session 30b: a bit easier again)

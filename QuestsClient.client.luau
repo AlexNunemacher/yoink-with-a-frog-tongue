@@ -157,6 +157,13 @@ local function questText(q)
 		return "Catch " .. goal .. " " .. colored(q.Arg, Color3.fromRGB(190, 90, 255)) .. " or bigger critters", "📏"
 	elseif q.Kind == "Bugs" then
 		return "Yoink " .. goal .. " bugs", "🐛"
+	-- 2026-12-17: the first day's easy quests (ShopConfig.FirstDayQuests)
+	elseif q.Kind == "Critters" then
+		return "Catch " .. goal .. " critters", "🐾"
+	elseif q.Kind == "Pond" then
+		return "Put " .. goal .. " critters in your " .. colored("pond", Color3.fromRGB(90, 200, 255)), "🏠"
+	elseif q.Kind == "Licks" then
+		return "Lick " .. goal .. " times at the " .. colored("Gym", Color3.fromRGB(255, 120, 170)), "👅"
 	end
 	return "?", "❔"
 end
@@ -205,7 +212,8 @@ local function refresh(snap)
 		row.Bar.Remplissage.Size = UDim2.new(math.clamp(have / q.Goal, 0, 1), 0, 1, 0)
 		row.Bar.Valeur.Text = have .. " / " .. q.Goal
 		local prize = Shop.QuestTaskRewards[q.Kind]
-		row.Prize.Text = if prize then "Reward: <font color=\"#FFD24A\">" .. prize.Emoji .. " " .. prize.Title .. "</font>" else ""
+		-- 2026-12-17: no emoji in the middle of the line (EmojiIcons made it a 2nd word: "Reward: Coins Coins")
+		row.Prize.Text = if prize then "Reward: <font color=\"#FFD24A\">" .. prize.Title .. "</font>" else ""
 		row.Status.Text = if complete then (if q.Paid then "DONE ✓ PAID" else "COMPLETE!") else math.floor(have / q.Goal * 100) .. "%"
 		local g = row.Frame:FindFirstChild("Degrade")
 		if g then g.Color = UI.PanelThemes[if complete then "green" else "blue"] end

@@ -192,6 +192,19 @@ ShopConfig.QuestTaskRewards = {
 	Rarity = { Title = "+2 Lucky Yoinks", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 2 } } },
 	Size = { Title = "Bug Jar", Emoji = "🐞", Contents = { { Kind = "Jar", Jar = "BugJar", N = 1 } } },
 	Bugs = { Title = "Coins", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 10, Min = 1000 } } },
+	-- 2026-12-17: the first day's quests (FirstDayQuests)
+	Critters = { Title = "Coins", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 10, Min = 1000 } } },
+	Pond = { Title = "+2 Lucky Yoinks", Emoji = "🍀", Contents = { { Kind = "Lucky", N = 2 } } },
+	Licks = { Title = "Coins", Emoji = "💰", Contents = { { Kind = "IncomeCoins", Minutes = 10, Min = 1000 } } },
+}
+-- 2026-12-17 playtest ("Catch 4 Rare or better" on day 1 was out of reach for a 3-minute-old frog): a brand-new frog's
+-- first quest list is these three, all done in ~10 minutes of normal play (ShopService makeQuests, first day only).
+--   Bugs  = yoink N bugs        Pond = have N critters in your pond (counted from data.Pond)
+--   Licks = N licks at the gym while tapping (TrainingService fires QuestProgress "Lick")
+ShopConfig.FirstDayQuests = {
+	{ Kind = "Bugs", Goal = 10 },
+	{ Kind = "Pond", Goal = 3 },
+	{ Kind = "Licks", Goal = 30 },
 }
 ShopConfig.FreeChest = {
 	{ Kind = "Lucky", N = 3 },

@@ -87,7 +87,18 @@ local function showToast(msg: string, color: Color3)
 	end)
 end
 local function ask(_button: GuiObject, action: string, arg: any)
+	local before = ClientData.Get()
+	local inTutorial = before ~= nil and (before.Tutorial or 0) < 8
 	local ok, okServer, msg = pcall(function() return Train:InvokeServer(action, arg) end)
+	-- 2026-12-17 playtest: during the tutorial a lollipop buy closes the gym menu, so Grandpa's bubble and the arrow to
+	-- the lick pad show at once (the menu hid them and kids had to find the X). Walking back into the ring reopens it.
+	if ok and okServer and action == "Lollipop" and inTutorial then
+		task.delay(0.6, function()
+			local g = pg:FindFirstChild("MenuLollipopGym")
+			local b = g and g:FindFirstChild("Basculer")
+			if b and b:IsA("BindableEvent") then b:Fire(false) end
+		end)
+	end
 	if not ok then okServer, msg = false, "Couldn't reach the server, try again." end
 	if type(msg) == "string" and msg ~= "" then showToast(msg, if okServer then GOOD else BAD) end
 	-- 2026-12-17: a lollipop buy plays the purchase stinger, evolving the big unlock, a level up the small one
@@ -313,7 +324,7 @@ local function refreshGym(snap)
 		label.TextScaled = true
 		label.TextWrapped = false
 		label.RichText = true
-		label.Text = '👅 <font color="#FFD23F">' .. short(math.floor(snap.Tongue or 0)) .. ' studs</font>  ·  Tongue = LUCK <font color="#7CFF6B">x'
+		label.Text = '👅 <font color="#FFD23F">' .. short(math.floor(snap.Tongue or 0)) .. ' Tongue</font>  ·  Tongue = LUCK <font color="#7CFF6B">x'
 			.. string.format("%.2f", Econ.TongueAmountLuck(snap.Tongue)) .. "</font>"
 		-- 2026-12-16: your tongue skin's gym buff (SkinBuffs), already inside the per-lick numbers on the cards
 		local gymPct = math.floor((SkinBuffs.Gym(snap) - 1) * 100 + 0.5)
@@ -436,7 +447,8 @@ local function describe(e): string
 	local bits = {}
 	if e.CoinMult > 1 then table.insert(bits, "x" .. e.CoinMult .. " Coins") end
 	if e.TongueMult > 1 then table.insert(bits, "x" .. e.TongueMult .. " 👅") end
-	if (e.LuckMult or 1) > 1 then table.insert(bits, "x" .. e.LuckMult .. " 🍀 Luck") end -- session 35
+	-- session 35; 2026-12-17: no emoji in the middle (EmojiIcons turned it into a 2nd "Luck": "x1.1 Luck Luck")
+	if (e.LuckMult or 1) > 1 then table.insert(bits, "x" .. e.LuckMult .. " Luck") end
 	if #bits == 0 then return table.concat(e.Unlocks, ", ") end
 	return table.concat(bits, "\n")
 end
@@ -465,7 +477,7 @@ local function refreshEvolve(snap)
 	local cond = ev:FindFirstChild("Conditions")
 	if cond then
 		if nxt then
-			bar(cond:FindFirstChild("Langue"), snap.Tongue / math.max(nxt.Tongue, 1), "👅 " .. short(math.min(snap.Tongue, nxt.Tongue)) .. " / " .. short(nxt.Tongue) .. " studs")
+			bar(cond:FindFirstChild("Langue"), snap.Tongue / math.max(nxt.Tongue, 1), "👅 " .. short(math.min(snap.Tongue, nxt.Tongue)) .. " / " .. short(nxt.Tongue) .. " Tongue")
 			if nxt.Coins > 0 then
 				bar(cond:FindFirstChild("Pieces"), snap.Coins / nxt.Coins, short(math.min(snap.Coins, nxt.Coins)) .. " / " .. short(nxt.Coins) .. " coins")
 			else
@@ -477,7 +489,7 @@ local function refreshEvolve(snap)
 				note.Text = 'Keeps <font color="#7CFF6B">everything</font>! Unlocks: ' .. table.concat(nxt.Unlocks, ", ")
 			end
 		else
-			bar(cond:FindFirstChild("Langue"), 1, "👅 " .. short(snap.Tongue) .. " studs")
+			bar(cond:FindFirstChild("Langue"), 1, "👅 " .. short(snap.Tongue) .. " Tongue")
 			bar(cond:FindFirstChild("Pieces"), 1, "The biggest frog there is!")
 			setText(cond:FindFirstChild("Note"), "")
 		end
@@ -1245,7 +1257,8 @@ remotes:WaitForChild("TrainFx").OnClientEvent:Connect(function(power, a, b)
 	lastLick = os.clock()
 	if training then
 		lickOnce()
-		if lickPop and type(power) == "number" then lickPop(power, a == true) end
+		-- b = idle (2026-12-17): no tap lately, the lick paid only Econ.LickIdleShare
+		if lickPop and type(power) == "number" then lickPop(power, a == true, b == true) end
 	end
 end)
 
@@ -1333,6 +1346,7 @@ local function enter()
 	end, function() return { padModel, candy } end)
 	paintTop(ClientData.Get())
 	gymGui.Enabled = true
+	catcher.Visible = true -- 2026-12-17: a tap anywhere licks (lickInput below), not only on a ring
 	Cinema.Focus(true) -- hide the HUD, buttons and the big floating labels
 	SceneDeclutter.Start("Gym") -- and the critters, bugs and decor (on your screen)
 	-- the pad's floating labels would cover the lollipop: hide them while training
@@ -1420,9 +1434,26 @@ local function flyIcon(from: Vector2, size: number, delay: number)
 		end)
 	end)
 end
-lickPop = function(power: number, x2: boolean)
+lickPop = function(power: number, x2: boolean, idle: boolean?)
 	local at = candyScreen() or Vector2.new(camera.ViewportSize.X * 0.6, camera.ViewportSize.Y * 0.5)
 	local s = hudScale()
+	if idle then
+		-- 2026-12-17: an AFK lick: a small grey "+N", no tongue icons; the TAP TO LICK! sign shows meanwhile
+		local h = Instance.new("Frame")
+		h.BackgroundTransparency = 1
+		h.AnchorPoint = Vector2.new(0.5, 0.5)
+		h.Size = UDim2.fromOffset(200 * s, 40 * s)
+		local p0 = at + Vector2.new(math.random(-40, 40), math.random(-20, 10)) * s
+		h.Position = UDim2.fromOffset(p0.X, p0.Y)
+		h.ZIndex = 22
+		h.Parent = gymGui
+		local l = UI.Text(h, "+" .. short(power), { TextSize = math.floor(24 * s), Color = Color3.fromRGB(190, 196, 206),
+			Stroke = Color3.fromRGB(30, 30, 40), Thickness = 2, ZIndex = 23 })
+		TweenService:Create(h, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(p0.X, p0.Y - 50 * s) }):Play()
+		TweenService:Create(l, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.5), { TextTransparency = 1 }):Play()
+		task.delay(0.85, h.Destroy, h)
+		return
+	end
 	-- "+N" (gold; green with a x2 tag while the buff runs) rising from where the tongue hits
 	local holder = Instance.new("Frame")
 	holder.BackgroundTransparency = 1
@@ -1460,7 +1491,7 @@ local ring = nil -- { id, begin, sent }
 local function ringHide(r)
 	if ring ~= r then return end
 	ring = nil
-	catcher.Visible = false
+	catcher.Visible = training -- 2026-12-17: it stays up while you train (every tap licks)
 	TweenService:Create(ringPop, TweenInfo.new(0.14), { Scale = 0.01 }):Play()
 	task.delay(0.15, function() if not ring then ringFrame.Visible = false; ringPop.Scale = 1 end end)
 end
@@ -1505,7 +1536,6 @@ local function release()
 	local from, to = ringWindow()
 	local good = phase >= from and phase <= to
 	ringStroke.Color = if good then GREEN else MISS_RED
-	catcher.Visible = false
 	ringPop.Scale = if good then 1.25 else 0.9
 	TweenService:Create(ringPop, TweenInfo.new(0.12), { Scale = 1 }):Play()
 	task.spawn(function()
@@ -1572,8 +1602,24 @@ RunService.RenderStepped:Connect(function()
 		hudLolly:PivotTo(hudLollyBase * CFrame.Angles(0, math.sin(t * 1.1) * 0.55, math.rad(-10) + math.sin(t * 1.7) * 0.05))
 	end
 end)
+-- 2026-12-17 playtest fix (AFK licking beat playing): every tap / click / key press while you train tells the server
+-- you're licking (Train "Lick", at most every 0.25 s); licks pay in full for Econ.LickActiveWindow s after one. While a
+-- ring is up, the same press is also the ring press.
+local lastInput, lastSent = 0, 0
+local function lickInput()
+	if not training then return end
+	local t = os.clock()
+	lastInput = t
+	if t - lastSent < 0.25 then return end
+	lastSent = t
+	lickOnce()
+	task.spawn(function() pcall(function() Train:InvokeServer("Lick") end) end)
+end
 catcher.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then release() end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if ring then release() end
+		lickInput()
+	end
 end)
 local RING_KEYS = {
 	[Enum.KeyCode.Space] = true, [Enum.KeyCode.E] = true, [Enum.KeyCode.F] = true,
@@ -1581,8 +1627,87 @@ local RING_KEYS = {
 }
 UserInputService.InputBegan:Connect(function(input)
 	if not training then return end
-	if ring and RING_KEYS[input.KeyCode] then release() return end
+	if RING_KEYS[input.KeyCode] then
+		if ring then release() end
+		lickInput()
+		return
+	end
 	if input.KeyCode == Enum.KeyCode.ButtonB then leave() end
+end)
+-- "TAP TO LICK!" over LEAVE while you haven't tapped for a moment (and no ring is up)
+local tapHolder = Instance.new("Frame")
+tapHolder.Name = "TapToLick"
+tapHolder.BackgroundTransparency = 1
+tapHolder.AnchorPoint = Vector2.new(0.5, 1)
+tapHolder.Position = UDim2.new(0.5, 0, 1, -96)
+tapHolder.Size = UDim2.fromOffset(420, 56)
+tapHolder.ZIndex = 29
+tapHolder.Visible = false
+tapHolder.Parent = gymGui
+addRoot(tapHolder)
+local tapPulse = Instance.new("UIScale")
+tapPulse.Parent = tapHolder
+local tapText = UI.Text(tapHolder, "TAP TO LICK!", { Name = "Texte", Size = UDim2.fromScale(1, 1), TextSize = 44, Color = GOLD,
+	Stroke = Color3.fromRGB(60, 34, 0), Thickness = 4, ZIndex = 29 })
+local function paintTapText()
+	local kind = inputKind()
+	tapText.Text = if kind == "Gamepad" then "PRESS A TO LICK!" elseif kind == "Touch" then "TAP TO LICK!" else "CLICK TO LICK!"
+end
+paintTapText()
+pcall(function() UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(paintTapText) end)
+-- 2026-12-17 (owner: "over the gym in tutorial say, press leave when finished and point to it"): during the tutorial,
+-- once you've licked (Tutorial 6-7), a sign + a bouncing white chevron sit right over LEAVE
+local leaveTip = Instance.new("Frame")
+leaveTip.Name = "LeaveTip"
+leaveTip.BackgroundTransparency = 1
+leaveTip.AnchorPoint = Vector2.new(0.5, 1)
+leaveTip.Position = UDim2.new(0.5, 0, 1, -88)
+leaveTip.Size = UDim2.fromOffset(460, 84)
+leaveTip.ZIndex = 31
+leaveTip.Visible = false
+leaveTip.Parent = gymGui
+addRoot(leaveTip)
+UI.Text(leaveTip, "PRESS LEAVE WHEN DONE!", { Name = "Texte", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0),
+	Size = UDim2.new(1, 0, 0, 40), TextSize = 34, Color = WHITE, Stroke = INK, Thickness = 4, ZIndex = 31 })
+local chevron = Instance.new("Frame")
+chevron.Name = "Chevron"
+chevron.BackgroundTransparency = 1
+chevron.AnchorPoint = Vector2.new(0.5, 0)
+chevron.Position = UDim2.new(0.5, 0, 0, 44)
+chevron.Size = UDim2.fromOffset(44, 30)
+chevron.ZIndex = 31
+chevron.Parent = leaveTip
+for _, side in { -1, 1 } do
+	local bar = Instance.new("Frame")
+	bar.AnchorPoint = Vector2.new(0.5, 0.5)
+	bar.Size = UDim2.fromOffset(30, 9)
+	bar.Position = UDim2.new(0.5, side * 10, 0.5, 0)
+	bar.Rotation = side * -35
+	bar.BackgroundColor3 = WHITE
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 32
+	UI.Corner(bar, 4)
+	local st = Instance.new("UIStroke")
+	st.Color = INK
+	st.Thickness = 2
+	st.Parent = bar
+	bar.Parent = chevron
+end
+local function inTutorialAfterLick(): boolean
+	local snap = ClientData.Get()
+	local t = snap and snap.Tutorial or 8
+	return t >= 6 and t < 8
+end
+RunService.RenderStepped:Connect(function()
+	if not gymGui.Enabled then return end
+	local tip = training and inTutorialAfterLick()
+	leaveTip.Visible = tip
+	if tip then chevron.Position = UDim2.new(0.5, 0, 0, 44 + math.abs(math.sin(os.clock() * 4)) * 8) end
+	local show = training and ring == nil and os.clock() - lastInput > 1
+	tapHolder.Visible = show
+	-- the LEAVE tip takes the spot over LEAVE: TAP TO LICK! moves up above it
+	tapHolder.Position = UDim2.new(0.5, 0, 1, if tip then -180 else -96)
+	if show then tapPulse.Scale = 1 + math.abs(math.sin(os.clock() * 5)) * 0.12 end
 end)
 local function ringReset()
 	ring = nil

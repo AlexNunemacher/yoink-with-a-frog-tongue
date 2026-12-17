@@ -13,7 +13,8 @@
 	  - Evolve never resets anything: it needs tongue length and costs coins (EconomyConfig.Evolutions).
 	Remotes (made in Main):
 	  Train   RemoteFunction client -> server : ("Lollipop", index) | ("Stat", name) | ("Evolve") -> ok, message
-	          ("Perfect", ringId, stamp) -> ok, { hit, combo, boost }
+	          ("Perfect", ringId, stamp) -> ok, { hit, combo, boost } (2026-12-17: timed by the server; stamp ignored)
+	        ("Lick") -> true: you tapped on the pad, licks pay in full for Econ.LickActiveWindow s; TrainFx adds `idle`
 	  TrainFx RemoteEvent    server -> client : (tongue, boosted) after each lick, for the "+N 👅" pop
 	                                            ("Ring", id, begin) a lick ring starts at server time `begin`
 	Places (built in Studio): Map.Shops.LollipopGym.LickPad, Map.Shops.CoachCricketField, Map.Hub.GrandpaToad_Placeholder.
@@ -22,6 +23,7 @@
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 
@@ -115,8 +117,18 @@ local function findPad()
 	padRadius = math.min(size.X, size.Z) / 2
 	padTop = cf.Y + size.Y / 2
 end
+-- 2026-12-17 (CATCH agent's server move check): no licks while YoinkService says the frog just jumped implausibly
+-- (a teleport onto the pad)
+local Yoink
+local function movePlausible(player): boolean
+	if Yoink == nil then
+		local ok, mod = pcall(function() return require(script.Parent:FindFirstChild("YoinkService")) end)
+		Yoink = if ok and type(mod) == "table" and mod.MovePlausible then mod else false
+	end
+	return not Yoink or Yoink.MovePlausible(player)
+end
 local function onPad(player): boolean
-	if not padCenter then return false end
+	if not padCenter or not movePlausible(player) then return false end
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -185,42 +197,32 @@ function TrainingService.Start(services, remotes)
 		if action == "Lollipop" and type(arg) == "number" then return buyLollipop(player, math.floor(arg)) end
 		if action == "Stat" and type(arg) == "string" then return buyStat(player, arg) end
 		if action == "Evolve" then return evolve(player) end
-		if action == "Tap" then
-			-- the big purple TAP button while training: one extra lick, at most 4 a second
-			local t = os.clock()
-			if t - (lastTap[player] or 0) < 0.25 or not onPad(player) then return false, "" end
-			lastTap[player] = t
-			local d = DataService.Get(player)
-			local lolly = d and Econ.Lollipops[d.Lollipops or 0]
-			if not lolly then return false, "Buy a lollipop at the Lollipop Gym first!" end
-			local power = Econ.LickTongue(d) * (if (boostUntil[player] or 0) > t then 2 else 1)
-			local coins = Econ.LollipopCoins(d.Lollipops)
-			DataService.Update(player, function(dd)
-				dd.Tongue = (dd.Tongue or 0) + power
-				dd.Coins += coins
-				tutorialStep(dd, 6)
-			end)
-			TrainFx:FireClient(player, power)
-			return true, ""
-		end
 		return false, "?"
 	end
 	-- 2026-12-15: the click on the lick ring. arg = ring id, stamp = the client's click time (workspace:GetServerTimeNow()).
 	-- One answer per ring (no spamming: the ring is spent on the first click); a stamp from the future or too old counts
 	-- as "now", so an old perfect stamp can't be replayed (same rule as GrappleService). Not under the 0.15 s Train cooldown.
 	-- (callbacks can't be read back: never read Train.OnServerInvoke, wrap the local handler instead)
-	Train.OnServerInvoke = function(player, action, arg, stamp)
+	Train.OnServerInvoke = function(player, action, arg, _stamp)
+		-- 2026-12-17 playtest fix: "Lick" = you tapped / clicked / pressed on the pad (TrainingUI, at most ~4 a second).
+		-- Licks pay in full only within Econ.LickActiveWindow s of one (see the lick loop). Cheap: no data write.
+		-- ("Tap" was the old hidden TAP button's extra lick; it only counts as input now, so it can't add licks.)
+		if action == "Lick" or action == "Tap" then
+			lastTap[player] = os.clock()
+			return true, ""
+		end
 		if action ~= "Perfect" then return handle(player, action, arg) end
 		local r = rings[player]
 		if not (r and not r.done and arg == r.id) then return false, { hit = false, reason = "nora" } end
 		r.done = true
-		local now = workspace:GetServerTimeNow()
-		local ok = type(stamp) == "number" and stamp == stamp and stamp <= now + 0.05 and stamp >= r.begin
-			and now - stamp <= RING.LagSlack + player:GetNetworkPing() * 2
-		if not ok then stamp = now end
-		local phase = (stamp - r.begin) / RING.Time
+		-- 2026-12-17 (Breaker playtest): the client's stamp is no longer trusted. Same rule as YoinkService's Perfect Yoink: the click happened about half a round trip ago (GetNetworkPing is
+		-- the round trip); green at any moment from LagEarly before that to LagLate after it counts.
+		local clickAt = workspace:GetServerTimeNow() - player:GetNetworkPing() * 0.5
+		local phaseA = (clickAt - RING.LagEarly - r.begin) / RING.Time
+		local phaseB = (clickAt + RING.LagLate - r.begin) / RING.Time
 		local from, to = Econ.LickRingWindow(DataService.Get(player)) -- 2026-12-16: tongue skins widen it (SkinBuffs Ring)
-		local hit = phase >= from and phase <= to and onPad(player)
+		local phase = (clickAt - r.begin) / RING.Time -- (sent back for debugging)
+		local hit = phaseB >= from and phaseA <= to and onPad(player)
 		if hit then
 			combo[player] = (combo[player] or 0) + 1
 			local secs = Econ.LickRingBoost(combo[player])
@@ -247,15 +249,29 @@ function TrainingService.Start(services, remotes)
 				local lolly = d and Econ.Lollipops[d.Lollipops or 0]
 				if lolly and onPad(plr) then
 					local boosted = (boostUntil[plr] or 0) > os.clock()
+					-- 2026-12-17: full licks only while you tap (Train "Lick"); AFK = LickIdleShare of the tongue, no coins
+					local active = os.clock() - (lastTap[plr] or 0) <= Econ.LickActiveWindow
 					local power = Econ.LickTongue(d) -- lollipop x evolution x2 Tongue Training pass x tongue skin Gym
 						* (if boosted then 2 else 1) -- a perfect hit on the lick ring
-					local coins = Econ.LollipopCoins(d.Lollipops)
+						* (if active then 1 else Econ.LickIdleShare)
+					local coins = if active then Econ.LollipopCoins(d.Lollipops) else 0
+					local lickQuest = false
 					DataService.Update(plr, function(dd)
 						dd.Tongue = (dd.Tongue or 0) + power
 						dd.Coins += coins -- v157: licking pays coins too
 						tutorialStep(dd, 6)
+						-- 2026-12-17: a day-1 "Lick" quest (ShopConfig.FirstDayQuests) counts active licks
+						if active and dd.Quests and dd.Quests.List then
+							for _, q in dd.Quests.List do
+								if q.Kind == "Licks" and (q.Have or 0) < (q.Goal or 0) then lickQuest = true break end
+							end
+						end
 					end)
-					TrainFx:FireClient(plr, power, boosted)
+					if lickQuest then
+						local qp = ServerStorage:FindFirstChild("QuestProgress")
+						if qp then qp:Fire(plr, "Lick") end
+					end
+					TrainFx:FireClient(plr, power, boosted, not active)
 					-- the lick ring: the server decides when one starts (TrainFx "Ring", id, begin) and checks the click
 					local now = workspace:GetServerTimeNow()
 					local r = rings[plr]
