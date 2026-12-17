@@ -34,7 +34,9 @@ local DataService, remotes
 TutorialService.FINAL = 8
 TutorialService.GIFT_TONGUE = 25 -- Grandpa Toad's gift when you find the portal (step 7)
 TutorialService.TOUR_STEPS = 6 -- Critters, Frogedex, Daily, Quests, Shop, Evolve (TutorialClient TOUR, same order)
-TutorialService.PORTAL_RADIUS = 14 -- studs from the Travel Portal's centre (flat) that count as "at the portal"
+TutorialService.PORTAL_RADIUS = 7 -- studs from the Travel Portal's centre (flat) that count as "at the portal".
+-- 2026-12-17: 14 -> 7, so the gift comes when you are IN the portal and its "Where to?" window (PortalClient, 9 studs
+-- from the glow) is open: Grandpa explains the island list while you look at it (TutorialClient)
 local STEP_NAMES = {
 	"Catch the Epic Koi", "Yoink a bug", "(skipped)", "Place it in your pond",
 	"Buy a lollipop", "Lick to train", "Find the portal", "Feature tour",

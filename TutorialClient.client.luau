@@ -13,6 +13,22 @@
 	  - after the tour: chevrons to the Garden gate for a while ("Get 250 for Garden!"), the next goal
 	Steps (data.Tutorial = finished steps): 0 Koi, 1 bug (2 = the old "5 bugs", same goal), 3 pond, 4 buy lollipop,
 	5 lick, 6 Travel Portal, 7 tour (TutorialProgress = tour steps done), 8 = done.
+	2026-12-17 playtest fixes (Kid / Speedrunner / Normal Player reports):
+	  - key hints say CLICK FAST (PC) / TAP FAST (touch): tugs are tap-only, the old HOLD / PULL lost the Koi
+	  - steps 0-1: a clean screen (only the bubble, YOINK, the joystick and Tongue / Coins); the rest comes back at step 3
+	  - the bubble and the hand draw ABOVE menus, the Travel window and the gym training screen; while one of those is
+	    open the bubble moves to the bottom-left, out of the window's way
+	  - the hand is placed in screen pixels (its gui has no inset; the target gui's inset is added), so it sits on
+	    YOINK on phones (it was ~60 px too high: the Roblox top bar inset)
+	  - tour: open the menu (the step counts), the hand moves to its X ("Close it!"), the menu closes by itself after
+	    2 s, the hand goes to the next HUD button: 6 menus in 6 clicks. The client resends the step until the server
+	    has it (TutorialService drops a step sent within 0.25 s of the last one)
+	  - gym: the hand on the first BUY, the menu closes after the buy; on the pad (owner) "Press LEAVE when finished!"
+	    with the hand on LEAVE, over the training screen, the whole time you train
+	  - portal: Grandpa's gift is a toast; you are in the portal, so its "Where to?" window is open: Grandpa says
+	    "Tongue opens new islands!" for 2 s, then the tour starts (TutorialService gift radius 14 -> 7)
+	  - no Starter Pack popup after the tour any more (PopupsClient shows it later, see there)
+	  - after the tour: chevrons to the nearest bug until 250 tongue, then to the Garden gate
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +39,8 @@ local UserInputService = game:GetService("UserInputService")
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
+local Notify = require(ReplicatedStorage:WaitForChild("Notify"))
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -32,7 +50,7 @@ local camera = workspace.CurrentCamera
 local FINAL = 8
 local GARDEN_TONGUE = 250
 local PINK = Color3.fromRGB(255, 92, 150)
-local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+local touch = Responsive.IsTouch() -- same test as the HUD (Studio: ReplicatedStorage DevForceTouch)
 
 ---------------------------------------------------------------- the steps (4 words at most)
 local STEP_LINES = {
@@ -42,17 +60,21 @@ local STEP_LINES = {
 	[3] = "Put Koi in pond!",
 	[4] = "Buy a lollipop here!",
 	[5] = "Lick to grow tongue!",
-	[6] = "Portal shows new islands!",
+	[6] = "Walk to the portal!",
 }
--- the feature tour (step 7): the HUD button to tap and the menu it opens, in TutorialService.TOUR_STEPS order
+-- the feature tour (step 7): the HUD button to tap and the menu it opens, in TutorialService.TOUR_STEPS order.
+-- inside = the line while that menu is open (the hand is on its X; it closes by itself after TOUR_OPEN_TIME)
 local TOUR = {
-	{ line = "Open your Critters!", gui = "HudRight", button = "Critters", menu = "MenuCritters" },
-	{ line = "Collect them all here!", gui = "HudLeft", button = "Frogedex", menu = "MenuFrogedex" },
-	{ line = "Free daily rewards here!", gui = "HudLeft", button = "DailyStreak", menu = "MenuDaily" },
-	{ line = "Quests give big rewards!", gui = "HudLeft", button = "Quests", menu = "MenuQuests" },
-	{ line = "Shop for power-ups!", gui = "HudLeft", button = "Shop", menu = "MenuShop" },
-	{ line = "Evolve to grow stronger!", gui = "HudLeft", button = "Evolve", menu = "MenuEvolve" },
+	{ line = "Open your Critters!", inside = "Close it!", gui = "HudRight", button = "Critters", menu = "MenuCritters" },
+	{ line = "Collect them all here!", inside = "Close it!", gui = "HudLeft", button = "Frogedex", menu = "MenuFrogedex" },
+	{ line = "Free daily rewards here!", inside = "Close it!", gui = "HudLeft", button = "DailyStreak", menu = "MenuDaily" },
+	{ line = "Quests give big rewards!", inside = "Close it!", gui = "HudLeft", button = "Quests", menu = "MenuQuests" },
+	-- the shop stop scrolls to the free Codes row and points there (not at a Robux item)
+	{ line = "Shop for power-ups!", inside = "Free codes in here!", gui = "HudLeft", button = "Shop", menu = "MenuShop", scroll = "Codes" },
+	{ line = "Evolve to grow stronger!", inside = "Close it!", gui = "HudLeft", button = "Evolve", menu = "MenuEvolve" },
 }
+local TOUR_OPEN_TIME = 2 -- seconds a tour menu stays open before it closes by itself
+local GARDEN_GATE = { "Map", "Zone2_Garden", "Gate" }
 -- progress bar: the 7 steps a new player sees
 local BAR_INDEX = { [0] = 0, [1] = 1, [2] = 1, [3] = 2, [4] = 3, [5] = 4, [6] = 5, [7] = 6, [8] = 7 }
 
@@ -62,7 +84,7 @@ local INK = Color3.fromRGB(20, 40, 18) -- dark green tint for outlines (never pl
 local bubbleGui = Instance.new("ScreenGui")
 bubbleGui.Name = "TutorialBubble"
 bubbleGui.ResetOnSpawn = false
-bubbleGui.DisplayOrder = 8
+bubbleGui.DisplayOrder = 45 -- above menus (10-12), the gym screen (30) and the Travel window (40): Grandpa talks over them
 bubbleGui.IgnoreGuiInset = false
 bubbleGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 bubbleGui.Parent = pg
@@ -239,19 +261,34 @@ local function overlapsBelow(): number
 	local hx, hw = holder.AbsolutePosition.X, holder.AbsoluteSize.X
 	local y = 0
 	for _, path in { { "HudStats", "Hud", "Tongue" }, { "HudStats", "Hud", "Coins" }, { "HudEvent", "Evenement" },
-		{ "HudLeft", "Panneau" }, { "HudRight", "Panneau" } } do
+		{ "HudLeft", "Panneau" }, { "HudRight", "Panneau" }, { "Popups", "TeleportPond" } } do
 		local o: Instance? = pg
 		for _, n in path do o = o and o:FindFirstChild(n) end
-		if o and o:IsA("GuiObject") and o.Visible and o.AbsoluteSize.X > 0 then
+		local g = pg:FindFirstChild(path[1])
+		if o and o:IsA("GuiObject") and o.Visible and o.AbsoluteSize.X > 0 and g and g:IsA("ScreenGui") and g.Enabled then
 			local ox, ow = o.AbsolutePosition.X, o.AbsoluteSize.X
 			if ox < hx + hw and ox + ow > hx then y = math.max(y, o.AbsolutePosition.Y + o.AbsoluteSize.Y) end
 		end
 	end
 	return y
 end
+-- docked = a menu, the Travel window or the gym screen is open: the bubble goes to the bottom-left corner, out of the
+-- window's way (its X is top-right) and clear of LEAVE (bottom middle)
+local docked = false
 local function layout()
 	local v = camera.ViewportSize
-	scale.Scale = math.clamp(math.min(v.X / 1050, v.Y / 620), 0.52, 1.18)
+	-- touch: at least 0.65 (Grandpa's words ~22 px on a phone; 0.545 gave ~18 px, small for an 8-year-old)
+	scale.Scale = math.clamp(math.min(v.X / 1050, v.Y / 620), if touch then 0.65 else 0.52, 1.18)
+	if docked then
+		-- keep left of the middle column (LEAVE, the gym's TAP TO LICK / PRESS LEAVE signs, a menu's centre): at most
+		-- half the screen minus ~230 px x the gym HUD scale
+		local hs = math.clamp(math.min(v.X / 1050, v.Y / 620), 0.52, 1.18)
+		scale.Scale = math.min(scale.Scale, math.max((v.X / 2 - 230 * hs - 10) / (W + 10), 0.45))
+		holder.AnchorPoint = Vector2.new(0, 1)
+		holder.Position = UDim2.new(0, 10, 1, -14 + 70 * scale.Scale) -- the holder has 70 px of key-hint room under the bubble
+		return
+	end
+	holder.AnchorPoint = Vector2.new(0.5, 0)
 	holder.Position = UDim2.new(0.5, 0, 0, 8)
 	local below = overlapsBelow()
 	if below > 0 then
@@ -321,14 +358,21 @@ local function keyHint(key: string, words: string, x: number)
 	UI.Text(hints, words, { Size = UDim2.fromOffset(100, 44), Position = UDim2.fromOffset(x + box.Size.X.Offset + 58, 22),
 		TextSize = 24, Stroke = INK, Thickness = 3 })
 end
-keyHint("E", "YOINK", 0)
-keyHint("HOLD", "PULL", 170)
+-- 2026-12-17: tugs are tap-only (YoinkClient tugTap), so the second hint says to tap fast (it said HOLD / PULL)
+if touch then
+	keyHint("TAP", "FAST!", 90) -- phones: the hand shows YOINK, this says how to win the tug
+else
+	keyHint("E", "YOINK", 0)
+	keyHint("CLICK", "FAST!", 170)
+end
 
 -- the pointing hand: its own ScreenGui that copies the target button's ScreenGui insets, so the positions match
 local pointerGui = Instance.new("ScreenGui")
 pointerGui.Name = "TutorialPointer"
 pointerGui.ResetOnSpawn = false
-pointerGui.DisplayOrder = 9
+pointerGui.DisplayOrder = 46
+pointerGui.IgnoreGuiInset = true -- screen pixels from the very top-left: pointAt adds the target gui's own origin
+pointerGui.ScreenInsets = Enum.ScreenInsets.None
 pointerGui.Parent = pg
 local hand = Instance.new("ImageLabel")
 hand.Name = "Main"
@@ -339,20 +383,45 @@ hand.AnchorPoint = Vector2.new(0.5, 1)
 hand.Rotation = 225
 hand.Visible = false
 hand.Parent = pointerGui
-local function pointAt(btn: GuiObject?)
-	if not (btn and btn.Visible and btn.AbsoluteSize.X > 0) then
+-- AbsolutePosition is one shared space for every ScreenGui, but a gui's Position (0, 0) sits at a different place in
+-- it depending on its insets (the Roblox top bar, notches). This probe at (0, 0) measures where the pointer gui's origin
+-- is, so the hand lands on the target whatever the target gui's insets are. (2026-12-17: copying the target gui's
+-- IgnoreGuiInset / ScreenInsets left the hand ~60 px above YOINK on phones.)
+local origin = Instance.new("Frame")
+origin.Name = "Origine"
+origin.BackgroundTransparency = 1
+origin.Size = UDim2.fromOffset(1, 1)
+origin.Parent = pointerGui
+local function shown(o: GuiObject): boolean
+	local x: Instance? = o
+	while x and x:IsA("GuiObject") do
+		if not x.Visible then return false end
+		x = x.Parent
+	end
+	local sg = o:FindFirstAncestorOfClass("ScreenGui")
+	return sg ~= nil and sg.Enabled
+end
+local function pointAt(btn: GuiObject?, below: boolean?)
+	if not (btn and btn.AbsoluteSize.X > 0 and shown(btn)) then
 		hand.Visible = false
 		return
 	end
-	local sg = btn:FindFirstAncestorOfClass("ScreenGui")
-	if not (sg and sg.Enabled) then hand.Visible = false; return end
-	pointerGui.IgnoreGuiInset = sg.IgnoreGuiInset
-	pointerGui.ScreenInsets = sg.ScreenInsets
 	local s = math.clamp(math.min(camera.ViewportSize.X / 1050, camera.ViewportSize.Y / 620), 0.6, 1.1)
+	local o = origin.AbsolutePosition
+	local bob = math.abs(math.sin(os.clock() * 4)) * 18 * s
 	hand.Size = UDim2.fromOffset(84 * s, 84 * s)
 	hand.Visible = true
-	hand.Position = UDim2.fromOffset(btn.AbsolutePosition.X + btn.AbsoluteSize.X / 2,
-		btn.AbsolutePosition.Y - 4 - math.abs(math.sin(os.clock() * 4)) * 18 * s)
+	local x = btn.AbsolutePosition.X + btn.AbsoluteSize.X / 2 - o.X
+	if below or btn.AbsolutePosition.Y - o.Y < 84 * s + 8 then
+		-- no room above it (top of the screen): the hand comes from below, pointing up
+		hand.AnchorPoint = Vector2.new(0.5, 0)
+		hand.Rotation = 45
+		hand.Position = UDim2.fromOffset(x, btn.AbsolutePosition.Y + btn.AbsoluteSize.Y - o.Y + 4 + bob)
+	else
+		hand.AnchorPoint = Vector2.new(0.5, 1)
+		hand.Rotation = 225
+		hand.Position = UDim2.fromOffset(x, btn.AbsolutePosition.Y - o.Y - 4 - bob)
+	end
 end
 
 ---------------------------------------------------------------- confetti + shake (every step reacts)
@@ -560,17 +629,14 @@ end
 
 ---------------------------------------------------------------- what to say and where to point, every frame
 local current -- latest snapshot
-local gardenUntil = 0 -- after the tour: point at the Garden gate until then (the next goal)
-local override, overrideUntil = nil, 0 -- a short extra line (gift, evolution) shown before the step line
+local gardenUntil = 0 -- after the tour: Grandpa says "Grow tongue to 250!" until then (the chevrons stay until 250)
+local gateSince = nil -- os.clock() the player reached 250 tongue this session (after the tutorial): chevrons to the gate
+local wasUnder = false -- seen under 250 after the tutorial this session (players who already have 250 get no gate arrows)
+local override, overrideUntil = nil, 0 -- a short extra line (portal, evolution, the end) shown before the step line
 local function sayFor(text: string, seconds: number)
 	override, overrideUntil = text, os.clock() + seconds
 end
 
-local function tourStep(snap): number?
-	if (snap.Tutorial or 0) ~= FINAL - 1 then return nil end
-	local i = math.clamp((snap.TutorialProgress or 0) + 1, 1, #TOUR)
-	return i
-end
 local function tourButton(t): GuiObject?
 	local g = pg:FindFirstChild(t.gui)
 	local panel = g and g:FindFirstChild("Panneau")
@@ -580,7 +646,27 @@ end
 local function menuOpen(name: string): boolean
 	local g = pg:FindFirstChild(name)
 	local f = g and g:FindFirstChild("Fenetre")
-	return g ~= nil and g.Enabled and f ~= nil and f.Visible
+	return g ~= nil and g:IsA("ScreenGui") and g.Enabled and f ~= nil and f:IsA("GuiObject") and f.Visible
+end
+-- the name of the open menu window (Menu* ScreenGui with its Fenetre showing), if any
+local function openMenu(): string?
+	for _, g in pg:GetChildren() do
+		if g:IsA("ScreenGui") and g.Enabled and string.sub(g.Name, 1, 4) == "Menu" then
+			local f = g:FindFirstChild("Fenetre")
+			if f and f:IsA("GuiObject") and f.Visible then return g.Name end
+		end
+	end
+	return nil
+end
+local function closeMenu(name: string)
+	local g = pg:FindFirstChild(name)
+	local t = g and g:FindFirstChild("Basculer")
+	if t and t:IsA("BindableEvent") then t:Fire(false) end
+end
+local function closeButton(name: string): GuiObject?
+	local g = pg:FindFirstChild(name)
+	local x = g and g:FindFirstChild("Fermer", true)
+	return if x and x:IsA("GuiObject") then x else nil
 end
 
 -- world goal for a step
@@ -599,70 +685,224 @@ local function goalFor(done: number, snap): Vector3?
 	return nil
 end
 
-local tourSent = {} -- [index] = os.clock() it was sent (one send per step, again after 3 s if the server missed it)
-local lastTarget, goal = 0, nil
+---------------------------------------------------------------- steps 0-1: a clean screen
+-- Only Grandpa's bubble, YOINK, the joystick and Tongue / Coins while you catch the Koi and the first bug (the Kid
+-- playtest: "+1 Tongue grew!", "NEXT: SNOW", the Starter VALUE! timer and POND all around Grandpa's 4 words).
+-- Only what this script hid comes back (attribute TutoHid), and only when no menu / catch owns the screen, so the
+-- menus' and the catch cinematic's own hide-and-restore lists are never fought.
+local CLUTTER = { "HudLeft", "HudRight", "HudEvent", "Hotbar" }
+local function declutter(on: boolean, screenBusy: boolean)
+	local pop = pg:FindFirstChild("Popups")
+	local home = pop and pop:FindFirstChild("TeleportPond")
+	if on then
+		for _, n in CLUTTER do
+			local g = pg:FindFirstChild(n)
+			if g and g:IsA("ScreenGui") and g.Enabled then
+				g.Enabled = false
+				g:SetAttribute("TutoHid", true)
+			end
+		end
+		if home and home:IsA("GuiObject") and home.Visible then
+			home.Visible = false
+			home:SetAttribute("TutoHid", true)
+		end
+	elseif not screenBusy then
+		for _, n in CLUTTER do
+			local g = pg:FindFirstChild(n)
+			if g and g:GetAttribute("TutoHid") then
+				g:SetAttribute("TutoHid", nil)
+				if g:IsA("ScreenGui") then g.Enabled = true end
+			end
+		end
+		if home and home:GetAttribute("TutoHid") then
+			home:SetAttribute("TutoHid", nil)
+			if home:IsA("GuiObject") then home.Visible = true end
+		end
+	end
+end
+
+---------------------------------------------------------------- the frame loop
+local tourSeen = 0 -- tour steps whose menu this client has seen open (the server's TutorialProgress can lag behind)
+local tourOpenAt = {} -- [index] = os.clock() that tour menu was first seen open
+local tourScrolled = {}
+local lastSend = 0
+local closeGymAt = nil -- the gym menu closes by itself after the tutorial's first lollipop
+local lastTarget, goal, ringGoal = 0, nil, false
+local wasDocked = false
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
 	local root = rootPart()
 	local snap = current
 	local done = if snap then math.clamp(snap.Tutorial or 0, 0, FINAL) else FINAL
-	local garden = done >= FINAL and now < gardenUntil and (snap and (snap.Tongue or 0) < GARDEN_TONGUE)
-	if not root or (done >= FINAL and not garden and now > overrideUntil) then
+	local tongue = if snap then (snap.Tongue or 0) else 0
+	local post = done >= FINAL
+
+	-- after the tutorial: the nearest bugs until 250 tongue, then the Garden gate (90 s, or until you're there)
+	if post and snap then
+		if tongue < GARDEN_TONGUE then
+			wasUnder, gateSince = true, nil
+		elseif wasUnder and not gateSince then
+			gateSince = now
+			sayFor("Walk to the Garden!", 6)
+		end
+	end
+	local gatePos = if gateSince and now - gateSince < 90 then partPos(GARDEN_GATE) else nil
+	if gatePos and root and (gatePos - root.Position).Magnitude < 25 then gateSince = now - 90 end -- there: done
+	local toBugs = post and snap ~= nil and tongue < GARDEN_TONGUE
+	local toGate = post and gatePos ~= nil
+
+	local cinema = pg:FindFirstChild("CatchCinema")
+	local inCinema = cinema ~= nil and cinema:IsA("ScreenGui") and cinema.Enabled
+	local menu = openMenu()
+	local gymGui = pg:FindFirstChild("GymTraining")
+	local training = gymGui ~= nil and gymGui:IsA("ScreenGui") and gymGui.Enabled
+	local picker = pg:FindFirstChild("PortalPicker")
+	local travel = picker ~= nil and picker:IsA("ScreenGui") and picker.Enabled
+
+	declutter(snap ~= nil and done <= 1, inCinema or menu ~= nil or training)
+
+	-- the gym menu closes by itself after the tutorial's first lollipop (the Normal Player hunted for its X)
+	if closeGymAt and now >= closeGymAt then
+		closeGymAt = nil
+		if menuOpen("MenuLollipopGym") then closeMenu("MenuLollipopGym") end
+	end
+
+	local talking = now < overrideUntil and override ~= nil
+	local showBubble = root ~= nil and snap ~= nil and (not post or talking or (toBugs and now < gardenUntil))
+	if not showBubble then
 		holder.Visible = false
 		hand.Visible = false
+	end
+	if not root or not snap then
 		hideChevrons()
 		drawRing(nil, 0)
 		return
 	end
-	-- the catch cinematic owns the screen
-	local cinema = pg:FindFirstChild("CatchCinema")
-	local inCinema = cinema ~= nil and cinema.Enabled
-	holder.Visible = not inCinema
-	if holder.Visible and holder.AbsoluteSize.X > 0 and lineLabel.Text == "" then layout() end
 
-	-- the line: a short extra line first (gift ...), else this step's
+	-- the catch cinematic owns the screen. Otherwise Grandpa shows over menus and the gym screen (StudMotion and
+	-- CatchCinema.Focus switch off every other ScreenGui, the bubble and the hand included)
+	if showBubble then
+		holder.Visible = not inCinema
+		if not inCinema then
+			if not bubbleGui.Enabled then bubbleGui.Enabled = true end
+			if not pointerGui.Enabled then pointerGui.Enabled = true end
+		end
+		local dock = menu ~= nil or training or travel
+		if dock ~= wasDocked then
+			wasDocked = dock
+			docked = dock
+			layout()
+		end
+		if holder.Visible and holder.AbsoluteSize.X > 0 and lineLabel.Text == "" then layout() end
+	end
+
+	-- the gym pad (tutorial steps 5-6). Owner (2026-12-17): "Press LEAVE when finished" with the hand on LEAVE, over the
+	-- training screen, the whole time you train (the gym's own "HIT THE GREEN RING" line teaches the x2 ring)
+	local onPad = training and (done == 5 or done == 6)
+
+	-- the tour (step 7): the step the client is on = what it has seen open, never behind the server
+	local tour, tourInside = nil, nil
+	if done == FINAL - 1 then
+		local server = snap.TutorialProgress or 0
+		if server > tourSeen then tourSeen = server end
+		local nextI = math.min(tourSeen + 1, #TOUR)
+		local t = TOUR[nextI]
+		if tourSeen < #TOUR and menuOpen(t.menu) then
+			tourSeen = nextI
+			tourOpenAt[nextI] = now
+		elseif tourSeen < #TOUR and not tourButton(t) and pg:FindFirstChild(t.gui) and time() > 15 then
+			tourSeen = nextI -- that button doesn't exist here: skip that stop
+		end
+		-- send the step the server is missing, again every 0.6 s until it has it (it drops a step sent within 0.25 s)
+		if tourSeen > server and now - lastSend > 0.6 then
+			lastSend = now
+			remotes:WaitForChild("TutorialTour"):FireServer(server + 1)
+		end
+		local last = TOUR[tourSeen]
+		if last and menuOpen(last.menu) then
+			tourInside = tourSeen
+			if last.scroll and not tourScrolled[tourSeen] then
+				tourScrolled[tourSeen] = true
+				task.delay(0.35, function()
+					local list = pg.MenuShop.Fenetre.Corps:FindFirstChild("Liste")
+					local ev = list and list:FindFirstChild("ScrollTo")
+					if ev and ev:IsA("BindableEvent") then ev:Fire(last.scroll) end
+				end)
+			end
+			tourOpenAt[tourSeen] = tourOpenAt[tourSeen] or now
+			if now - tourOpenAt[tourSeen] > TOUR_OPEN_TIME then closeMenu(last.menu) end
+		else
+			if last then tourOpenAt[tourSeen] = nil end -- closed: opened again, it gets its 2 s again
+			if tourSeen < #TOUR then tour = tourSeen + 1 end
+		end
+	end
+
+	-- the line
 	local line
-	local tour = snap and tourStep(snap)
-	local gymGui = pg:FindFirstChild("GymTraining")
-	local leaveBtn = if gymGui and gymGui.Enabled then gymGui:FindFirstChild("Leave") else nil
-	local onPad = leaveBtn ~= nil and leaveBtn:IsA("GuiObject") and leaveBtn.Visible and done >= 6
-	if now < overrideUntil and override then
+	if onPad then
+		line = "Press LEAVE when finished!" -- shown the whole time you train (owner)
+	elseif talking then
 		line = override
-	elseif garden then
-		line = "Get 250 for Garden!"
-	elseif onPad then
-		line = "Now press LEAVE!"
+	elseif post then
+		line = if toGate then "Walk to the Garden!" else "Grow tongue to 250!"
+	elseif tourInside then
+		line = TOUR[tourInside].inside
+	elseif done == FINAL - 1 and menu then
+		line = "Close it!" -- some other menu (a shop ring): close it, then the tour goes on
 	elseif tour then
 		line = TOUR[tour].line
-	elseif done == 3 and #((snap and snap.Inventory) or {}) == 0 then
+	elseif done == 3 and #(snap.Inventory or {}) == 0 then
 		line = "Catch another critter!"
+	elseif done == FINAL - 1 then
+		line = "You did it, frog!"
 	else
 		line = STEP_LINES[done] or ""
 	end
-	speak(line)
+	if showBubble then speak(line) end
 	local bar = BAR_INDEX[math.min(done, FINAL)] or 7
-	if tour then bar += (tour - 1) / #TOUR end
+	if done == FINAL - 1 then bar += math.min(tourSeen, #TOUR) / #TOUR end
 	barFill.Size = UDim2.fromScale(math.clamp(bar / 7, 0, 1), 1)
-	hints.Visible = done <= 2 and not touch
+	hints.Visible = done <= 2
 
-	-- the hand: mobile YOINK on the catch steps, LEAVE on the pad, the HUD button on the tour
-	if tour and not onPad and now < overrideUntil then
-		hand.Visible = false -- Grandpa's gift lines first; the tour hand comes with the tour line
-	elseif tour and not onPad then
-		local t = TOUR[tour]
-		local btn = tourButton(t)
-		if menuOpen(t.menu) or (not btn and pg:FindFirstChild(t.gui) and time() > 15) then
-			-- opened it (or that button doesn't exist here): that tour step is done
-			if not tourSent[tour] or now - tourSent[tour] > 3 then
-				tourSent[tour] = now
-				remotes:WaitForChild("TutorialTour"):FireServer(tour)
-			end
-			hand.Visible = false
-		else
-			pointAt(btn)
-		end
+	-- the hand
+	if not showBubble or inCinema then
+		hand.Visible = false
 	elseif onPad then
-		pointAt(leaveBtn)
+		-- one pointer only: TrainingUI's own bouncing chevron over LEAVE (LeaveTip, after the first lick) wins; before
+		-- the first lick (step 5) nothing points at LEAVE, so you lick first (its TAP TO LICK! sign shows then)
+		local tip = gymGui:FindFirstChild("LeaveTip")
+		if done == 6 and not (tip and tip:IsA("GuiObject") and tip.Visible) then
+			local leave = gymGui:FindFirstChild("Leave")
+			local b = leave and leave:FindFirstChild("Bouton")
+			pointAt(if b and b:IsA("GuiObject") then b elseif leave and leave:IsA("GuiObject") then leave else nil)
+		else
+			hand.Visible = false
+		end
+	elseif talking and not post then
+		hand.Visible = false -- Grandpa's portal line first; the tour hand comes with the tour line
+	elseif done == 4 and menu == "MenuLollipopGym" then
+		-- the first lollipop you don't have yet: its BUY button
+		local list = pg.MenuLollipopGym.Fenetre:FindFirstChild("Liste", true)
+		local card = list and list:FindFirstChild("Carte_" .. ((snap.Lollipops or 0) + 1))
+		local buy = card and card:FindFirstChild("AchatArgent")
+		pointAt(if buy and buy:IsA("GuiObject") then buy else nil)
+	elseif tourInside then
+		local t = TOUR[tourInside]
+		local target = nil
+		if t.scroll then
+			local list = pg:FindFirstChild(t.menu) and pg[t.menu].Fenetre.Corps:FindFirstChild("Liste")
+			local row = list and (list:FindFirstChild(t.scroll) or list:FindFirstChild("Titre_" .. t.scroll))
+			if row and row:IsA("GuiObject") and list:IsA("GuiObject")
+				and row.AbsolutePosition.Y > list.AbsolutePosition.Y - 4
+				and row.AbsolutePosition.Y < list.AbsolutePosition.Y + list.AbsoluteSize.Y - 20 then
+				target = row
+			end
+		end
+		pointAt(target or closeButton(t.menu))
+	elseif done == FINAL - 1 and menu then
+		pointAt(closeButton(menu))
+	elseif tour then
+		pointAt(tourButton(TOUR[tour]))
 	elseif done <= 2 and touch then
 		local mobile = pg:FindFirstChild("HudMobile")
 		local btn = mobile and mobile.Enabled and mobile:FindFirstChild("Yoink", true)
@@ -671,20 +911,39 @@ RunService.Heartbeat:Connect(function()
 		hand.Visible = false
 	end
 
-	-- world guide
+	-- world guide (hidden while a menu, the Travel window or the gym owns the screen)
 	if now - lastTarget > 0.3 then -- bugs move and respawn: re-pick a few times a second
 		lastTarget = now
-		goal = if garden then partPos({ "Map", "Zone2_Garden", "Gate" }) elseif tour or onPad then nil else (snap and goalFor(done, snap))
+		ringGoal = true
+		if menu or training or travel or inCinema then
+			goal = nil
+		elseif post then
+			if toGate then
+				goal = gatePos
+			elseif toBugs then
+				goal = nearest("Bug") or nearest("Critter")
+				ringGoal = false -- no floor ring on a moving bug, the chevrons are enough
+			else
+				goal = nil
+			end
+		elseif done == FINAL - 1 or talking then
+			goal = nil
+		else
+			goal = goalFor(done, snap)
+		end
 	end
 	if goal and (goal - root.Position).Magnitude > 10 then drawChevrons(root.Position, goal, now) else hideChevrons() end
-	drawRing(goal, now)
+	drawRing(if ringGoal then goal else nil, now)
 end)
 
 ---------------------------------------------------------------- step changes
 local shownFor = -1
 local function onData(snap)
+	local before = current
 	current = snap
 	local done = math.clamp(snap.Tutorial or 0, 0, FINAL)
+	-- the tutorial's first lollipop: the gym menu closes by itself a moment later (you see the buy, then the pad)
+	if before and (before.Tutorial or 0) == 4 and done == 5 then closeGymAt = os.clock() + 0.8 end
 	local key = done * 100 + (if done == FINAL - 1 then (snap.TutorialProgress or 0) else 0)
 	if key == shownFor then return end
 	local first = shownFor == -1
@@ -694,7 +953,6 @@ local function onData(snap)
 	Sfx.Play("Unlock", 1.1, 0.5)
 	burst(done >= FINAL)
 	shake(0.35)
-	if done >= FINAL and snap.Settings and snap.Settings.PasserTuto then overrideUntil = 0 end
 end
 ClientData.Changed:Connect(onData)
 task.spawn(function() onData(ClientData.Get()) end)
@@ -702,23 +960,26 @@ task.spawn(function() onData(ClientData.Get()) end)
 ---------------------------------------------------------------- gifts, the end, free evolutions
 remotes:WaitForChild("TutorialFx").OnClientEvent:Connect(function(kind, a)
 	if kind == "Gift" then
+		-- you're in the portal: its "Where to?" window (PortalClient) shows every island and the tongue it needs.
+		-- The gift is a toast, Grandpa says what the window means for 2 s, then the tour starts.
 		burst(true)
 		shake(0.6)
 		Sfx.Play("Perfect", 1, 0.6)
-		sayFor("Gift: +" .. tostring(a) .. " Tongue!", 2.5)
-		task.delay(2.5, function() sayFor("Tongue unlocks new islands!", 3) end)
+		Notify.Push("Grandpa's gift: +" .. tostring(a) .. " Tongue!", Color3.fromRGB(255, 210, 63))
+		sayFor("Tongue opens new islands!", 2)
 	elseif kind == "Done" then
 		burst(true)
 		shake(0.6)
 		Sfx.Play("Perfect", 1, 0.6)
 		sayFor("You did it, frog!", 3)
 		gardenUntil = os.clock() + 3 + 40
-		-- the Starter Pack after the tour (it came with Grandpa's gift before the remake)
-		task.delay(8, function()
-			local pack = pg:FindFirstChild("MenuStarterPack")
-			local toggle = pack and pack:FindFirstChild("Basculer")
-			if toggle then toggle:Fire(true) end
+		-- the last tour menu (Evolve) closes by itself too (the tour loop stops at the end of the tutorial)
+		local last = TOUR[#TOUR].menu
+		task.delay(TOUR_OPEN_TIME, function()
+			if menuOpen(last) then closeMenu(last) end
 		end)
+		-- 2026-12-17: no Starter Pack popup right after the tour any more (it felt pushy); PopupsClient shows it
+		-- after ~10 minutes of play or on the next visit, when nothing else is on screen
 	elseif kind == "Frog" then
 		burst(true)
 		shake(0.6)

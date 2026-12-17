@@ -627,9 +627,62 @@ local function paintPills(snap)
 		for _, k in p.kinds do
 			-- v162j (owner: "indicate what the number at the top is"): the amount is named
 			-- v163i (owner: "get rid of the space between the 5.9b and the and"): no trailing spaces; tongue says "studs"
-			p.amounts[k].Text = Econ.Short(math.floor(snap[k] or 0)) .. (if k == "Tongue" then " studs" else "")
+			-- 2026-12-17 (Normal Player playtest): one name for one resource: "Tongue", like the HUD and Grandpa (was "studs")
+			p.amounts[k].Text = Econ.Short(math.floor(snap[k] or 0)) .. (if k == "Tongue" then " Tongue" else "")
 		end
 	end
 end
 ClientData.Changed:Connect(paintPills)
 task.spawn(function() task.wait(2); paintPills(ClientData.Get()) end)
+
+---------------------------------------------------------------- Starter Pack popup (2026-12-17 playtests)
+-- It popped 8 s after the tutorial's last menu (Kid / Normal Player: "asked for Robux before I've had one free minute"),
+-- and was lost if you were on the gym pad then (Speedrunner #8). Now it opens once per session, only when:
+--   - the tutorial is done, the pack is still on offer (72 h from your first join) and not bought,
+--   - you have played ~10 minutes since your first join (first session), or it's a later session (1 min in),
+--   - nothing else owns the screen: no menu, no catch / gym / island show (Notify holds), no Welcome Back, no
+--     training screen and no Travel window. Until then it waits (checked every 2 s), so it is never lost.
+do
+	local PACK_HOURS = 72
+	local FIRST_PLAY = 10 * 60
+	local sessionStart = os.clock()
+	local shownThisSession = false
+	local function screenFree(): boolean
+		if Notify.Held() then return false end
+		if welcomeFrame and welcomeFrame.Parent then return false end
+		for _, g in pg:GetChildren() do
+			if g:IsA("ScreenGui") and g.Enabled then
+				if g.Name == "GymTraining" or g.Name == "PortalPicker" or g.Name == "CatchCinema" then return false end
+				if string.sub(g.Name, 1, 4) == "Menu" then
+					local f = g:FindFirstChild("Fenetre")
+					if f and f:IsA("GuiObject") and f.Visible then return false end
+				end
+			end
+		end
+		return true
+	end
+	task.spawn(function()
+		while not shownThisSession do
+			task.wait(2)
+			local snap = ClientData.Get()
+			if snap and (snap.Tutorial or 0) >= 8 and not (snap.Purchases and snap.Purchases.StarterPondPack) then
+				local now = ClientData.ServerNow()
+				local first = snap.FirstJoin or now
+				local onOffer = now < first + PACK_HOURS * 3600
+				local played = os.clock() - sessionStart
+				-- joined before this session started (by more than a minute) = a later session
+				local laterSession = first < now - played - 60
+				local due = if laterSession then played >= 60 else (now - first) >= FIRST_PLAY
+				if not onOffer then break end
+				if due and screenFree() then
+					local pack = pg:FindFirstChild("MenuStarterPack")
+					local toggle = pack and pack:FindFirstChild("Basculer")
+					if toggle and toggle:IsA("BindableEvent") then
+						shownThisSession = true
+						toggle:Fire(true)
+					end
+				end
+			end
+		end
+	end)
+end

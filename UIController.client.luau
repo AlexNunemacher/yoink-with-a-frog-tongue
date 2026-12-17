@@ -122,6 +122,14 @@ local function open(name: string)
 	local m = menus[name]
 	if m then m.Toggle() end
 end
+-- 2026-12-17 (Speedrunner playtest): a HUD button toggles its menu (open -> a second press closes it), and Esc closes
+-- the open menu on PC (StudMotion.Window listens for Escape / gamepad B). Roblox's own menu takes Esc on some clients
+-- before the game sees it, so opening Roblox's menu closes ours too.
+game:GetService("GuiService").MenuOpened:Connect(function()
+	for _, m in menus do
+		if m.IsOpen then m.Close() end
+	end
+end)
 
 ---------------------------------------------------------------- HUD buttons
 local hudSounds
@@ -586,8 +594,11 @@ task.spawn(function()
 		local now = ClientData.ServerNow()
 		local packLeft = snap.FirstJoin + STARTER_PACK_HOURS * 3600 - now
 		if snap.Purchases and snap.Purchases.StarterPondPack then packLeft = 0 end -- bought: the button goes away
-		if starterBtn then starterBtn.Visible = packLeft > 0 end
-		if starterPill then starterPill.Visible = packLeft > 0 end
+		-- 2026-12-17 (Kid / Normal Player playtests): no Starter "VALUE!" countdown during the tutorial (it showed from
+		-- second 0, next to Grandpa's first words); the button and its timer come once the tutorial is done
+		local showPack = packLeft > 0 and (snap.Tutorial or 0) >= 8
+		if starterBtn then starterBtn.Visible = showPack end
+		if starterPill then starterPill.Visible = showPack end
 		pillText(starterPill, Motion.Duration(packLeft))
 		pillText(pg.MenuStarterPack.Fenetre:FindFirstChild("Minuteur"),
 			'Ends in <font color="#FFD23F">' .. Motion.Duration(packLeft) .. "</font>")
@@ -663,6 +674,9 @@ local banner = pg:WaitForChild("RewardBanner").Banniere
 local tuto = pg:WaitForChild("Tutorial")
 local tug = pg:WaitForChild("TugMeter")
 local alerts = pg:FindFirstChild("HudAlerts")
+-- 2026-12-17 (Kid playtest): HudAlerts is the Phase 1 mock-up toast ("+1 Tongue grew!"), never driven by a script, so it
+-- showed on every join before you had done anything. Real messages use Notify's banners (PopupsClient).
+if alerts then alerts:Destroy(); alerts = nil end
 
 if RunService:IsStudio() then
 	UserInputService.InputBegan:Connect(function(input, processed)
