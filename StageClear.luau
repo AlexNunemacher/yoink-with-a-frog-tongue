@@ -332,8 +332,24 @@ local function findFloor(R)
 	end
 	for _, q in { { 0, 0 }, { -9, 0 }, { -4.5, 0 }, { 0, 3 }, { 0, -3 }, { -9, 3 }, { -9, -3 }, { 4, 0 } } do
 		local p = g + look * q[1] + right * q[2]
-		local hit = R.world:Raycast(p + V3(0, 1, 0), V3(0, -2.2, 0), R.rayAny)
-		if hit and hit.Normal.Y > 0.7 and R.back[hit.Instance] then R.floor[R.back[hit.Instance]] = true end
+		local ray = RaycastParams.new()
+		local over: { Instance } = {}
+		-- a flat part is never in the way, so it stays by itself and what lies on it (a boulder, a bush) may go.
+		-- Nothing flat here (a ledge that is one mesh with its cliff): the biggest one is the floor and is kept.
+		local main: BasePart? = nil
+		for _ = 1, 8 do
+			ray.FilterDescendantsInstances = over
+			local hit = R.world:Raycast(p + V3(0, 1, 0), V3(0, -2.2, 0), ray)
+			if not hit then break end
+			table.insert(over, hit.Instance)
+			local part = R.back[hit.Instance]
+			if part and hit.Normal.Y > 0.7 then
+				local c, e = halfIn(at, part)
+				if c.Y + e.Y <= LOW then main = nil break end
+				if not main or part.Size.Magnitude > main.Size.Magnitude then main = part end
+			end
+		end
+		if main then R.floor[main] = true end
 	end
 end
 
@@ -441,7 +457,6 @@ function StageClear.Start(o)
 	R.probe.Parent = R.world
 	R.any = OverlapParams.new()
 	R.any.RespectCanCollide = false
-	R.rayAny = RaycastParams.new()
 	R.op = OverlapParams.new()
 	R.op.FilterType = Enum.RaycastFilterType.Exclude
 	R.op.FilterDescendantsInstances = R.ignore
