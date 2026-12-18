@@ -451,7 +451,7 @@ function ShopService.Start(services, remoteFolder)
 		-- 2026-12-17 playtest: a brand-new frog's first list is ShopConfig.FirstDayQuests (Bugs / Pond / Licks, ~10 min)
 		if (d.Quests == nil or (d.Quests.Day or 0) == 0) and Shop.FirstDayQuests then
 			local first = {}
-			for _, q in Shop.FirstDayQuests do table.insert(first, { Kind = q.Kind, Arg = q.Arg, Goal = q.Goal, Have = 0 }) end
+			for _, q in Shop.FirstDayQuests do table.insert(first, { Kind = q.Kind, Arg = q.Arg, Goal = q.Goal, Have = 0, First = true }) end
 			return first
 		end
 		local r = Random.new(day * 7919 + (d.FirstJoin or 0) % 100003)
@@ -532,9 +532,11 @@ function ShopService.Start(services, remoteFolder)
 		DataService.Update(player, function(d)
 			if not (d.Quests and d.Quests.List) or d.Quests.Day ~= today() then return end
 			for _, q in d.Quests.List do
-				if q.Have >= q.Goal and not q.Paid and Shop.QuestTaskRewards[q.Kind] then
+				-- 2026-12-17: the first day's list (First = true) pays fixed coins, not minutes of income (ShopConfig)
+				local rw = if Shop.QuestTaskReward then Shop.QuestTaskReward(q) else Shop.QuestTaskRewards[q.Kind]
+				if q.Have >= q.Goal and not q.Paid and rw then
 					q.Paid = true
-					table.insert(due, Shop.QuestTaskRewards[q.Kind])
+					table.insert(due, rw)
 				end
 			end
 		end)
@@ -616,7 +618,8 @@ function ShopService.Start(services, remoteFolder)
 			rollDay(player, dd)
 			local key = tostring(i)
 			if what == "Quest" then
-				reward = Shop.QuestRewards[i]
+				local firstDay = dd.Quests.List and dd.Quests.List[1] and dd.Quests.List[1].First
+				reward = (firstDay and Shop.FirstDayQuestChests and Shop.FirstDayQuestChests[i]) or Shop.QuestRewards[i]
 				if not reward then return end
 				local done = 0
 				for _, q in dd.Quests.List do if q.Have >= q.Goal then done += 1 end end
