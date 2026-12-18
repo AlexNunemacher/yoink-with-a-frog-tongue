@@ -344,29 +344,31 @@ end
 -- (popping the x2 bubbles: ~75%; Lil' Lolly is generous for the tutorial). So training is a real second way to grow
 -- (and it works while you rest), but catching (which also brings critters and coins) stays the fastest. Was Strength per lick (1 ... 5.2T) and costs 1 ... 50Qa (x12 a step).
 EconomyConfig.Lollipops = {
-	-- 2026-12-17 playtest (speedrunner: "fastest route to the Garden = stand still"): licks now pay in full only while
-	-- you tap (LickIdleShare below: AFK = 20%, no coins). Owner: keep the Garden at ~2:30 from join, so the tapping route
-	-- stays as fast as the old AFK one: same powers, Swirl Pop 900 -> 600 -> 550 (speedrun re-run: players reach the gym with ~548) so the tutorial coins (Koi + Golden Fly
-	-- ~500 + the pinned Koi's 8-12/s) buy it at the gym step. Tapping Swirl Pop = 3 tongue/s, AFK = 0.6/s.
-	{ Name = "Lil' Lolly", Cost = 1, Power = 0.5, Rarity = "Common", Blurb = "Your very first lolly!" }, -- Lily Marsh
+	-- 2026-12-17 (owner, later the same day): "remove click to lick, just have it lick at that rate all the time", "make the
+	-- first lolipop start at 1", "unlock the garden in 2 minutes". Licks are automatic at full rate again, and the pad licks
+	-- 4 times a second (LICKS_PER_SECOND 2 -> 4). Lil' Lolly +1 a lick = 4 tongue/s (was 0.5 x 2 = 1/s), Swirl Pop 1.5 =
+	-- 6/s (was 3/s), Jawbreaker 4 -> 2.5 = 10/s (was 8/s); Mega Sucker and up are halved, so their tongue a second is what
+	-- it was. Coins a lick = Cost / 3600 (was / 1800), so coins a second stay the same too (at least 1 a lick).
+	-- Swirl Pop 900 -> 600 -> 550 (speedrun re-run: players reach the gym with ~548).
+	{ Name = "Lil' Lolly", Cost = 1, Power = 1, Rarity = "Common", Blurb = "Your very first lolly!" }, -- Lily Marsh
 	{ Name = "Swirl Pop", Cost = 550, Power = 1.5, Rarity = "Uncommon", Blurb = "Swirly and stretchy." }, -- Garden
-	{ Name = "Jawbreaker", Cost = 30_000, Power = 4, Rarity = "Rare", Blurb = "Crunchy power." }, -- Farm
-	{ Name = "Mega Sucker", Cost = 120_000, Power = 12, Rarity = "Epic", Blurb = "Bigger than your head." }, -- Jungle
-	{ Name = "Rainbow Whirl", Cost = 1_300_000, Power = 40, Rarity = "Legendary", Blurb = "So many colors." }, -- Safari
-	{ Name = "Cosmic Candy", Cost = 10_000_000, Power = 120, Rarity = "Mythic", Blurb = "Tastes like stars." }, -- Arctic
+	{ Name = "Jawbreaker", Cost = 30_000, Power = 2.5, Rarity = "Rare", Blurb = "Crunchy power." }, -- Farm
+	{ Name = "Mega Sucker", Cost = 120_000, Power = 6, Rarity = "Epic", Blurb = "Bigger than your head." }, -- Jungle
+	{ Name = "Rainbow Whirl", Cost = 1_300_000, Power = 20, Rarity = "Legendary", Blurb = "So many colors." }, -- Safari
+	{ Name = "Cosmic Candy", Cost = 10_000_000, Power = 60, Rarity = "Mythic", Blurb = "Tastes like stars." }, -- Arctic
 	-- v157 (owner: "coins can buy a better lollipop to lick in the gym and make more coins"): 4 more, for the
 	-- late game, and every lick now also pays coins (LollipopCoins)
-	{ Name = "Galaxy Gobstopper", Cost = 120_000_000, Power = 400, Rarity = "Mythic", Blurb = "A whole galaxy, jawbreaker-hard." }, -- Desert
-	{ Name = "Sunburst Swirl", Cost = 1_400_000_000, Power = 1_200, Rarity = "Mythic", Blurb = "Licks like sunshine." }, -- Haunted
-	{ Name = "Dragon Drop", Cost = 5_000_000_000, Power = 3_800, Rarity = "Mythic", Blurb = "Spicy. Very spicy." }, -- Reef
-	{ Name = "Infinity Lolly", Cost = 32_000_000_000, Power = 11_000, Rarity = "Mythic", Blurb = "It never runs out." }, -- Dino
+	{ Name = "Galaxy Gobstopper", Cost = 120_000_000, Power = 200, Rarity = "Mythic", Blurb = "A whole galaxy, jawbreaker-hard." }, -- Desert
+	{ Name = "Sunburst Swirl", Cost = 1_400_000_000, Power = 600, Rarity = "Mythic", Blurb = "Licks like sunshine." }, -- Haunted
+	{ Name = "Dragon Drop", Cost = 5_000_000_000, Power = 1_900, Rarity = "Mythic", Blurb = "Spicy. Very spicy." }, -- Reef
+	{ Name = "Infinity Lolly", Cost = 32_000_000_000, Power = 5_500, Rarity = "Mythic", Blurb = "It never runs out." }, -- Dino
 	-- v159 (owner: "add more items to shops to correspond with the new amount of total things"): 5 more for the
 	-- 9 new islands
-	{ Name = "Spooky Swirl", Cost = 170_000_000_000, Power = 35_000, Rarity = "Mythic", Blurb = "Glows in the dark. Boo!" }, -- Circus
-	{ Name = "Coral Crunch", Cost = 1_300_000_000_000, Power = 100_000, Rarity = "Mythic", Blurb = "Salty-sweet, from the deep." }, -- Forge
-	{ Name = "Dino Jawbuster", Cost = 7_000_000_000_000, Power = 300_000, Rarity = "Mythic", Blurb = "Fossil-hard. Roar-tough." }, -- Sakura
-	{ Name = "Nebula Whirlpop", Cost = 44_000_000_000_000, Power = 950_000, Rarity = "Mythic", Blurb = "Swirls like a star cloud." }, -- Nebula
-	{ Name = "Halo Lolly", Cost = 130_000_000_000_000, Power = 2_800_000, Rarity = "Mythic", Blurb = "The sweetest thing in the sky." }, -- Celestial Kingdom
+	{ Name = "Spooky Swirl", Cost = 170_000_000_000, Power = 17_500, Rarity = "Mythic", Blurb = "Glows in the dark. Boo!" }, -- Circus
+	{ Name = "Coral Crunch", Cost = 1_300_000_000_000, Power = 50_000, Rarity = "Mythic", Blurb = "Salty-sweet, from the deep." }, -- Forge
+	{ Name = "Dino Jawbuster", Cost = 7_000_000_000_000, Power = 150_000, Rarity = "Mythic", Blurb = "Fossil-hard. Roar-tough." }, -- Sakura
+	{ Name = "Nebula Whirlpop", Cost = 44_000_000_000_000, Power = 475_000, Rarity = "Mythic", Blurb = "Swirls like a star cloud." }, -- Nebula
+	{ Name = "Halo Lolly", Cost = 130_000_000_000_000, Power = 1_400_000, Rarity = "Mythic", Blurb = "The sweetest thing in the sky." }, -- Celestial Kingdom
 }
 -- tongue one lick gives with lollipop `index` (before the evolution / pass / bubble multipliers)
 function EconomyConfig.LollipopTongue(index: number?): number
@@ -402,18 +404,15 @@ EconomyConfig.LollipopLooks = {
 	{ Shape = "Disc", A = rgb(200, 40, 200), B = rgb(60, 100, 255), C = rgb(255, 200, 255), Neon = true, Dots = rgb(255, 255, 255) }, -- Nebula Whirlpop
 	{ Shape = "Halo", A = rgb(255, 215, 80), B = rgb(255, 255, 240), C = rgb(255, 250, 200), Neon = true }, -- Halo Lolly
 }
--- coins per lick: about 1/1800 of what the lollipop cost, so licking pays it back in ~15 minutes on the pad
+-- coins per lick: about 1/3600 of what the lollipop cost (4 licks a second), so licking pays it back in ~15 minutes on the pad
 function EconomyConfig.LollipopCoins(index: number?): number
 	local l = EconomyConfig.Lollipops[index or 0]
-	return if l then math.max(1, math.floor(l.Cost / 1800)) else 0
+	return if l then math.max(1, math.floor(l.Cost / 3600)) else 0
 end
 -- buy them in order; you always lick with the best one you own. Licking = standing on the gym pad.
-EconomyConfig.LICKS_PER_SECOND = 2
--- 2026-12-17 playtest fix (AFK licking beat playing): the pad still licks twice a second, but a lick pays in full only
--- if you tapped / clicked / pressed in the last LickActiveWindow s (TrainingUI sends Train("Lick") on each tap). Standing
--- still pays LickIdleShare of the tongue and no coins, so yoinking (or tapping on the pad) always beats going AFK.
-EconomyConfig.LickActiveWindow = 1.25
-EconomyConfig.LickIdleShare = 0.2
+EconomyConfig.LICKS_PER_SECOND = 4 -- 2026-12-17 (owner): 2 -> 4, licks are automatic again (no tapping needed)
+-- (LickActiveWindow / LickIdleShare, the "tap to lick" rule from earlier on 2026-12-17, are gone: owner "remove click to
+-- lick, just have it lick at that rate all the time")
 -- 2026-12-15 (owner: "you have to use the clicking at a perfect time mechanic to get the 2 times stat buffs while you're
 -- licking the Lollipop"): the x2 Tongue no longer comes from free bubbles. While you lick, the SERVER starts a timing ring
 -- over the lollipop every EveryMin..EveryMax s (the Perfect Yoink / grapple ring look: shrinks 1.8x -> 0.9x over Time s).
