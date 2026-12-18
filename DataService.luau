@@ -24,6 +24,13 @@ local RunService = game:GetService("RunService")
 local Template = require(script:WaitForChild("Template"))
 local Econ = require(game:GetService("ReplicatedStorage"):WaitForChild("EconomyConfig")) -- 2026-12-15: Belly Size refund
 local YoinkConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("YoinkConfig")) -- 2026-12-16: decor refund
+-- 2026-12-17: AnalyticsService logging (coins, evolutions, island unlocks). If it is missing or fails, nothing changes here.
+local Analytics
+do
+	local m = script.Parent:FindFirstChild("Analytics")
+	local ok, a = pcall(function() return m and require(m) end)
+	Analytics = if ok then a else nil
+end
 
 local STORE_NAME = "PlayerData_v1"
 local AUTOSAVE_EVERY = 60 -- seconds; also refreshes the lock
@@ -240,7 +247,8 @@ end
 
 -- applies fn(data) and replicates it. If fn errors, the data goes back to how it was and the error is raised again
 -- (callers that pcall, like ShopService's receipts, still see it fail).
-function DataService.Update(player, fn)
+-- why (optional, 2026-12-17): the reason for a coin change, for Analytics ("PondIncome" or { "TongueSkin", "Lava" }).
+function DataService.Update(player, fn, why)
 	local p = profiles[player]
 	if not p then return false end
 	local copies = {}
@@ -252,6 +260,12 @@ function DataService.Update(player, fn)
 		error(err, 0)
 	end
 	replicate(player, p.Data)
+	local d = p.Data
+	if Analytics and (d.Coins ~= saved.Coins or d.Tongue ~= saved.Tongue or d.Evolution ~= saved.Evolution) then
+		local caller = if why == nil or d.Tongue ~= saved.Tongue then debug.info(2, "s") else nil
+		local aok, aerr = pcall(Analytics.Changed, player, d, saved, why, caller)
+		if not aok then warn("[DataService] analytics: " .. tostring(aerr)) end
+	end
 	return true
 end
 
@@ -263,7 +277,9 @@ function DataService.Transaction(player, fn): (boolean, any)
 	if not p then return false, "no data" end
 	local copies = {}
 	local saved = restorePoint(p.Data, true, copies)
+	if Analytics then Analytics.Hold(player) end -- coin events wait: sent only if the transaction succeeds
 	local ok, err = pcall(fn, p.Data)
+	if Analytics then pcall(Analytics.Release, player, ok) end
 	if not ok then
 		if profiles[player] == p then
 			warn("[DataService] a transaction failed and was undone: " .. tostring(err))

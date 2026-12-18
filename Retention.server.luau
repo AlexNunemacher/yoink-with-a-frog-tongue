@@ -70,7 +70,7 @@ OfflineDouble.OnServerInvoke = function(player)
 	if os.time() < p.readyAt then return false, "Almost ready!" end
 	if not DataService.Get(player) then return false, "Try again" end
 	p.claimed = true
-	DataService.Update(player, function(d) d.Coins += p.amount end)
+	DataService.Update(player, function(d) d.Coins += p.amount end, "OfflineX2")
 	player:SetAttribute("OfflineX2", nil)
 	player:SetAttribute("OfflineX2At", nil)
 	rain(player, "AWAY COINS X2!")
@@ -96,7 +96,7 @@ StarterSet.OnServerInvoke = function(player)
 		d.Coins += STARTER_REWARD.Coins
 		d.Items = d.Items or {}
 		d.Items.LuckyYoinks = (d.Items.LuckyYoinks or 0) + STARTER_REWARD.Lucky
-	end)
+	end, "StarterSet")
 	player:SetAttribute("StarterSetClaimed", true)
 	rain(player, "MARSH SET DONE!")
 	return true, ("+%s coins, +%d Lucky Yoink!"):format(Econ.Short(STARTER_REWARD.Coins), STARTER_REWARD.Lucky)
@@ -136,7 +136,7 @@ if RunService:IsStudio() then
 			warn("[Retention] DevOffline: income is 0, nothing earned")
 			return
 		end
-		DataService.Update(player, function(d) d.Coins += earned end)
+		DataService.Update(player, function(d) d.Coins += earned end, "Offline")
 		pending[player] = nil
 		player:SetAttribute("OfflineAway", away)
 		player:SetAttribute("OfflineEarned", earned)

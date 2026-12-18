@@ -304,7 +304,7 @@ RedeemCode.OnServerInvoke = function(player, code)
 	DataService.Update(player, function(d)
 		d.Codes[code] = true
 		entry.Give(d)
-	end)
+	end, { "Code", code })
 	return true, "Redeemed: " .. entry.Text
 end
 
@@ -324,7 +324,7 @@ DexClaim.OnServerInvoke = function(player, zone)
 		d.DexClaimed[tostring(zone)] = true
 		d.Coins += r.Coins
 		d.Tongue += r.Tongue
-	end)
+	end, { "DexSet", "DexSet " .. zone })
 	local rain = remotes:FindFirstChild("LuckyRain")
 	if rain then rain:FireClient(player, "SET REWARD CLAIMED!") end
 	return true, ("+%s coins, +%s tongue! Title: %s"):format(Econ.Short(r.Coins), Econ.Short(r.Tongue), r.Title)

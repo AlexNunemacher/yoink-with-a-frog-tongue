@@ -477,7 +477,7 @@ local function buySlots(player, pond)
 	DataService.Update(player, function(d)
 		d.Coins -= cost
 		d.Pond.Slots = math.min(d.Pond.Slots + P.SLOTS_PER_UPGRADE, P.MAX_SLOTS)
-	end)
+	end, "PondSlots")
 	notice(player, ("Pond slots: %d!"):format(data.Pond.Slots))
 	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, 0, 0, "Upgrade") end
 	PondLooks.Apply(pond, sizeIndex(data), data.Pond.Slots, true) -- a new lily flower pops up
@@ -496,7 +496,7 @@ local function buySize(player, pond)
 	DataService.Update(player, function(d)
 		d.Coins -= nextSize.Cost
 		d.Pond.Size = nextSize.Name
-	end)
+	end, { "PondSize", nextSize.Name })
 	notice(player, ("Your pond is now a %s! Up to %d slots."):format(nextSize.Name, nextSize.MaxSlots))
 	if remotes:FindFirstChild("PondFx") then remotes.PondFx:FireClient(player, 0, 0, "Upgrade") end
 	PondLooks.Apply(pond, sizeIndex(data), data.Pond.Slots, true) -- it grows, the rim gets fancier, splash!
@@ -657,7 +657,7 @@ local function onCritterAction(player, action, id)
 				end
 			end
 			d.Coins += coins
-		end)
+		end, "Sell")
 		if wasHeld then updateHeld(player) end
 		if n == 0 then return false, "Nothing to sell (favorites are kept)" end
 		return true, ("Sold %d for %s coins"):format(n, Econ.Short(coins))
@@ -677,7 +677,7 @@ local function onCritterAction(player, action, id)
 			table.remove(list, i)
 			d.Coins += value
 			if wasHeld then d.Held = "" end
-		end)
+		end, "Sell")
 		if wasHeld then updateHeld(player) end
 		if list == data.Pond.Critters then refresh(player) end
 		return true, ("Sold %s for %s coins"):format(c.Name, Econ.Short(value))
@@ -704,7 +704,7 @@ local function onReady(player, pond)
 		if earned > 0 then d.Coins += earned end
 		-- old saves (before Phase 5) used the size name "Lily"
 		if P.Sizes[sizeIndex(d)].Name ~= d.Pond.Size then d.Pond.Size = P.Sizes[1].Name end
-	end)
+	end, "Offline")
 	if earned > 0 then
 		-- PopupsClient shows the Welcome Back window (purple header, amount, time away, CLAIM)
 		player:SetAttribute("OfflineAway", away)
@@ -825,7 +825,7 @@ function PondService.Start(services, remoteFolder)
 						DataService.Update(plr, function(d)
 							d.Coins += income
 							d.LastSeen = now
-						end)
+						end, "PondIncome")
 						if income > 0 then updateBillboard(pond, plr, data) end
 						updateSigns(pond, data)
 					end

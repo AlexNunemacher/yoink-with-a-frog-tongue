@@ -39,6 +39,18 @@ local shopList = pg:WaitForChild("MenuShop"):WaitForChild("Fenetre"):WaitForChil
 local packWin = pg:WaitForChild("MenuStarterPack"):WaitForChild("Fenetre")
 local oddsWin = pg:WaitForChild("MenuOdds"):WaitForChild("Fenetre")
 
+-- 2026-12-17 (analytics): the server logs Robux shop funnel step 1 "Opened Shop" when the shop or the Starter Pack
+-- window opens (Analytics.luau; steps 2-4 are logged by ShopService)
+task.spawn(function()
+	local funnel = remotes:WaitForChild("ShopFunnel", 30)
+	if not funnel then return end
+	for win, from in { [shopList.Parent.Parent] = "Shop", [packWin] = "StarterPack" } do
+		win:GetPropertyChangedSignal("Visible"):Connect(function()
+			if win.Visible then funnel:FireServer("Open", from) end
+		end)
+	end
+end)
+
 local function setText(label: Instance?, text: string)
 	if label and (label:IsA("TextLabel") or label:IsA("TextButton")) then
 		label.RichText = true

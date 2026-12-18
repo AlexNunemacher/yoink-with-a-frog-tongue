@@ -1097,7 +1097,7 @@ local function endTug(player, won)
 				d.BestCatchName = (if catch.Mutation then catch.Mutation .. " " else "") .. (catch.Size or "") .. " " .. kind
 			end
 			advanceTutorial(d, "Critter")
-		end)
+		end, "FirstKoi")
 		if full then catch = { Full = true } end
 		if catch and not full then questProgress(player, "Critter", catch) end
 		if usedLucky and catch then
@@ -1179,7 +1179,7 @@ function catchBug(player, target, auto)
 			d.Coins += FIRST_LUCK_COINS
 		end
 		advanceTutorial(d, "Bug")
-	end)
+	end, "GoldenFly")
 	if firstLuck then
 		task.delay(0.8, luckyRain, player, "GOLDEN FLY! +" .. FIRST_LUCK_COINS .. " COINS")
 	end
@@ -1215,7 +1215,7 @@ function useItem(player, kind)
 	elseif kind == "CoinBag" then
 		local data = DataService.Get(player)
 		local coins = math.max(Config.COIN_BAG_MIN, math.floor(Econ.Income(data) * info.Seconds))
-		DataService.Update(player, function(d) d.Coins += coins end)
+		DataService.Update(player, function(d) d.Coins += coins end, "CoinBag")
 		return "💰 +" .. Econ.Short(coins) .. " coins", info.Color
 	end
 	return info.Emoji .. " " .. info.Display .. "!", info.Color

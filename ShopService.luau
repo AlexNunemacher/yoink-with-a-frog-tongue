@@ -27,6 +27,17 @@ local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 
+-- 2026-12-17: AnalyticsService (Robux shop funnel; coin reasons go through DataService.Update's 3rd argument)
+local Analytics
+do
+	local m = script.Parent:FindFirstChild("Analytics")
+	local ok, a = pcall(function() return m and require(m) end)
+	Analytics = if ok then a else nil
+end
+local function funnel(player, step: number, key: string, onlyIfOpen: boolean?)
+	if Analytics then pcall(Analytics.ShopStep, player, step, key, onlyIfOpen) end
+end
+
 local ShopService = {}
 local DataService, remotes, YoinkService
 local rng = Random.new()
@@ -170,7 +181,8 @@ local function dressFrog(player)
 	f.Parent = char
 end
 
-local function giveLine(player, line, lines)
+-- why: where it came from, for Analytics' coin events ("Daily", { "RobuxPack", key }, ...)
+local function giveLine(player, line, lines, why)
 	if line.Kind == "Pass" then
 		DataService.Update(player, function(d) d.Gamepasses[line.Pass] = true end)
 		table.insert(lines, "✅ " .. Shop.Passes[line.Pass].Name .. " (forever!)")
@@ -181,7 +193,7 @@ local function giveLine(player, line, lines)
 		for _ = 1, line.N do table.insert(lines, "🫙 " .. openJar(player, line.Jar)) end
 	elseif line.Kind == "CoinPack" then
 		local coins = Econ.CoinPackAmount(Econ.Shop.CoinPacks[line.Pack], Econ.Income(DataService.Get(player)))
-		DataService.Update(player, function(d) d.Coins += coins end)
+		DataService.Update(player, function(d) d.Coins += coins end, why)
 		table.insert(lines, "💰 +" .. Econ.Short(coins) .. " coins")
 	elseif line.Kind == "StrengthPack" then -- v161c; 2026-12-15: Strength removed, these packs (hidden) give tongue
 		local n = Shop.PackAmount(line, DataService.Get(player))
@@ -210,7 +222,7 @@ local function giveLine(player, line, lines)
 		table.insert(lines, "🦟 Fly Swarm: x2 tongue for the whole server (" .. math.floor(line.Seconds / 60) .. " min)")
 	elseif line.Kind == "IncomeCoins" then
 		local coins = math.max(line.Min or 0, math.floor(Econ.Income(DataService.Get(player)) * 60 * line.Minutes))
-		DataService.Update(player, function(d) d.Coins += coins end)
+		DataService.Update(player, function(d) d.Coins += coins end, why)
 		table.insert(lines, "💰 +" .. Econ.Short(coins) .. " coins")
 	elseif line.Kind == "Skin" then
 		DataService.Update(player, function(d)
@@ -242,13 +254,14 @@ local function grant(player, key: string, receiptId: string?)
 	local p = Shop.Products[key]
 	local lines = {}
 	local ok, err = DataService.Transaction(player, function()
-		for _, line in p.Contents do giveLine(player, line, lines) end
+		for _, line in p.Contents do giveLine(player, line, lines, { "RobuxPack", key }) end
 		DataService.Update(player, function(d)
 			d.Purchases[key] = (d.Purchases[key] or 0) + 1
 			recordReceipt(d, receiptId)
 		end)
 	end)
 	if not ok then error(err, 0) end
+	funnel(player, 4, key, true)
 	setSkin(player, DataService.Get(player))
 	remotes.ShopFx:FireClient(player, key, lines)
 	return lines
@@ -266,10 +279,11 @@ local function grantGift(buyer, target, key: string, receiptId: string?)
 	-- 2026-12-17: the friend gets every line first (all or nothing), then the receipt goes on the buyer
 	local lines = {}
 	local ok, err = DataService.Transaction(target, function()
-		for _, line in p.Contents do giveLine(target, line, lines) end
+		for _, line in p.Contents do giveLine(target, line, lines, { "RobuxPack", key }) end
 	end)
 	if not ok then error(err, 0) end
 	DataService.Update(buyer, function(d) recordReceipt(d, receiptId) end)
+	funnel(buyer, 4, key, true)
 	setSkin(target, DataService.Get(target))
 	table.insert(lines, 1, "🎁 A gift from " .. buyer.DisplayName .. "!")
 	remotes.ShopFx:FireClient(target, key, lines)
@@ -281,6 +295,7 @@ ShopService.GiftTargetOf = giftTargetOf
 
 local function givePass(player, key: string)
 	DataService.Update(player, function(d) d.Gamepasses[key] = true end)
+	funnel(player, 4, key, true)
 	setSkin(player, DataService.Get(player))
 	remotes.ShopFx:FireClient(player, key, { "✅ " .. Shop.Passes[key].Name .. " (forever!)" })
 end
@@ -320,6 +335,7 @@ local function onBuy(player, key)
 	if not d then return false, "Still loading..." end
 	local pass, product = Shop.Passes[key], Shop.Products[key]
 	if not (pass or product) then return false, "" end
+	funnel(player, 2, key)
 	if isRandomItem(key) and isRandomRestricted(player) then return false, "Sorry, this one isn't sold in your country." end
 	local giftTo = giftTargetOf(player)
 	if giftTo and (pass or product.Once) then
@@ -330,6 +346,7 @@ local function onBuy(player, key)
 		if pass.OffSale then return false, "That one isn't sold any more." end -- 2026-12-15: Big Belly (belly removed)
 		if pass.Id > 0 then
 			MarketplaceService:PromptGamePassPurchase(player, pass.Id)
+			funnel(player, 3, key)
 			return true, "prompt"
 		end
 	else
@@ -340,6 +357,7 @@ local function onBuy(player, key)
 		end
 		if product.Id > 0 then
 			MarketplaceService:PromptProductPurchase(player, product.Id)
+			funnel(player, 3, key)
 			return true, "prompt"
 		end
 	end
@@ -414,6 +432,7 @@ function ShopService.Start(services, remoteFolder)
 	remotes = remoteFolder
 	YoinkService = require(ServerScriptService.Services:WaitForChild("YoinkService"))
 	remotes:WaitForChild("Buy").OnServerInvoke = onBuy
+	if Analytics then pcall(Analytics.Start, remotes) end -- Remotes.ShopFunnel, minute sums, Studio counts
 
 	-- Daily Lily Pads (MenuDaily, DailyClient): claim today's pad
 	local dailyRemote = remotes:FindFirstChild("ClaimDaily") or Instance.new("RemoteFunction")
@@ -436,7 +455,7 @@ function ShopService.Start(services, remoteFolder)
 			dd.Daily.LastClaim = now
 		end)
 		local lines = {}
-		for _, line in (Shop.DailyPad(streak)).Contents do giveLine(player, line, lines) end -- v163h: grows every week
+		for _, line in (Shop.DailyPad(streak)).Contents do giveLine(player, line, lines, { "Daily", "Daily " .. day }) end -- v163h: grows every week
 		setSkin(player, DataService.Get(player))
 		remotes.ShopFx:FireClient(player, "Daily", lines)
 		return true, day
@@ -543,7 +562,7 @@ function ShopService.Start(services, remoteFolder)
 		if #due == 0 then return end
 		local lines = {}
 		for _, reward in due do
-			for _, line in reward.Contents do giveLine(player, line, lines) end
+			for _, line in reward.Contents do giveLine(player, line, lines, "Quest") end
 		end
 		-- 2026-12-15 UI audit: one reward banner titled "Quest Complete!" (was the "Daily Reward" box + a second
 		-- yellow text banner repeating the same rewards)
@@ -636,7 +655,8 @@ function ShopService.Start(services, remoteFolder)
 		end)
 		if not reward then return false, msg or "" end
 		local lines = {}
-		for _, line in reward.Contents do giveLine(player, line, lines) end
+		local why = if what == "Quest" then { "QuestChest", "QuestChest " .. i } else { "Playtime", "Playtime " .. i }
+		for _, line in reward.Contents do giveLine(player, line, lines, why) end
 		-- 2026-12-15 UI audit: the reward banner is titled by where it came from (was always "Daily Reward")
 		remotes.ShopFx:FireClient(player, if what == "Quest" then "Quest" else "Playtime", lines)
 		return true
@@ -672,7 +692,7 @@ function ShopService.Start(services, remoteFolder)
 			if dd.Skin ~= "" then dd.OwnedSkins[dd.Skin] = true end
 			dd.OwnedSkins[name] = true
 			dd.Skin = wear
-		end)
+		end, { "TongueSkin", name })
 		setSkin(player, DataService.Get(player))
 		return true, "✨ New tongue: " .. s.Display .. "!"
 	end
@@ -696,7 +716,7 @@ function ShopService.Start(services, remoteFolder)
 		DataService.Update(player, function(dd)
 			dd.Coins -= cost
 			dd.TongueLevel = nextLevel
-		end)
+		end, "TongueLevel")
 		return true, "⬆ " .. Econ.TongueLevelName(nextLevel) .. "! Faster tugs, longer reach, more luck"
 	end
 	Players.PlayerRemoving:Connect(function(p) lastUp[p] = nil end)
@@ -726,7 +746,7 @@ function ShopService.Start(services, remoteFolder)
 			dd.OwnedFrogSkins = dd.OwnedFrogSkins or {}
 			dd.OwnedFrogSkins[name] = true
 			dd.FrogSkin = wear
-		end)
+		end, { "FrogSkin", name })
 		setSkin(player, DataService.Get(player))
 		return true, "✨ New frog skin: " .. s.Display .. "!"
 	end
@@ -760,7 +780,7 @@ function ShopService.Start(services, remoteFolder)
 		if not (item and d) then return false, "" end
 		local price = Econ.WagonPrice(item.Key, Econ.Income(d))
 		if d.Coins < price then return false, ("Need %s coins (you have %s)"):format(Econ.Short(price), Econ.Short(d.Coins)) end
-		DataService.Update(player, function(dd) dd.Coins -= price end)
+		DataService.Update(player, function(dd) dd.Coins -= price end, { "Wagon", tostring(item.Key) })
 		YoinkService.WagonBuff(player, item)
 		return true, item.Emoji .. " " .. item.Name .. "! " .. item.Text:gsub("\n", " ")
 	end
@@ -789,7 +809,7 @@ function ShopService.Start(services, remoteFolder)
 		if d.FreeChestClaimed then return false, "You already opened the Free Chest!" end
 		DataService.Update(player, function(x) x.FreeChestClaimed = true end)
 		local lines = {}
-		for _, line in Shop.FreeChest do giveLine(player, line, lines) end
+		for _, line in Shop.FreeChest do giveLine(player, line, lines, "FreeChest") end
 		remotes.ShopFx:FireClient(player, "FreeChest", lines)
 		return true
 	end
