@@ -728,6 +728,7 @@ end
 local tourSeen = 0 -- tour steps whose menu this client has seen open (the server's TutorialProgress can lag behind)
 local tourOpenAt = {} -- [index] = os.clock() that tour menu was first seen open
 local tourScrolled = {}
+local otherOpenAt = {} -- [menu name] = os.clock() a menu that isn't the tour's stop was seen open during the tour
 local lastSend = 0
 local closeGymAt = nil -- the gym menu closes by itself after the tutorial's first lollipop
 local lastTarget, goal, ringGoal = 0, nil, false
@@ -838,6 +839,14 @@ RunService.Heartbeat:Connect(function()
 			if last then tourOpenAt[tourSeen] = nil end -- closed: opened again, it gets its 2 s again
 			if tourSeen < #TOUR then tour = tourSeen + 1 end
 		end
+		-- a menu out of order (a fast click landed on another HUD button, a shop ring): it closes by itself after 2 s too
+		if menu and menu ~= (last and last.menu) then
+			otherOpenAt[menu] = otherOpenAt[menu] or now
+			if now - otherOpenAt[menu] > TOUR_OPEN_TIME then closeMenu(menu) end
+		end
+		for name in otherOpenAt do
+			if name ~= menu then otherOpenAt[name] = nil end
+		end
 	end
 
 	-- the line
@@ -858,6 +867,8 @@ RunService.Heartbeat:Connect(function()
 		line = "Catch another critter!"
 	elseif done == FINAL - 1 then
 		line = "You did it, frog!"
+	elseif done == 6 and travel then
+		line = "Tongue opens new islands!" -- in the portal (its window is open): no "Walk to the portal!" flash before the gift
 	else
 		line = STEP_LINES[done] or ""
 	end
@@ -957,6 +968,32 @@ local function onData(snap)
 	burst(done >= FINAL)
 	shake(0.35)
 end
+---------------------------------------------------------------- tour: one click per menu (Speedrunner re-run)
+-- While a menu is open during the tour the HUD is hidden, so a fast clicker's next click did nothing (or opened the
+-- wrong button right after the close). Now any click / tap while a menu is open (0.35 s after it opened, so the opening
+-- click doesn't count): the tour's menu jumps straight to the next tour menu (StudMotion closes the current one), and
+-- the last one or an out-of-order menu just closes.
+UserInputService.InputBegan:Connect(function(input)
+	local kind = input.UserInputType
+	if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then return end
+	local snap = current
+	if not snap or (snap.Tutorial or 0) ~= FINAL - 1 then return end
+	local menu = openMenu()
+	if not menu then return end
+	local now = os.clock()
+	local last = TOUR[tourSeen]
+	if last and menu == last.menu then
+		if now - (tourOpenAt[tourSeen] or now) < 0.35 then return end
+		local nxt = TOUR[tourSeen + 1]
+		local g = nxt and pg:FindFirstChild(nxt.menu)
+		local t = g and g:FindFirstChild("Basculer")
+		if t and t:IsA("BindableEvent") then t:Fire(true) else closeMenu(menu) end
+	else
+		if now - (otherOpenAt[menu] or now) < 0.35 then return end
+		closeMenu(menu)
+	end
+end)
+
 ClientData.Changed:Connect(onData)
 task.spawn(function() onData(ClientData.Get()) end)
 
