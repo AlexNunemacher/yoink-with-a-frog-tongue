@@ -11,7 +11,8 @@
 	  5 -> 6  Lick to train           TrainingService
 	  6 -> 7  Unlock new islands      here: walk into the Travel Portal (Map.Hub.TravelPortal) -> +25 tongue gift.
 	                                  Grandpa Toad's ring also finishes it (players who were on the old "Visit Grandpa")
-	  7 -> 8  Feature tour            here: TutorialTour remote, the client sends the index of each menu you opened
+	  7 -> 8  Open Evolve             here: TutorialTour remote, the client sends the index of each menu you opened
+	                                  (2026-12-17 owner: only the Evolve menu now; was a 6-menu feature tour)
 	                                  (TutorialProgress = tour steps done, TOUR_STEPS of them). Was "reach 250 tongue".
 	Also here:
 	  - Tadpoles become Frogs for free at 100 👅 (Super Hop), with confetti (TutorialFx "Frog")
@@ -33,13 +34,14 @@ local DataService, remotes
 
 TutorialService.FINAL = 8
 TutorialService.GIFT_TONGUE = 25 -- Grandpa Toad's gift when you find the portal (step 7)
-TutorialService.TOUR_STEPS = 6 -- Critters, Frogedex, Daily, Quests, Shop, Evolve (TutorialClient TOUR, same order)
+TutorialService.TOUR_STEPS = 1 -- Evolve (TutorialClient TOUR). 2026-12-17 (owner: "dont show ever menu in the tutorial,
+-- just the evolve one"): was 6 (Critters, Frogedex, Daily, Quests, Shop, Evolve)
 TutorialService.PORTAL_RADIUS = 7 -- studs from the Travel Portal's centre (flat) that count as "at the portal".
 -- 2026-12-17: 14 -> 7, so the gift comes when you are IN the portal and its "Where to?" window (PortalClient, 9 studs
 -- from the glow) is open: Grandpa explains the island list while you look at it (TutorialClient)
 local STEP_NAMES = {
 	"Catch the Epic Koi", "Yoink a bug", "(skipped)", "Place it in your pond",
-	"Buy a lollipop", "Lick to train", "Find the portal", "Feature tour",
+	"Buy a lollipop", "Lick to train", "Find the portal", "Open Evolve",
 }
 
 ---------------------------------------------------------------- analytics (onboarding funnel)
@@ -78,8 +80,8 @@ local function check(player)
 	logProgress(player, d)
 
 	-- the tour counts its own steps in TutorialProgress. A save from the old tutorial ("reach 250 tongue" kept the
-	-- tongue there) starts the tour from the top.
-	if d.Tutorial == TutorialService.FINAL - 1 and (d.TutorialProgress or 0) > TutorialService.TOUR_STEPS then
+	-- tongue there) or from the 6-stop tour (1-5 stops done) starts the tour from the top: Evolve
+	if d.Tutorial == TutorialService.FINAL - 1 and (d.TutorialProgress or 0) >= TutorialService.TOUR_STEPS then
 		DataService.Update(player, function(dd) dd.TutorialProgress = 0 end)
 	end
 

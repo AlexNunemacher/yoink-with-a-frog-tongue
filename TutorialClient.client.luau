@@ -21,7 +21,7 @@
 	  - the hand is placed in screen pixels (its gui has no inset; the target gui's inset is added), so it sits on
 	    YOINK on phones (it was ~60 px too high: the Roblox top bar inset)
 	  - tour: open the menu (the step counts), the hand moves to its X ("Close it!"), the menu closes by itself after
-	    2 s, the hand goes to the next HUD button: 6 menus in 6 clicks. The client resends the step until the server
+	    2 s (or on a click). Since the owner's 2026-12-17 change only Evolve is shown, 1 menu in 1 click. The client resends the step until the server
 	    has it (TutorialService drops a step sent within 0.25 s of the last one)
 	  - gym: the hand on the first BUY, the menu closes after the buy; on the pad (owner) "Press LEAVE when finished!"
 	    with the hand on LEAVE, over the training screen, the whole time you train
@@ -29,6 +29,7 @@
 	    "Tongue opens new islands!" for 2 s, then the tour starts (TutorialService gift radius 14 -> 7)
 	  - no Starter Pack popup after the tour any more (PopupsClient shows it later, see there)
 	  - after the tour: chevrons to the nearest bug until 250 tongue, then to the Garden gate
+	    and Grandpa says in turn "Grow tongue to 250!", "Tongue comes from gym!", "Bugs give tongue too!"
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -62,17 +63,16 @@ local STEP_LINES = {
 	[5] = "Lick to grow tongue!",
 	[6] = "Walk to the portal!",
 }
--- the feature tour (step 7): the HUD button to tap and the menu it opens, in TutorialService.TOUR_STEPS order.
--- inside = the line while that menu is open (the hand is on its X; it closes by itself after TOUR_OPEN_TIME)
+-- the tour (step 7): the HUD button to tap and the menu it opens, in TutorialService.TOUR_STEPS order.
+-- inside = the line while that menu is open (it closes by itself after TOUR_OPEN_TIME, or on a click)
+-- 2026-12-17 (owner: "dont show ever menu in the tutorial, just the evolve one"): only Evolve. The Critters,
+-- Frogedex, Daily, Quests and Shop stops are gone (the table and its code still take more stops)
 local TOUR = {
-	{ line = "Open your Critters!", inside = "Close it!", gui = "HudRight", button = "Critters", menu = "MenuCritters" },
-	{ line = "Collect them all here!", inside = "Close it!", gui = "HudLeft", button = "Frogedex", menu = "MenuFrogedex" },
-	{ line = "Free daily rewards here!", inside = "Close it!", gui = "HudLeft", button = "DailyStreak", menu = "MenuDaily" },
-	{ line = "Quests give big rewards!", inside = "Close it!", gui = "HudLeft", button = "Quests", menu = "MenuQuests" },
-	-- the shop stop scrolls to the free Codes row and points there (not at a Robux item)
-	{ line = "Shop for power-ups!", inside = "Free codes in here!", gui = "HudLeft", button = "Shop", menu = "MenuShop", scroll = "Codes" },
 	{ line = "Evolve to grow stronger!", inside = "Close it!", gui = "HudLeft", button = "Evolve", menu = "MenuEvolve" },
 }
+-- after the tutorial, until 250 tongue: what Grandpa says in turn (owner: "say tongue is from gym or bugs")
+local GROW_LINES = { "Grow tongue to 250!", "Tongue comes from gym!", "Bugs give tongue too!" }
+local GROW_EVERY = 3 -- seconds per line
 local TOUR_OPEN_TIME = 2 -- seconds a tour menu stays open before it closes by itself
 local GARDEN_GATE = { "Map", "Zone2_Garden", "Gate" }
 -- progress bar: the 7 steps a new player sees
@@ -808,6 +808,7 @@ RunService.Heartbeat:Connect(function()
 	local tour, tourInside = nil, nil
 	if done == FINAL - 1 then
 		local server = snap.TutorialProgress or 0
+		if server >= #TOUR then server = 0 end -- an old save from the 6-stop tour (the server starts it again)
 		if server > tourSeen then tourSeen = server end
 		local nextI = math.min(tourSeen + 1, #TOUR)
 		local t = TOUR[nextI]
@@ -856,7 +857,7 @@ RunService.Heartbeat:Connect(function()
 	elseif talking then
 		line = override
 	elseif post then
-		line = if toGate then "Walk to the Garden!" else "Grow tongue to 250!"
+		line = if toGate then "Walk to the Garden!" else GROW_LINES[math.floor(now / GROW_EVERY) % #GROW_LINES + 1]
 	elseif tourInside then
 		line = TOUR[tourInside].inside
 	elseif done == FINAL - 1 and menu then
