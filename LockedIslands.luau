@@ -108,9 +108,13 @@ local shadow = Instance.new("Folder")
 shadow.Name = "LockedSilhouette"
 shadow.Parent = workspace
 
+-- 2026-12-18 (owner screenshot: "big black blobs in the sky", they spoil the trailers): the locked look was a pure black
+-- cut-out (fill 0). Now a soft dusk-blue tint the island shows through; chains, padlock and fog still say "locked"
+local LOCKED_TINT = Color3.fromRGB(38, 46, 78)
+local LOCKED_FILL = 0.35 -- Highlight FillTransparency of a locked island (0 = the old pure black)
 local function newHighlight(adornee: Instance, fill: number): Highlight
 	local h = Instance.new("Highlight")
-	h.FillColor = Color3.new(0, 0, 0)
+	h.FillColor = LOCKED_TINT
 	h.FillTransparency = fill
 	h.OutlineTransparency = 1
 	h.DepthMode = Enum.HighlightDepthMode.Occluded
@@ -344,7 +348,7 @@ end
 -- the island's own black Model (+ Highlight) inside workspace.LockedSilhouette
 local function freshHighlight(a)
 	local old = a.hl
-	local h = newHighlight(a.shadow, 0)
+	local h = newHighlight(a.shadow, LOCKED_FILL)
 	h.Name = "Silhouette_" .. a.name
 	a.hl = h
 	a.hlDirty = false
@@ -817,7 +821,7 @@ local function keepBlack(a)
 	if a.hlDirty or not (a.hl and a.hl.Parent == fxRoot) or a.hl.Adornee ~= m then freshHighlight(a) end
 	local h = a.hl
 	if not h.Enabled and not LocalHide.Has(h) then h.Enabled = true end
-	if h.FillTransparency ~= 0 then h.FillTransparency = 0 end
+	if h.FillTransparency ~= LOCKED_FILL then h.FillTransparency = LOCKED_FILL end
 end
 task.spawn(function()
 	while true do

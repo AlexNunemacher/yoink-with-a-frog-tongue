@@ -28,8 +28,8 @@
 	  - portal: Grandpa's gift is a toast; you are in the portal, so its "Where to?" window is open: Grandpa says
 	    "Tongue opens new islands!" for 2 s, then the tour starts (TutorialService gift radius 14 -> 7)
 	  - no Starter Pack popup after the tour any more (PopupsClient shows it later, see there)
-	  - after the tour: chevrons to the nearest bug until 250 tongue, then to the Garden gate
-	    and Grandpa says in turn "Grow tongue to 250!", "Tongue comes from gym!", "Bugs give tongue too!"
+	  - after the tour (owner 2026-12-18): no arrows; the bubble says "Grow tongue to 250!" with "Tongue: gym + bugs"
+	    under it and a tongue / 250 bar until you have 250 (then "Walk to the Garden!" for 6 s and it hides)
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -70,9 +70,10 @@ local STEP_LINES = {
 local TOUR = {
 	{ line = "Evolve to grow stronger!", inside = "Close it!", gui = "HudLeft", button = "Evolve", menu = "MenuEvolve" },
 }
--- after the tutorial, until 250 tongue: what Grandpa says in turn (owner: "say tongue is from gym or bugs")
-local GROW_LINES = { "Grow tongue to 250!", "Tongue comes from gym!", "Bugs give tongue too!" }
-local GROW_EVERY = 3 -- seconds per line
+-- after the tutorial, until 250 tongue (owner 2026-12-18: "leave the grow tongue to 250 message up until 250"):
+-- the line stays, a smaller second line says where tongue comes from, the bar shows tongue / 250. No arrows.
+local GROW_LINE = "Grow tongue to 250!"
+local GROW_SUB = "Tongue: gym + bugs"
 local TOUR_OPEN_TIME = 2 -- seconds a tour menu stays open before it closes by itself
 local GARDEN_GATE = { "Map", "Zone2_Garden", "Gate" }
 -- progress bar: the 7 steps a new player sees
@@ -172,6 +173,30 @@ for _, f in { barBack, barFill } do
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(1, 0)
 	c.Parent = f
+end
+-- the small second line (after the tutorial: where tongue comes from), between the line and the bar
+local subLabel = Instance.new("TextLabel")
+subLabel.Name = "SousTexte"
+subLabel.BackgroundTransparency = 1
+subLabel.FontFace = FONT
+subLabel.TextColor3 = Color3.fromRGB(90, 120, 70)
+subLabel.TextScaled = true
+subLabel.Position = UDim2.new(0, 26, 1, -40)
+subLabel.Size = UDim2.new(1, -40, 0, 20)
+subLabel.TextXAlignment = Enum.TextXAlignment.Left
+subLabel.ZIndex = 3
+subLabel.Text = GROW_SUB
+subLabel.Visible = false
+subLabel.Parent = bubble
+do
+	local c = Instance.new("UITextSizeConstraint")
+	c.MaxTextSize = 20
+	c.Parent = subLabel
+end
+local function showSub(on: boolean)
+	if subLabel.Visible == on then return end
+	subLabel.Visible = on
+	lineLabel.Size = if on then UDim2.new(1, -40, 1, -52) else UDim2.new(1, -40, 1, -32)
 end
 -- No SKIP button: the owner wants every new player to finish the tutorial (2026-12-17).
 
@@ -632,7 +657,6 @@ end
 
 ---------------------------------------------------------------- what to say and where to point, every frame
 local current -- latest snapshot
-local gardenUntil = 0 -- after the tour: Grandpa says "Grow tongue to 250!" until then (the chevrons stay until 250)
 local gateSince = nil -- os.clock() the player reached 250 tongue this session (after the tutorial): chevrons to the gate
 local wasUnder = false -- seen under 250 after the tutorial this session (players who already have 250 get no gate arrows)
 local override, overrideUntil = nil, 0 -- a short extra line (portal, evolution, the end) shown before the step line
@@ -772,7 +796,8 @@ RunService.Heartbeat:Connect(function()
 	end
 
 	local talking = now < overrideUntil and override ~= nil
-	local showBubble = root ~= nil and snap ~= nil and (not post or talking or (toBugs and now < gardenUntil))
+	-- after the tutorial the bubble stays up until 250 tongue (hidden while a menu is open; it docks over the gym screen)
+	local showBubble = root ~= nil and snap ~= nil and (not post or talking or (toBugs and menu == nil and not travel))
 	if not showBubble then
 		holder.Visible = false
 		hand.Visible = false
@@ -857,7 +882,7 @@ RunService.Heartbeat:Connect(function()
 	elseif talking then
 		line = override
 	elseif post then
-		line = if toGate then "Walk to the Garden!" else GROW_LINES[math.floor(now / GROW_EVERY) % #GROW_LINES + 1]
+		line = if toGate then "Walk to the Garden!" else GROW_LINE
 	elseif tourInside then
 		line = TOUR[tourInside].inside
 	elseif done == FINAL - 1 and menu then
@@ -876,7 +901,9 @@ RunService.Heartbeat:Connect(function()
 	if showBubble then speak(line) end
 	local bar = BAR_INDEX[math.min(done, FINAL)] or 7
 	if done == FINAL - 1 then bar += math.min(tourSeen, #TOUR) / #TOUR end
+	if post then bar = 7 * tongue / GARDEN_TONGUE end -- after the tutorial: the bar is tongue / 250
 	barFill.Size = UDim2.fromScale(math.clamp(bar / 7, 0, 1), 1)
+	showSub(post and toBugs and not talking and not toGate)
 	hints.Visible = done <= 2
 
 	-- the hand
@@ -933,14 +960,7 @@ RunService.Heartbeat:Connect(function()
 		if menu or training or travel or inCinema then
 			goal = nil
 		elseif post then
-			if toGate then
-				goal = gatePos
-			elseif toBugs then
-				goal = nearest("Bug") or nearest("Critter")
-				ringGoal = false -- no floor ring on a moving bug, the chevrons are enough
-			else
-				goal = nil
-			end
+			goal = nil -- owner 2026-12-18: no arrows after the tutorial (they went to bugs, then the Garden gate)
 		elseif done == FINAL - 1 or talking then
 			goal = nil
 		else
@@ -1013,7 +1033,6 @@ remotes:WaitForChild("TutorialFx").OnClientEvent:Connect(function(kind, a)
 		shake(0.6)
 		Sfx.Play("Perfect", 1, 0.6)
 		sayFor("You did it, frog!", 3)
-		gardenUntil = os.clock() + 3 + 40
 		-- the last tour menu (Evolve) closes by itself too (the tour loop stops at the end of the tutorial)
 		local last = TOUR[#TOUR].menu
 		task.delay(TOUR_OPEN_TIME, function()
