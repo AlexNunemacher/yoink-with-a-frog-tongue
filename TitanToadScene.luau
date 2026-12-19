@@ -883,7 +883,7 @@ function TitanToadScene.Play(ctx): boolean
 		-- a torn-down scene (respawn, next catch) ends here too, so nothing is left running
 		local gone = not ctx.alive() or ctx.folder.Parent == nil
 		local ok, err = true, nil
-		if not gone then ok, err = xpcall(show.step, debug.traceback, dt) end
+		if not gone then ok, err = xpcall(show.step, debug.traceback, dt * (if ctx.speed then ctx.speed() else 1)) end -- a click: 1.25x (HatchShow)
 		if gone or not ok or show.finished then
 			conn:Disconnect()
 			if not ok then failed = err end

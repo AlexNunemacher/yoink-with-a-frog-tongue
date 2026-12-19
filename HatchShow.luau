@@ -68,8 +68,13 @@ local ADDS = {
 	night = 5, ladder = 5, comets = 6, bolts = 6, stars = 7, rune = 7, playDead = 7, fireworks = 8, aurora = 8, nova = 9,
 }
 HatchShow.LEVELS, HatchShow.ADDS = LEVELS, ADDS
--- 2026-12-17 skip (HatchShow.Run): how much faster a skipped build-up runs, and when a click may skip
-local SKIP_SPEED, SKIP_AFTER, SKIP_QUICK_AFTER = 6, 3, 0.35
+-- 2026-12-19 (owner: "make left click 1.25x speed of the animation"): a click / tap / Space / A no longer skips the
+-- build-up; it plays it at FAST_SPEED (never more, however often you click or how long you hold) up to the reveal.
+-- FAST_AFTER: a tap left over from the tug doesn't count.
+local FAST_SPEED, FAST_AFTER = 1.25, 0.35
+local function speedOf(S): number
+	return if S.fast and not S.revealing then FAST_SPEED else 1
+end
 local BIG_SIZES = { Giant = true, Massive = true, Colossal = true, Titanic = true }
 
 -- Rarity counts most, then the mutation's RANK (1..50, so rank 45 is worth about four rarities and rank 1 almost
@@ -337,11 +342,11 @@ local function pause(S, sec: number)
 	until S.fx.time >= t
 end
 local function pauseReal(S, sec: number)
-	local t = os.clock() + (if S.skip and not S.revealing then sec / SKIP_SPEED else sec)
+	local left = sec
 	repeat
-		task.wait()
+		left -= task.wait() * speedOf(S) -- (a click part-way through speeds up the rest of the wait)
 		check(S)
-	until os.clock() >= t
+	until left <= 0
 end
 
 ---------------------------------------------------------------- small moves the beats share
@@ -756,12 +761,8 @@ local function setup(S)
 	S.rig.Apply(S.base * CFrame.new(0, S.drop, 0), 1, 0)
 	S.conn = RunService.RenderStepped:Connect(function(real)
 		if not S.alive then return end
-		-- 2026-12-17: a skip (see HatchShow.Run) runs the build-up SKIP_SPEED times as fast, up to the reveal
-		local fine, err = true, nil
-		for _ = 1, if S.skip and not S.revealing then SKIP_SPEED else 1 do
-			fine, err = xpcall(frame, debug.traceback, S, real)
-			if not fine or not S.alive then break end
-		end
+		-- 2026-12-19: a click (see HatchShow.Run) runs the build-up at FAST_SPEED, up to the reveal
+		local fine, err = xpcall(frame, debug.traceback, S, real * speedOf(S))
 		if not fine then -- one warning and a clean exit, not an error every frame with the camera stuck
 			S.failed = err
 			S.alive = false
@@ -1113,7 +1114,8 @@ local function toad(S): boolean
 		shake = function(amount: number) shake(S, amount) end,
 		flash = function(color: Color3, strength: number) softFlash(S, color, strength) end,
 		play = function(sound: string, pitch: number?, volume: number?) Sfx.Play(sound, pitch, volume) end,
-		alive = function(): boolean return S.alive and not S.skip end, -- (a skip ends the toad's scene too)
+		alive = function(): boolean return S.alive end,
+		speed = function(): number return speedOf(S) end, -- a click plays the toad's scene at FAST_SPEED too
 	}
 	local done, ok, res = false, false, nil
 	local thread = task.spawn(function()
@@ -1121,10 +1123,10 @@ local function toad(S): boolean
 		done = true
 	end)
 	local t0 = os.clock()
-	while not done and S.alive and not S.skip and os.clock() - t0 < TOAD_LIMIT do task.wait() end
+	while not done and S.alive and os.clock() - t0 < TOAD_LIMIT do task.wait() end
 	if not done then
 		pcall(task.cancel, thread)
-		ok, res = false, if S.alive and not S.skip then "it took longer than " .. TOAD_LIMIT .. " s" else nil
+		ok, res = false, if S.alive then "it took longer than " .. TOAD_LIMIT .. " s" else nil
 	end
 	S.guestCam = nil
 	check(S)
@@ -1442,7 +1444,7 @@ local function run(S)
 	S.revealing = true -- the reveal itself always plays at normal speed
 	present(S)
 	S.shownAt = os.clock()
-	S.host.waitForClick(if S.quick then (if S.skip then 1.2 else 2) elseif S.level >= 7 then 12 else 8, function() return S.alive end)
+	S.host.waitForClick(if S.quick then 2 elseif S.level >= 7 then 12 else 8, function() return S.alive end)
 end
 
 -- plays the whole thing; yields until it's over and everything is put back. host = what CatchCinema lends:
@@ -1450,16 +1452,14 @@ end
 function HatchShow.Run(catch, host)
 	local S = { alive = true, catch = catch, host = host, startedAt = os.clock() } :: any
 	current = S
-	-- 2026-12-17 (playtest: "a 4.7 s egg for a fly", "the Epic Koi egg is ~12 s"): a click / tap / Space / A skips the
-	-- build-up to the reveal: bugs and power-ups from SKIP_QUICK_AFTER s (so a tug tap doesn't skip it by accident),
-	-- critters after SKIP_AFTER s. The reveal and its "click to continue" stay.
+	-- 2026-12-19 (owner): a click / tap / Space / A plays the build-up at FAST_SPEED (was: a jump to the reveal at 6x).
+	-- From FAST_AFTER s, so a tug tap doesn't count. The reveal and its "click to continue" stay at normal speed.
 	local skipConn = UserInputService.InputBegan:Connect(function(i)
 		local t = i.UserInputType
 		if not (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch or i.KeyCode == Enum.KeyCode.Space
 			or i.KeyCode == Enum.KeyCode.ButtonA or i.KeyCode == Enum.KeyCode.Return) then return end
-		if S.skip or S.revealing then return end
-		local after = if catch.Type == "Critter" then SKIP_AFTER else SKIP_QUICK_AFTER
-		if os.clock() - S.startedAt >= after then S.skip = true end
+		if S.fast or S.revealing then return end
+		if os.clock() - S.startedAt >= FAST_AFTER then S.fast = true end
 	end)
 	local ok, err = xpcall(run, function(e) return if e == ABORT then e else debug.traceback(tostring(e)) end, S)
 	if S.failed then warn("[HatchShow] a frame failed: " .. tostring(S.failed))

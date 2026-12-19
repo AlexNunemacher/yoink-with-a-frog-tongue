@@ -400,7 +400,7 @@ local function hatch(catch)
 end
 
 -- 2026-12-17 (playtest: "a 4.7 s egg for a fly"): Common and Uncommon bugs get no egg show, just YoinkClient's slurp
--- and "+N" pop. Rare+ bugs and power-ups keep a short egg that any click skips (HatchShow).
+-- and "+N" pop. Rare+ bugs and power-ups keep a short egg that a click plays at 1.25x (HatchShow).
 function CatchCinema.QuickBug(catch): boolean
 	return type(catch) == "table" and catch.Type == "Bug" and (catch.Rarity == nil or catch.Rarity == "Common" or catch.Rarity == "Uncommon")
 end
