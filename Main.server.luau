@@ -62,8 +62,15 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 
 -- codes live on the server only (clients can't see the list)
 local CODES = {
-	RIBBIT = { Text = "+500 coins", Give = function(d) d.Coins += 500 end },
-	YOINK = { Text = "+1 Lucky Yoink", Give = function(d) d.Items.LuckyYoinks += 1 end },
+	-- 2026-12-20 (owner: "make the codes do more"): bigger rewards; After runs once the save has the code
+	RIBBIT = { Text = "+2,500 coins and 2 Lucky Yoinks", Give = function(d) d.Coins += 2500; d.Items.LuckyYoinks += 2 end },
+	YOINK = {
+		Text = "3 Lucky Yoinks and x2 Luck for 15 minutes",
+		Give = function(d) d.Items.LuckyYoinks += 3 end,
+		After = function(player)
+			require(ServerScriptService.Services.YoinkService).Extend(player, "luck", 900)
+		end,
+	},
 }
 
 -- simple per-player cooldown so remotes can't be spammed
@@ -305,6 +312,7 @@ RedeemCode.OnServerInvoke = function(player, code)
 		d.Codes[code] = true
 		entry.Give(d)
 	end, { "Code", code })
+	if entry.After then pcall(entry.After, player) end
 	return true, "Redeemed: " .. entry.Text
 end
 
