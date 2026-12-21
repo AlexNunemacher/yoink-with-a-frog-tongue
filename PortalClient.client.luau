@@ -3,6 +3,8 @@
 	Session 30: portals work. Walk up to the 🌀 Travel portal by spawn, or the portal on any island, and a
 	"Where to?" window pops up: every area with its lock (green = go, grey = how much 👅 it needs).
 	Tap an open one to teleport there (GateService checks the tongue and that you're at a portal).
+	2026-12-20: an island you have the tongue for but never reached yourself is grey too, with "Grapple there first"
+	(the Farm: "Walk there first"); tapping it shows the server's message ("Grapple to the Jungle first!").
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -145,9 +147,18 @@ local function paint()
 	local snap = ClientData.Get()
 	local tongue = snap and snap.Tongue or 0
 	for _, r in rows do
-		local open = tongue >= r.dest.Need
+		local enough = tongue >= r.dest.Need
+		-- 2026-12-20 (owner): an island you have not reached yourself yet is locked too ("Grapple there first");
+		-- the server sets snap.Reached (GateService) and refuses the trip with a message
+		local open = enough and MovementConfig.TravelReached(snap, r.dest)
+		local hint = enough and not open
 		r.button.BackgroundColor3 = if open then GREEN else GREY
-		r.state.Text = if open then "GO!" else ("🔒 %s 👅"):format(Econ.Short(r.dest.Need))
+		r.state.Text = if open then "GO!"
+			elseif hint then (if r.dest.How == "Walk" then "Walk there first" else "Grapple there first")
+			else ("🔒 %s 👅"):format(Econ.Short(r.dest.Need))
+		r.state.TextSize = if hint then 18 else 24 -- the hint is longer than "GO!" / the tongue need
+		r.state.Size = if hint then UDim2.new(0.55, -16, 1, 0) else UDim2.new(0.4, -16, 1, 0)
+		r.state.Position = if hint then UDim2.new(0.45, 0, 0, 0) else UDim2.new(0.6, 0, 0, 0)
 		-- 2026-12-15 (owner): locked places are greyed out - grey name, dimmed icon; open ones in full colour
 		r.name.TextColor3 = if open then Color3.new(1, 1, 1) else NAME_LOCKED
 		r.state.TextColor3 = if open then Color3.new(1, 1, 1) else Color3.fromRGB(255, 220, 230)
@@ -155,6 +166,10 @@ local function paint()
 		r.icon.ImageTransparency = if open then 0 else 0.25
 	end
 end
+
+ClientData.Changed:Connect(function() -- tongue or the reached list changed while the picker is open
+	if gui.Enabled then paint() end
+end)
 
 local busy = false
 local function close() gui.Enabled = false end

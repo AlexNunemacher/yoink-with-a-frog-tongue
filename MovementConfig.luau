@@ -255,11 +255,25 @@ for _, isl in ISLANDS do
 		local inward = Vector3.new(isl.Hub.X - isl.Portal.X, 0, isl.Hub.Z - isl.Portal.Z).Unit
 		spot = isl.Portal + inward * 14 + Vector3.new(0, 4, 0)
 	end
+	-- 2026-12-20 (owner: "dont let people tp to an island they havent done the grapple to get to yet"): Zone = the
+	-- island's zone number, How = how you get there the first time ("Grapple": it is the end of an islet route;
+	-- "Walk": the Farm, up the stairs from the Garden). The Spawn entry has neither and is always open.
+	local how = "Walk"
+	for _, r in MovementConfig.Routes do
+		if r.To == isl.Zone then how = "Grapple" end
+	end
 	table.insert(MovementConfig.Travel, {
 		Key = isl.Name, Name = isl.Name, Emoji = EMOJI[isl.Name] or "🌀", Icon = ICON[isl.Name],
 		Need = (Econ.Zones[isl.Zone] and Econ.Zones[isl.Zone].Gate) or 0,
 		Spot = spot,
+		Zone = isl.Zone, How = how,
 	})
+end
+-- has this player (saved data or the client's snapshot) reached a Travel destination by themselves? Spawn: always.
+function MovementConfig.TravelReached(data, dest): boolean
+	if not dest.Zone then return true end
+	local reached = data and data.Reached
+	return type(reached) == "table" and reached[dest.Key] == true
 end
 
 -- 2026-12-15 (belly removed, critters go to the Inventory): you can only put critters in your pond (Place / Equip

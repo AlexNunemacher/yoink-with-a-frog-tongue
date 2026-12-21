@@ -174,8 +174,10 @@ do
 	local CritterAction = remotes:WaitForChild("CritterAction")
 	local pg = player:WaitForChild("PlayerGui")
 	local gui = UI.ScreenGui("PlaceBest", 6, { Parent = pg, Menu = false })
-	local btn = UI.Button(gui, { Name = "PlaceBest", Theme = "green", Size = Vector2.new(210, 62), AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -106), Text = "PLACE BEST", TextSize = 24 })
+	-- 2026-12-20 (owner: "make the place best button at the bottom bigger"): 300 x 86, text 34 (was 210 x 62, text 24).
+	-- Still centred, its bottom edge in the same place (it grows upward, clear of the hotbar and USE LUCKY).
+	local btn = UI.Button(gui, { Name = "PlaceBest", Theme = "green", Size = Vector2.new(300, 86), AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -106), Text = "PLACE BEST", TextSize = 34 })
 	btn.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = btn
@@ -213,7 +215,7 @@ do
 		local pulse = if snap and snap.Tutorial == 3 then 1 + 0.06 * math.sin((os.clock() - t0) * 6) else 1
 		local v = camera.ViewportSize
 		baseScale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1)
-		-- 2026-12-16 (mobile audit): at least 45 px tall on touch (0.6 x 62 = 37 px on a phone)
+		-- 2026-12-16 (mobile audit): never smaller than 0.72 on touch (2026-12-20: the button is 86 tall, so 62 px+)
 		if touch then baseScale = math.max(baseScale, 0.72) end
 		if not busy then scale.Scale = baseScale * pulse end
 	end)

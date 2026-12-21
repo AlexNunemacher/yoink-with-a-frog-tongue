@@ -225,6 +225,7 @@ local function sendBackSpot(zone, tongue: number): (Vector3?, Vector3)
 end
 
 local lastSent = {}
+local markReached -- (defined below, used by check)
 
 -- the locked zone whose own parts you stand on (floorIsZone), or nil
 local function lockedFloorAt(pos: Vector3, tongue: number)
@@ -236,6 +237,34 @@ local function lockedFloorAt(pos: Vector3, tongue: number)
 	return nil
 end
 
+---------------------------------------------------------------- islands reached (2026-12-20)
+-- Owner: "dont let people tp to an island they havent done the grapple to get to yet". data.Reached[island name] is
+-- set here, by the server, the first time you really stand on that island: inside its zone, feet on the ground, with
+-- enough tongue for it, and at a position the move check believes (a client teleport is doubted for a second, and a
+-- locked island sends you back before this runs). The Travel portal never takes you to an island that is not in the
+-- list, so a portal trip can not be what marks it. Old saves start empty: grapple there once.
+local travelByZone = {} -- [zone number] = its MovementConfig.Travel entry
+for _, t in MovementConfig.Travel do
+	if t.Zone then travelByZone[t.Zone] = t end
+end
+function markReached(plr, char, root, data, tongue: number)
+	local reached = data.Reached
+	for _, zone in MovementConfig.Zones do
+		local dest = zone.Island and travelByZone[zone.Zone]
+		if dest and not (reached and reached[dest.Key]) and tongue >= required(zone) and zone.Contains(root.Position) then
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			if not (hum and hum.Health > 0 and hum.FloorMaterial ~= Enum.Material.Air) then return end
+			local ys = Yoink()
+			if ys.MovePlausible and not ys.MovePlausible(plr) then return end
+			DataService.Update(plr, function(d)
+				if type(d.Reached) ~= "table" then d.Reached = {} end
+				d.Reached[dest.Key] = true
+			end)
+			return
+		end
+	end
+end
+
 local function check()
 	ignoreCharacters()
 	for _, plr in Players:GetPlayers() do
@@ -245,7 +274,9 @@ local function check()
 		if root and data then
 			local tongue = data.Tongue or 0
 			local zone = lockedZoneAt(root.Position, tongue) or lockedFloorAt(root.Position, tongue)
-			if zone then
+			if not zone then
+				markReached(plr, char, root, data, tongue) -- 2026-12-20: note the island you stand on as reached
+			else
 				local need = required(zone)
 				local feet, away = sendBackSpot(zone, tongue)
 				if feet then
@@ -311,6 +342,12 @@ function GateService.Start(services, remoteFolder)
 		if not near then return false, "Walk into a portal first!" end
 		if (data.Tongue or 0) < dest.Need then
 			return false, ("%s needs %s 👅 (you have %s)"):format(dest.Name, Econ.Short(dest.Need), Econ.Short(math.floor(data.Tongue or 0)))
+		end
+		-- 2026-12-20: only to islands you have reached yourself (the tongue message above comes first: without the
+		-- tongue you could not grapple there anyway). Spawn is always open.
+		if not MovementConfig.TravelReached(data, dest) then
+			return false, if dest.How == "Walk" then ("Walk to the %s first!"):format(dest.Name)
+				else ("Grapple to the %s first!"):format(dest.Name)
 		end
 		lastTravel[plr] = os.clock()
 		-- 2026-12-15: the Spot is checked like the send-back spots (feet on the floor, room above); same facing as before

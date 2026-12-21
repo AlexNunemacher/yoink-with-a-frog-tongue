@@ -37,6 +37,10 @@ return {
 	Playtime = { Day = 0, Secs = 0, Start = 0, Claimed = {} }, -- session 33: minutes played today -> Playtime rewards
 	FirstJoin = 0, -- os.time() of the first session (Starter Pack 72h timer)
 	FirstLuck = 0, -- session 36: first-minute luck given (1 = Golden Fly first bug, 2 = Epic Koi first critter)
+	-- 2026-12-20: islands you have reached yourself (walked / grappled there with enough tongue), [island name] = true
+	-- (MovementConfig.Travel Key: "Farm", "Jungle"...). The Travel portal only goes to these (GateService). Old saves
+	-- get an empty list: they grapple to each island once and it unlocks.
+	Reached = {},
 	Codes = {}, -- [CODE] = true once redeemed
 	Purchases = {}, -- [ShopConfig product key] = times bought (Phase 9)
 	FreeChestClaimed = false, -- favorited the game and opened the hub's Free Chest (once)
