@@ -18,6 +18,7 @@ local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
+local GetMore = require(ReplicatedStorage:WaitForChild("GetMore")) -- 2026-12-20: short of coins / tongue -> that shop row
 local SkinBuffs = require(ReplicatedStorage:WaitForChild("SkinBuffs")) -- 2026-12-16: tongue skins = more tongue per lick, wider ring
 
 local player = Players.LocalPlayer
@@ -103,6 +104,21 @@ local function ask(_button: GuiObject, action: string, arg: any)
 	if type(msg) == "string" and msg ~= "" then showToast(msg, if okServer then GOOD else BAD) end
 	-- 2026-12-17: a lollipop buy plays the purchase stinger, evolving the big unlock, a level up the small one
 	local m = if type(msg) == "string" then msg else ""
+	-- 2026-12-20 (owner): a buy refused for coins (lollipop, Coach Cricket, Evolve) or tongue (Evolve) opens the Robux
+	-- shop on that currency's row and offers the pack that covers it (GetMore; never during the tutorial)
+	if not okServer and before then
+		local coinCost, tongueNeed
+		if action == "Lollipop" then
+			local l = Econ.Lollipops[arg]
+			coinCost = l and l.Cost
+		elseif action == "Stat" and Econ.Stats[arg] then
+			coinCost = Econ.StatCost(arg, Econ.StatBought(before, arg))
+		elseif action == "Evolve" then
+			local nextEvo = Econ.Evolutions[Econ.EvolutionIndex(before.Evolution) + 1]
+			coinCost, tongueNeed = nextEvo and nextEvo.Coins, nextEvo and nextEvo.Tongue
+		end
+		GetMore.Refused(m, coinCost, tongueNeed)
+	end
 	if not okServer then Sfx.Play("Fail")
 	elseif m:find("evolved", 1, true) then Sfx.Play("IslandUnlock")
 	elseif m:find("Lick it", 1, true) then Sfx.Play("Purchase")

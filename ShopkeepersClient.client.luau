@@ -20,6 +20,7 @@ local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Config = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local ConfirmBox = require(ReplicatedStorage:WaitForChild("ConfirmBox"))
 local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 44 px tap zones on touch
+local GetMore = require(ReplicatedStorage:WaitForChild("GetMore")) -- 2026-12-20: short of coins -> the shop's Coins row
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
@@ -131,6 +132,10 @@ for i, item in Econ.Wagon do
 			if not ok then okServer, msg = false, "Couldn't reach Lucy, try again." end
 			showToast(msg, if okServer then GOOD else BAD)
 			Sfx.Play(if okServer then "Purchase" else "Fail") -- 2026-12-17
+			if not okServer then
+				local snap = ClientData.Get()
+				GetMore.Refused(msg, if snap then Econ.WagonPrice(item.Key, Econ.Income(snap)) else nil)
+			end
 		end)
 	end
 end
@@ -203,6 +208,7 @@ local function lodgeBuy(kind: string)
 		cost, what = nextSize.Cost, ("Make your pond a %s (up to %d slots)"):format(nextSize.Name, nextSize.MaxSlots)
 	end
 	if (snap.Coins or 0) < cost then
+		GetMore.Offer("Coins", cost - (snap.Coins or 0)) -- 2026-12-20
 		return showToast(("Need %s coins (you have %s)"):format(Econ.Short(cost), Econ.Short(snap.Coins or 0)), BAD)
 	end
 	if ConfirmBox.Ask({ Title = "BUY UPGRADE?", Text = what .. '\nfor <font color="#FFD23F">' .. Econ.Short(cost) .. " coins</font>?",

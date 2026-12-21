@@ -20,6 +20,10 @@ local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local YC = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
+-- 2026-12-20: GetMore opens this shop on the Coins / Tongue row when a coin purchase anywhere is refused (and listens
+-- for the pond signs' refusals); required here so it always runs. Every Robux button below already opens Roblox's buy
+-- window at once (Remotes.Buy).
+require(ReplicatedStorage:WaitForChild("GetMore"))
 
 local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")

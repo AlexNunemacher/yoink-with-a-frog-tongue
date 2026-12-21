@@ -24,6 +24,21 @@ local Shop = require(ReplicatedStorage:WaitForChild("ShopConfig"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
+local GetMore = require(ReplicatedStorage:WaitForChild("GetMore")) -- 2026-12-20: short of coins -> the shop's Coins row
+-- 2026-12-20 (owner: "if it costs robux, have it prompt to buy the item instantly"): a Robux skin's button opens the
+-- shop AND Roblox's buy window for what holds it: Rainbow = the Rainbow Tongue pass, Golden = the Big Frog Bundle
+-- (a one-time offer: if it is not on offer the server says so). Not during the tutorial (only the shop opens).
+local ROBUX_SKIN = { Rainbow = "RainbowTongue", Golden = "BigFrogBundle" }
+local function robuxSkin(name: string)
+	local shop = Players.LocalPlayer.PlayerGui:FindFirstChild("MenuShop")
+	local b = shop and shop:FindFirstChild("Basculer")
+	if b then b:Fire(true) end
+	local key = ROBUX_SKIN[name]
+	local snap = ClientData.Get()
+	if key and snap and (snap.Tutorial or 0) >= 8 then
+		task.delay(0.5, function() GetMore.Robux(key) end)
+	end
+end
 -- 2026-12-17: a buy ("✨ New ..." from ShopService) plays the purchase stinger; a refusal the fail blip
 local function buySound(ok, msg)
 	if ok and type(msg) == "string" and msg:find("New ", 1, true) then Sfx.Play("Purchase") elseif not ok then Sfx.Play("Fail") end
@@ -257,15 +272,14 @@ for _, e in cards do
 			selected = e.skin.Name
 			local snap = ClientData.Get()
 			if snap and e.skin.Robux and not Shop.OwnsSkin(snap, e.skin.Name) then
-				local shop = pg:FindFirstChild("MenuShop")
-				local b = shop and shop:FindFirstChild("Basculer")
-				if b then b:Fire(true) end
+				robuxSkin(e.skin.Name)
 				return
 			end
 			if not SkinRemote then return end
 			local ok, msg = SkinRemote:InvokeServer(e.skin.Name)
 			buySound(ok, msg)
 			if msg and msg ~= "" then banner(msg, if ok then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 170, 170)) end
+			if not ok then GetMore.Refused(msg, e.skin.Coins) end
 		end)
 	end
 end
@@ -427,15 +441,14 @@ for _, e in frogCards do
 			selectedFrog = e.skin.Name
 			local snap = ClientData.Get()
 			if snap and e.skin.Robux and not Shop.OwnsFrogSkin(snap, e.skin.Name) then
-				local shop = pg:FindFirstChild("MenuShop")
-				local b = shop and shop:FindFirstChild("Basculer")
-				if b then b:Fire(true) end
+				robuxSkin(e.skin.Name)
 				return
 			end
 			if not FrogRemote then return end
 			local ok, msg = FrogRemote:InvokeServer(e.skin.Name)
 			buySound(ok, msg)
 			if msg and msg ~= "" then banner(msg, if ok then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 170, 170)) end
+			if not ok then GetMore.Refused(msg, e.skin.Coins) end
 		end)
 	end
 end
@@ -556,9 +569,14 @@ end
 if upBtn then
 	upBtn.Activated:Connect(function()
 		if not UpRemote then return end
+		local before = ClientData.Get()
 		local ok, msg = UpRemote:InvokeServer()
 		Sfx.Play(if ok then "Purchase" else "Fail")
 		if msg and msg ~= "" then banner(msg, if ok then Color3.fromRGB(124, 255, 107) else Color3.fromRGB(255, 170, 170)) end
+		if not ok then -- 2026-12-20: short of coins -> the shop's Coins row
+			local level = math.min(((before and before.TongueLevel) or 0) + 1, Econ.TONGUE_LEVELS)
+			GetMore.Refused(msg, Econ.TongueLevelCost(level))
+		end
 	end)
 end
 ClientData.Changed:Connect(paintUp)
