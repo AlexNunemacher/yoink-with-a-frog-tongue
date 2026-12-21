@@ -97,6 +97,9 @@ local function snapshot(data)
 		Pond = data.Pond,
 		Frogedex = data.Frogedex,
 		DexClaimed = data.DexClaimed or {}, -- island set rewards claimed (2026-12-15)
+		-- 2026-12-21: islands reached by grapple (GateService). It was missing here, so the Travel picker stayed
+		-- grey ("Grapple there first") after you arrived
+		Reached = data.Reached or {},
 		Items = data.Items,
 		Tutorial = data.Tutorial,
 		TutorialProgress = data.TutorialProgress,

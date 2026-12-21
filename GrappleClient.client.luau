@@ -546,6 +546,7 @@ local state = "idle" -- idle | ring | climb | miss | slide
 local cur = nil -- { hill, g, k, begin, sent, result }
 local cooldownUntil = 0
 local activeBody = nil -- the ReactiveBody layer of the running grapple (released by finish())
+local holdToken = nil -- 2026-12-21: set while finish() keeps the controls off until the server's landing check is done
 
 local function lock(on: boolean)
 	local _, _, hum = charParts()
@@ -563,7 +564,25 @@ local function finish(restoreCam: boolean?)
 	ringFrame.Visible, catcher.Visible = false, false
 	local _, root, hum = charParts()
 	if hum then hum.PlatformStand = false end
-	lock(false)
+	-- 2026-12-21 (owner: "after you reach the ledge there is a short time when you can move and it teleports you back
+	-- after, dont let people move during that time"): the server checks you are on the Landing AnimTime +
+	-- LAND_GRACE after it got the hit (later than the animation ends here), and walking off before then snapped you
+	-- back. The controls stay off until the server clears the player's Grappling attribute (3 s at most).
+	if player:GetAttribute("Grappling") then
+		local token = {}
+		holdToken = token
+		task.spawn(function()
+			local t0 = os.clock()
+			while player:GetAttribute("Grappling") and os.clock() - t0 < 3 and holdToken == token do task.wait() end
+			if holdToken == token then
+				holdToken = nil
+				if state == "idle" then lock(false) end
+			end
+		end)
+	else
+		holdToken = nil
+		lock(false)
+	end
 	SceneDeclutter.Stop("Grapple") -- HUD, critters, bugs, decor and tags come back (no-op if never hidden)
 	ClearView.Stop("Grapple")
 	cam.direct, cam.shake = false, nil
