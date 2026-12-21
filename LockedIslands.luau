@@ -87,6 +87,13 @@ local RING_STEP = 4 -- degrees between chain path samples
 -- Celestial), and the padlock sits ~150 degrees from the departure route. Bounding-box checked in Play (client).
 local LOCK_TURN_DEFAULT = -60
 local LOCK_TURN = { [3] = -12 }
+-- owner 2026-12-21: "make the locked animation look at the part of the island with things going on and not the wall".
+-- Where each island's ground floor is busy (its 6 spawn areas + portal + shop, measured in Studio 2026-12-21):
+-- { degrees round from the lock face (a.F, + = the CFrame.Angles(0, +a) way), studs from the hub }. The climb hill
+-- sits about -50 degrees, so the show's camera swings half-way towards the busy side and looks there (not at the hill).
+local BUSY = { [3] = { 43, 33 }, [4] = { 108, 35 }, [5] = { 100, 38 }, [6] = { 123, 35 }, [7] = { 100, 39 },
+	[8] = { 110, 35 }, [9] = { 102, 37 }, [10] = { 121, 31 }, [11] = { 105, 34 }, [12] = { 101, 40 }, [13] = { 140, 33 },
+	[14] = { 121, 35 }, [15] = { 42, 32 } }
 local LOCK_LIFT = { [3] = 3 } -- extra studs up for the padlock only (the X stays put)
 -- fog
 local FOG_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
@@ -323,6 +330,9 @@ for _, z in Move.Zones do
 		a.R = z.R or 92
 		a.profile = if z.Zone == 3 then PROFILE_FARM else PROFILE_ISLAND
 		a.center = a.O + Vector3.new(0, 6, 0)
+		local b = BUSY[z.Zone] or { 100, 36 }
+		a.busy = a.O + CFrame.Angles(0, math.rad(b[1]), 0):VectorToWorldSpace(a.F) * b[2] + Vector3.new(0, 4, 0)
+		a.camDir = CFrame.Angles(0, math.rad(b[1] * 0.5), 0):VectorToWorldSpace(a.F)
 	else
 		a.F = Vector3.new(0, 0, -1)
 		a.S = a.F:Cross(Vector3.yAxis)
@@ -1007,12 +1017,14 @@ local function runShow(a)
 	-- make sure the area is streamed in before we look at it
 	if a.lockPos then pcall(function() player:RequestStreamAroundAsync(a.lockPos, 1.5) end) end
 
-	-- the shot: in front of the face you walk up to, a little to the side, slowly pushing in
+	-- the shot: swung round from the lock face towards the island's busy ground floor (portal, shop, spawn areas;
+	-- 2026-12-21, it used to look past the lock straight into the climb hill's wall), slowly pushing in
 	local camA, camB, look
 	if a.kind == "island" then
-		camA = a.O + a.F * (a.R + 140) + a.S * 34 + Vector3.new(0, 38, 0)
-		camB = a.O + a.F * (a.R + 112) + a.S * 26 + Vector3.new(0, 30, 0)
-		look = a.O + a.F * (a.R * 0.35) + Vector3.new(0, 4, 0)
+		local lockAt = a.lockPos or (a.O + a.F * (a.R + 12) + Vector3.new(0, 10, 0))
+		look = a.busy:Lerp(lockAt, 0.3)
+		camA = a.O + a.camDir * (a.R + 140) + Vector3.new(0, 46, 0)
+		camB = a.O + a.camDir * (a.R + 112) + Vector3.new(0, 36, 0)
 	else
 		camA = Vector3.new(14, 27, 150)
 		camB = Vector3.new(10, 24, 163)

@@ -422,6 +422,18 @@ local function spawnRules(extra: any?)
 		end
 		return nil
 	end
+	-- 2026-12-21: = YoinkService insideSolid (a critter-sized box above the ground touching a solid part, e.g. the next
+	-- ledge's collider block: the "spawning in walls" bug on the Desert)
+	local probe = Instance.new("Part")
+	probe.Anchored, probe.CanCollide, probe.CanQuery, probe.CanTouch = true, false, false, false
+	probe.Size = Vector3.new(3, 6, 3)
+	function R.solid(g: Vector3, ground: Instance?): Instance?
+		probe.CFrame = CFrame.new(g + Vector3.new(0, 3.6, 0))
+		for _, q in workspace:GetPartsInPart(probe, overlap) do
+			if q ~= ground and q.CanCollide then return q end
+		end
+		return nil
+	end
 	function R.nearEdge(g: Vector3): boolean
 		local r = S.LEDGE_EDGE_CLEAR or 8
 		for i = 0, 7 do
@@ -450,6 +462,10 @@ local function spawnRules(extra: any?)
 					if not reason then
 						local b = R.blocked(g, (hit :: RaycastResult).Instance)
 						if b then reason = "object " .. b.Name end
+					end
+					if not reason then
+						local w = R.solid(g, (hit :: RaycastResult).Instance)
+						if w then reason = "inside " .. w.Name end
 					end
 					if not reason and ledge and R.nearEdge(g) then reason = "ledge edge" end
 					if not reason then table.insert(spots, g) end

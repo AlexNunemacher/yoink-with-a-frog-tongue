@@ -251,6 +251,23 @@ local function blockedAt(g: Vector3, ground: Instance?): boolean
 	end
 	return false
 end
+-- 2026-12-21 (owner: "the desert island currently has things spawning in walls"): the climb hills' invisible
+-- collider blocks (Map...ClimbHill.Colliders.TierN) reach from the island floor up to their ledge, and a spawn box
+-- partly over the next tier's block started its ray down INSIDE that block (a ray never hits a part it starts in), so
+-- it found the ledge below and the critter stood inside the cliff. blockedAt skips parts over 40 x 40 (floors), so it
+-- missed them too. Now a spot is also refused when a critter-sized box above the ground touches anything solid
+-- (exact shape, not the bounding box).
+local solidProbe = Instance.new("Part")
+solidProbe.Anchored, solidProbe.CanCollide, solidProbe.CanQuery, solidProbe.CanTouch = true, false, false, false
+solidProbe.Size = Vector3.new(3, 6, 3)
+local function insideSolid(g: Vector3, ground: Instance?): boolean
+	mapFilters()
+	solidProbe.CFrame = CFrame.new(g + Vector3.new(0, 3.6, 0)) -- 0.6 to 6.6 studs above the ground
+	for _, q in workspace:GetPartsInPart(solidProbe, mapOverlap) do
+		if q ~= ground and q.CanCollide then return true end
+	end
+	return false
+end
 -- ground point at (x, z) for an area (nil if it is not a good spot). `near` = only ground within 3 studs of that height
 local function spotAt(x: number, z: number, fromY: number, depth: number, shore: boolean?, near: number?): Vector3?
 	local hit = groundAt(x, z, fromY, depth)
@@ -258,6 +275,7 @@ local function spotAt(x: number, z: number, fromY: number, depth: number, shore:
 	local g = (hit :: RaycastResult).Position
 	if near and math.abs(g.Y - near) > 3 then return nil end
 	if inNoSpawn(g + Vector3.new(0, 2, 0)) or blockedAt(g, (hit :: RaycastResult).Instance) then return nil end
+	if insideSolid(g, (hit :: RaycastResult).Instance) then return nil end
 	return g
 end
 
@@ -1742,7 +1760,18 @@ function YoinkService.Start(services, remoteFolder)
 	-- 2026-12-16: an area with no good spot left (all near a portal / shop / props) lends its critter to another area of
 	-- the same island (same zone, not a climb ledge or the tutorial ring)
 	for _, a in areas do
-		if a.tutorial or a.climbTop then continue end
+		if a.tutorial then continue end
+		if a.climbTop then
+			-- 2026-12-21: a climb ledge with no clear ground (the Desert's ledges 1 + 2 are ~10 studs deep, all of it
+			-- against the jump guard or the next cliff) lends its critter to another ledge of the same hill
+			if a.climbTier then
+				a.siblings = {}
+				for _, b in areas do
+					if b ~= a and b.climbTier and b.climbHill == a.climbHill then table.insert(a.siblings, b) end
+				end
+			end
+			continue
+		end
 		a.siblings = {}
 		for _, b in areas do
 			if b ~= a and not b.tutorial and not b.climbTop and (b.part:GetAttribute("Zone") or 1) == (a.part:GetAttribute("Zone") or 1) then
@@ -1859,6 +1888,7 @@ function YoinkService.Start(services, remoteFolder)
 					if inNoSpawn(Vector3.new(p.X, p.Y, p.Z)) then out.inKeepClear += 1 end
 					local hit = groundAt(p.X, p.Z, p.Y + 1, 20)
 					if hit and blockedAt(hit.Position, hit.Instance) then out.nearObject += 1 end
+					if hit and insideSolid(hit.Position, hit.Instance) then out.insideSolid = (out.insideSolid or 0) + 1 end -- 2026-12-21
 					-- 2026-12-16: by a ledge's open edge (climb ledges only)
 					if hit and e.area and e.area.climbTier and nearLedgeEdge(hit.Position) then out.nearLedgeEdge = (out.nearLedgeEdge or 0) + 1 end
 					if e.attrs.Type == "Critter" and e.cluster then
