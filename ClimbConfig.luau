@@ -100,12 +100,14 @@ ClimbConfig.ROUTE_FALL = 22 -- on a route, this far under your islet's floor (no
 -- (1.8x -> 0.9x the target, like the Perfect ring). Click / tap / press again while the phase is inside From..To
 -- (the ring turns green as it hugs the target) = grapple up. Outside = the tongue slaps the rock, you stay.
 -- Higher cliffs: faster ring, smaller window (window seconds: 0.29, 0.23, 0.18, 0.14, 0.12).
+-- 2026-12-22 (owner: "make it 1.5x whatever the time you have to grapple right now"): every window 1.5x wider, the
+-- late edge (To) kept, From moved earlier. Window seconds now 0.43, 0.34, 0.26, 0.21, 0.19 (was 0.29 ... 0.12).
 ClimbConfig.Rings = {
-	[1] = { Time = 1.30, From = 0.76, To = 0.98 },
-	[2] = { Time = 1.20, From = 0.78, To = 0.97 },
-	[3] = { Time = 1.10, From = 0.80, To = 0.96 },
-	[4] = { Time = 1.00, From = 0.81, To = 0.95 },
-	[5] = { Time = 0.95, From = 0.82, To = 0.95 },
+	[1] = { Time = 1.30, From = 0.65, To = 0.98 },
+	[2] = { Time = 1.20, From = 0.685, To = 0.97 },
+	[3] = { Time = 1.10, From = 0.72, To = 0.96 },
+	[4] = { Time = 1.00, From = 0.74, To = 0.95 },
+	[5] = { Time = 0.95, From = 0.755, To = 0.95 },
 }
 function ClimbConfig.Ring(k: number)
 	return ClimbConfig.Rings[math.clamp(k, 1, #ClimbConfig.Rings)]
@@ -159,7 +161,9 @@ ClimbConfig.Odds = {
 }
 -- 2026-12-15 (owner: "make legendary spawns be like a 20% chance and mythic spawns be like a 10% chance"): was
 -- Epic 82 / Legendary 15 / Mythic 3
-ClimbConfig.TopOdds = { Epic = 70, Legendary = 20, Mythic = 10 }
+-- 2026-12-22 (owner: "change the base chances for the rarest and second rarest rarity to spawn, from 10 and 20 to 20
+-- and 30"): was Epic 70 / Legendary 20 / Mythic 10
+ClimbConfig.TopOdds = { Epic = 50, Legendary = 30, Mythic = 20 }
 
 -- how much lives on each spawn box (respawns as usual: YoinkConfig.Spawning RESPAWN_MIN..MAX)
 -- 2026-12-15 (owner: "have there only be 2 critters on that legendary, epic, mythic plate, and on the rest of the
