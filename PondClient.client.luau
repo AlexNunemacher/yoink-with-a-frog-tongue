@@ -277,8 +277,9 @@ do
 	local gui = UI.ScreenGui("PlaceBest", 6, { Parent = pg, Menu = false })
 	-- 2026-12-20 (owner: "make the place best button at the bottom bigger"): 300 x 86, text 34 (was 210 x 62, text 24).
 	-- Still centred, its bottom edge in the same place (it grows upward, clear of the hotbar and USE LUCKY).
-	local btn = UI.Button(gui, { Name = "PlaceBest", Theme = "green", Size = Vector2.new(300, 86), AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -106), Text = "PLACE BEST", TextSize = 34 })
+	-- 2026-12-22 (owner: "slightly bigger"): 345 x 99, text 39.
+	local btn = UI.Button(gui, { Name = "PlaceBest", Theme = "green", Size = Vector2.new(345, 99), AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -106), Text = "PLACE BEST", TextSize = 39 })
 	btn.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = btn

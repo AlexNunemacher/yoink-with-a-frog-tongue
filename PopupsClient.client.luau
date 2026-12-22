@@ -492,7 +492,8 @@ end)
 -- Desktop: right above the weather button, right edges lined up. Phones (weather moved to the top-right by
 -- UIController): left of the weather button on the same row, so the bottom-right stays free for Jump / YOINK.
 -- Still named TeleportPond, right under Popups (CatchCinema hides it by that name during catches).
-local POND_SIZE = 0.65 -- = HudEvent's HudSize, so POND and the weather button are the same height on screen
+local POND_BIGGER = 1.15 -- 2026-12-22 (owner: "make the pond and place best buttons slightly bigger")
+local POND_SIZE = 0.65 * POND_BIGGER -- (0.65 = HudEvent's HudSize)
 local home = UI.Button(gui, { Name = "TeleportPond", Theme = "blue", Size = Vector2.new(170, 64), AnchorPoint = Vector2.new(1, 1),
 	Position = UDim2.new(1, -16, 1, -110), Text = "POND", TextSize = 30, Icon = "rbxassetid://113557408634141", IconSize = 0.92 }) -- Green House 1st Outline
 -- 2026-12-16 (UI audit): on touch POND is at least 46 px tall and is lifted clear of Roblox's Jump button / the
@@ -518,7 +519,7 @@ local function placeHome()
 	local gap = 10
 	if ev.AnchorPoint.Y < 0.5 then
 		-- phones: same row, to the left of the weather button, and just as tall (at least 44 px to tap)
-		home:SetAttribute("BaseScale", touchFloor(es.Y / 64 / s, s))
+		home:SetAttribute("BaseScale", touchFloor(es.Y / 64 / s * POND_BIGGER, s))
 		home.AnchorPoint = Vector2.new(1, 0.5)
 		home.Position = UDim2.new(1, -(gp.X + gs.X - ep.X + gap) / s, 0, (ep.Y + es.Y / 2 - gp.Y) / s)
 	else

@@ -311,7 +311,13 @@ RunService.RenderStepped:Connect(function()
 				m:PivotTo(base * CFrame.new(math.sin(t * 1.3 + seed) * 0.8, math.sin(t * 3 + seed) * 0.45, math.cos(t * 1.1 + seed) * 0.8)
 					* CFrame.Angles(0, t * 2 + seed, 0))
 			else
-				m:PivotTo(base * CFrame.Angles(0, math.sin(t * 0.8 + seed) * 0.5, math.sin(t * 4 + seed) * 0.06))
+				local cf = base * CFrame.Angles(0, math.sin(t * 0.8 + seed) * 0.5, math.sin(t * 4 + seed) * 0.06)
+				local k = m:GetAttribute("SpawnK") -- 2026-12-22: phasing in (YoinkSpawnsClient): it floats down, turning
+				if k then
+					local left = (1 - k) ^ 3
+					cf = CFrame.new(0, left * 2.5, 0) * cf * CFrame.Angles(0, left * math.pi, 0)
+				end
+				m:PivotTo(cf)
 			end
 		end
 	end
