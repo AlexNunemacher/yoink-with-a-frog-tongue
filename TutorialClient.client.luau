@@ -23,7 +23,7 @@
 	  - tour: open the menu (the step counts), the hand moves to its X ("Close it!"), the menu closes by itself after
 	    2 s (or on a click). Since the owner's 2026-12-17 change only Evolve is shown, 1 menu in 1 click. The client resends the step until the server
 	    has it (TutorialService drops a step sent within 0.25 s of the last one)
-	  - gym: the hand on the first BUY, the menu closes after the buy; on the pad (owner) "Press LEAVE when finished!"
+	  - gym (2026-12-22, no shop ring): arrows to the lick pad; on the pad the hand on the training screen's BUY (step 4), then (owner) "Press LEAVE when finished!"
 	    with the hand on LEAVE, over the training screen, the whole time you train
 	  - portal: Grandpa's gift is a toast; you are in the portal, so its "Where to?" window is open: Grandpa says
 	    "Tongue opens new islands!" for 2 s, then the tour starts (TutorialService gift radius 14 -> 7)
@@ -59,7 +59,7 @@ local STEP_LINES = {
 	[1] = "Now yoink a bug!",
 	[2] = "Now yoink a bug!",
 	[3] = "Put Koi in pond!",
-	[4] = "Buy a lollipop here!",
+	[4] = "Go lick a lollipop!", -- 2026-12-22: the lollipop shop is gone, you buy in the gym's training screen
 	[5] = "Lick to grow tongue!",
 	[6] = "Walk to the portal!",
 }
@@ -706,8 +706,8 @@ local function goalFor(done: number, snap): Vector3?
 		local p = pond and partPos({ "Map", "PlayerPonds", "Pond_" .. pond, "IncomeAnchor" })
 		return p and Vector3.new(p.X, 7, p.Z)
 	end
-	if done == 4 then return partPos({ "Map", "Shops", "LollipopGym", "Ring" }) end
-	if done == 5 then return partPos({ "Map", "Shops", "LollipopGym", "LickPad", "Top" }) or partPos({ "Map", "Shops", "LollipopGym", "LickPad" }) end
+	-- 2026-12-22: no shop ring any more: steps 4 and 5 both lead to the lick pad (buy on the training screen)
+	if done == 4 or done == 5 then return partPos({ "Map", "Shops", "LollipopGym", "LickPad", "Top" }) or partPos({ "Map", "Shops", "LollipopGym", "LickPad" }) end
 	if done == 6 then return partPos({ "Map", "Hub", "TravelPortal" }) end
 	return nil
 end
@@ -828,6 +828,8 @@ RunService.Heartbeat:Connect(function()
 	-- the gym pad (tutorial steps 5-6). Owner (2026-12-17): "Press LEAVE when finished" with the hand on LEAVE, over the
 	-- training screen, the whole time you train (the gym's own "HIT THE GREEN RING" line teaches the x2 ring)
 	local onPad = training and (done == 5 or done == 6)
+	-- 2026-12-22: step 4 on the pad = buy your first lollipop in the training screen's NEXT LOLLIPOP panel
+	local buyOnPad = training and done == 4
 
 	-- the tour (step 7): the step the client is on = what it has seen open, never behind the server
 	local tour, tourInside = nil, nil
@@ -877,7 +879,9 @@ RunService.Heartbeat:Connect(function()
 
 	-- the line
 	local line
-	if onPad then
+	if buyOnPad then
+		line = "Buy a lollipop!"
+	elseif onPad then
 		line = "Press LEAVE when finished!" -- shown the whole time you train (owner)
 	elseif talking then
 		line = override
@@ -909,6 +913,11 @@ RunService.Heartbeat:Connect(function()
 	-- the hand
 	if not showBubble or inCinema then
 		hand.Visible = false
+	elseif buyOnPad then
+		-- the BUY button of the training screen's NEXT LOLLIPOP panel (TrainingUI: GymTraining.Achat ... Acheter)
+		local panel = gymGui:FindFirstChild("Achat")
+		local buy = panel and panel:FindFirstChild("Acheter", true)
+		pointAt(if buy and buy:IsA("GuiObject") then buy else nil)
 	elseif onPad then
 		-- one pointer only: TrainingUI's own bouncing chevron over LEAVE (LeaveTip, after the first lick) wins; before
 		-- the first lick (step 5) nothing points at LEAVE, so you lick first (its TAP TO LICK! sign shows then)

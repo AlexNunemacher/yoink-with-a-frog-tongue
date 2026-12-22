@@ -6,6 +6,9 @@
 	  MenuEvolve      : current and next evolution, tongue + coin bars, Evolve button.
 	Also: F prompts on the gym, Coach Cricket and Grandpa Toad open their menu, and every lick on
 	the gym pad pops "+N 👅" (tongue) over your head. 2026-12-15: the gym trains TONGUE (Strength is gone).
+	2026-12-22: the lollipop shop booth + ring are gone; lollipops are bought on the training screen (NEXT LOLLIPOP
+	panel, top-left, GymTraining.Achat), the "+N" lick pops start on the right side, and you can step on the pad with
+	no lollipop. MenuLollipopGym is still filled but nothing opens it any more.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,6 +21,7 @@ local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
 local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Sfx = require(ReplicatedStorage:WaitForChild("FrogSounds"))
 local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive")) -- 2026-12-16: 44 px tap zones on touch
+local CoinIcon = require(ReplicatedStorage:WaitForChild("CoinIcon")) -- 2026-12-22: the coin on the in-training lollipop price
 local GetMore = require(ReplicatedStorage:WaitForChild("GetMore")) -- 2026-12-20: short of coins / tongue -> that shop row
 local SkinBuffs = require(ReplicatedStorage:WaitForChild("SkinBuffs")) -- 2026-12-16: tongue skins = more tongue per lick, wider ring
 
@@ -921,6 +925,165 @@ Motion.BindButton(leaveBtn, 1.05)
 local padHint = UI.Pill(leaveHolder, "B", { Width = 34, Height = 30, Position = UDim2.new(1, -4, 0, 4), TextSize = 18, ZIndex = 40 })
 padHint.Visible = false
 
+-- 2026-12-22 (owner: "Have the lollipop shop removed, and add it inside training in the lollipop gym, where you can
+-- click to buy the next lollipop and show the name of the lollipop and a small visual of the lollipop. Also move the
+-- plus tounge icon off to the right side and put the lollipop buy on the left"): the shop booth + ring are gone; this
+-- panel (top-left, under Roblox's top bar) shows the NEXT lollipop: its little 3D model turning in a sunburst slot,
+-- name (rarity colour), tongue per lick, price with the coin, BUY (Train "Lollipop", the same server buy as the old
+-- menu: "Not enough coins" toast + GetMore). All owned: ALL LOLLIPOPS OWNED! and a grey MAX.
+-- You can step on the pad with no lollipop now (no licks until you buy one here). TutorialClient points at
+-- GymTraining.Achat's "Acheter" button for the "Buy a lollipop!" step.
+local BW = 236
+local buyPanel = Instance.new("Frame")
+buyPanel.Name = "Achat"
+buyPanel.BackgroundTransparency = 1
+buyPanel.Size = UDim2.fromOffset(BW, 292)
+buyPanel.ZIndex = 2
+buyPanel.Parent = gymGui
+addRoot(buyPanel)
+local function placeBuy()
+	local GuiService = game:GetService("GuiService")
+	local safe = Responsive.SafeArea()
+	local left = math.max(12, safe.Min.X + 8)
+	buyPanel.Position = UDim2.fromOffset(left, GuiService:GetGuiInset().Y + 10)
+end
+placeBuy()
+Responsive.Changed(placeBuy)
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(placeBuy)
+local buyHeader = UI.StudPanel(buyPanel, { Name = "Entete", Size = UDim2.fromOffset(BW, 42), Gradient = UI.HeaderThemes.pink, ZIndex = 3 })
+UI.ShadowText(buyHeader, "NEXT LOLLIPOP", { Size = UDim2.new(1, -20, 1, -8), Position = UDim2.new(0.5, 0, 0.5, 1), Max = 24,
+	Stroke = Color3.fromRGB(70, 8, 36), Thickness = 3, ZIndex = 8 })
+local buyBody = Instance.new("Frame")
+buyBody.Name = "Corps"
+buyBody.BackgroundColor3 = UI.Colors.BodyGlass
+buyBody.BackgroundTransparency = 0.45
+buyBody.BorderSizePixel = 0
+buyBody.Position = UDim2.fromOffset(0, 46)
+buyBody.Size = UDim2.fromOffset(BW, 246)
+buyBody.ZIndex = 2
+UI.Corner(buyBody, 6)
+UI.Stroke(buyBody, Color3.new(0, 0, 0), 3)
+buyBody.Parent = buyPanel
+do
+	local line = Instance.new("Frame")
+	line.Name = "Lisere"
+	line.BackgroundTransparency = 1
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.Position = UDim2.fromScale(0.5, 0.5)
+	line.Size = UDim2.new(1, -8, 1, -8)
+	line.ZIndex = 2
+	UI.Corner(line, 4)
+	UI.Stroke(line, Color3.new(1, 1, 1), 1.2, 0.6)
+	line.Parent = buyBody
+end
+local buySlot = UI.ItemSlot(buyBody, { Name = "Sucette", Button = false, Size = Vector2.new(100, 100), Position = UDim2.fromOffset((BW - 100) / 2, 8), Icon = "", Title = "", ZIndex = 3 })
+do local n = buySlot:FindFirstChild("Nom"); if n then n.Visible = false end end
+Motion.SpinSunbursts(buySlot, 18)
+local buyVp = Instance.new("ViewportFrame")
+buyVp.Name = "LollyView"
+buyVp.AnchorPoint = Vector2.new(0.5, 0.5)
+buyVp.Position = UDim2.fromScale(0.5, 0.5)
+buyVp.Size = UDim2.fromOffset(104, 104)
+buyVp.BackgroundTransparency = 1
+buyVp.ZIndex = 6
+buyVp.Ambient = Color3.fromRGB(170, 170, 180)
+buyVp.LightColor = Color3.new(1, 1, 1)
+buyVp.LightDirection = Vector3.new(-0.6, -1, -0.8)
+buyVp.Parent = buySlot
+local buyWorld = Instance.new("WorldModel")
+buyWorld.Parent = buyVp
+do
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 40
+	cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.8, 8.2), Vector3.new(0, 0.8, 0))
+	cam.Parent = buyVp
+	buyVp.CurrentCamera = cam
+end
+local buyName = UI.Text(buyBody, "", { Name = "Nom", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112),
+	Size = UDim2.fromOffset(BW - 16, 28), Max = 24, Thickness = 3, ZIndex = 6 })
+local buyPer = UI.Text(buyBody, "", { Name = "ParLechouille", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 140),
+	Size = UDim2.fromOffset(BW - 16, 20), Max = 17, Rich = true, Thickness = 2, ZIndex = 6 })
+local priceRow = Instance.new("Frame")
+priceRow.Name = "Prix"
+priceRow.BackgroundTransparency = 1
+priceRow.AnchorPoint = Vector2.new(0.5, 0)
+priceRow.Position = UDim2.new(0.5, 0, 0, 162)
+priceRow.Size = UDim2.fromOffset(BW - 16, 28)
+priceRow.ZIndex = 6
+priceRow.Parent = buyBody
+do
+	local l = Instance.new("UIListLayout")
+	l.FillDirection = Enum.FillDirection.Horizontal
+	l.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	l.VerticalAlignment = Enum.VerticalAlignment.Center
+	l.Padding = UDim.new(0, 4)
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.Parent = priceRow
+end
+local coinImg = UI.Image(priceRow, CoinIcon.IMAGE, { Name = "Icone", Size = UDim2.fromOffset(28, 28), Rotation = -8, ZIndex = 7 })
+coinImg.AnchorPoint = Vector2.zero
+coinImg.LayoutOrder = 1
+local priceText = UI.Text(priceRow, "", { Name = "Valeur", Size = UDim2.fromOffset(150, 28), TextSize = 24, Color = GOLD,
+	Stroke = Color3.fromRGB(60, 34, 0), Thickness = 3, ZIndex = 7, AlignX = Enum.TextXAlignment.Left })
+priceText.AnchorPoint = Vector2.zero
+priceText.AutomaticSize = Enum.AutomaticSize.X
+priceText.Size = UDim2.fromOffset(0, 28)
+priceText.LayoutOrder = 2
+local buyBtn = UI.Button(buyBody, { Name = "Acheter", Theme = "green", Size = Vector2.new(204, 50), Position = UDim2.new(0.5, 0, 0, 218),
+	Text = "BUY", TextSize = 30, ZIndex = 8 })
+Motion.BindButton(buyBtn, 1.05)
+local buyModel, buyModelBase, buyModelIndex = nil, nil, -1
+local buyNext = nil -- the lollipop index BUY buys (nil = all owned)
+local buyBusy = false
+local function paintBuy(snap)
+	if not snap then return end
+	local owned = snap.Lollipops or 0
+	local nextI = owned + 1
+	local info = Econ.Lollipops[nextI]
+	buyNext = if info then nextI else nil
+	local show = if info then nextI else owned
+	if show ~= buyModelIndex then
+		buyModelIndex = show
+		if buyModel then buyModel:Destroy(); buyModel = nil end
+		local look = Econ.LollipopLooks and Econ.LollipopLooks[show]
+		if look and buildLolly then
+			buyModel = buildLolly(look)
+			buyModel.Parent = buyWorld
+			buyModelBase = buyModel:GetPivot()
+		end
+	end
+	if info then
+		buyName.Text = info.Name:upper()
+		buyName.TextColor3 = rarityColor(info.Rarity)
+		local per = Econ.LickTongue({ Lollipops = nextI, Evolution = snap.Evolution, Gamepasses = snap.Gamepasses, Skin = snap.Skin, FrogSkin = snap.FrogSkin })
+		buyPer.Text = '+' .. short(per) .. ' <font color="#B9C6D2">tongue / lick</font>'
+		priceRow.Visible = true
+		priceText.Text = short(info.Cost)
+		local can = (snap.Coins or 0) >= info.Cost
+		priceText.TextColor3 = if can then GOLD else CANT
+		UI.SetButtonText(buyBtn, "BUY")
+		if buyBtn:GetAttribute("Theme") ~= "green" then UI.Recolor(buyBtn, "green") end
+		UI.SetDisabled(buyBtn, false)
+	else
+		buyName.Text = "ALL LOLLIPOPS OWNED!"
+		buyName.TextColor3 = GOLD
+		buyPer.Text = '<font color="#B9C6D2">You have the best one</font>'
+		priceRow.Visible = false
+		UI.SetButtonText(buyBtn, "MAX")
+		if buyBtn:GetAttribute("Theme") ~= "gray" then UI.Recolor(buyBtn, "gray") end
+		UI.SetDisabled(buyBtn, true)
+	end
+end
+local function onBuy()
+	if not buyNext or buyBusy then return end
+	buyBusy = true
+	ask(buyBtn, "Lollipop", buyNext)
+	buyBusy = false
+end
+Responsive.Tap(buyBtn, onBuy)
+ClientData.Changed:Connect(paintBuy)
+task.spawn(function() paintBuy(ClientData.Get()) end)
+
 -- the lick ring (the Perfect Yoink ring: a white ring shrinking onto a gold target, both green inside the window)
 local ringFrame
 do
@@ -1140,6 +1303,7 @@ local function lollyStart()
 	L.fx.Name = "LollyFx"
 	L.fx.Parent = workspace
 	L.tongue = WavyTongue.new(L.fx, nil, false, 10)
+	L.tongue:Hide() -- 2026-12-22: nothing of the tongue shows until the first lick
 	-- swirl dots on the face (two arms), they spin
 	local dots = {}
 	for arm = 0, 1 do
@@ -1274,7 +1438,7 @@ local function lollyStart()
 					wig = 0.85
 				end
 				local len = (tip - mouth).Magnitude
-				L.tongue:Draw(mouth, tip, 0.36, len * 0.2 * wig, now)
+				L.tongue:Draw(mouth, tip, 0.5, len * 0.2 * wig, now) -- 2026-12-22: 0.36 -> 0.5, readable from the gym camera
 			end
 		end
 	end)
@@ -1286,6 +1450,14 @@ local function lickOnce()
 	if not lolly then return end
 	local color, neon = tongueColor()
 	lolly.tongue:SetColor(color, neon)
+	-- 2026-12-22 (owner: "Fix visual bug where there is an invis tounge in loli gym at start"): the tongue kit is Glass,
+	-- which from the gym camera (~40 studs out) reads as a see-through ghost tongue. The gym tongue is solid plastic
+	-- (neon skins stay neon) so the lick is clearly visible from the first lick.
+	if not neon then
+		for _, p in lolly.tongue.folder:GetDescendants() do
+			if p:IsA("BasePart") then p.Material = Enum.Material.SmoothPlastic end
+		end
+	end
 	lolly.lickT0 = os.clock()
 	lolly.hit = false
 end
@@ -1473,8 +1645,17 @@ local function flyIcon(from: Vector2, size: number, delay: number)
 		end)
 	end)
 end
+-- 2026-12-22 (owner: "move the plus tounge icon off to the right side and put the lollipop buy on the left"): the "+N"
+-- pops and the tongue icons start from the right side of the screen (middle height), not over the lollipop
+local function popSpot(): Vector2
+	local s = hudScale()
+	local vs = camera.ViewportSize
+	local safe = Responsive.SafeArea()
+	local right = math.min(vs.X, safe.Max.X)
+	return Vector2.new(right - 170 * s, vs.Y * 0.5)
+end
 lickPop = function(power: number, x2: boolean, idle: boolean?)
-	local at = candyScreen() or Vector2.new(camera.ViewportSize.X * 0.6, camera.ViewportSize.Y * 0.5)
+	local at = popSpot()
 	local s = hudScale()
 	if idle then
 		-- (2026-12-17: a small grey "+N" for an AFK lick; unused since licks are automatic at full rate again)
@@ -1631,6 +1812,9 @@ RunService.RenderStepped:Connect(function()
 	if left > 0 then
 		boostFill.Size = UDim2.fromScale(math.clamp(left / boostLen, 0, 1), 1)
 		boostText.Text = ('x2 TONGUE  <font color="#FFD23F">%.1fs</font>'):format(left)
+	elseif lastTopSnap and (lastTopSnap.Lollipops or 0) == 0 then
+		boostFill.Size = UDim2.fromScale(0, 1)
+		boostText.Text = '<font color="#FFD23F">BUY A LOLLIPOP</font> TO START LICKING!' -- 2026-12-22: the BUY panel on the left
 	else
 		boostFill.Size = UDim2.fromScale(0, 1)
 		boostText.Text = 'HIT THE <font color="#7CFF6B">GREEN RING</font> FOR x2 TONGUE!'
@@ -1639,6 +1823,11 @@ RunService.RenderStepped:Connect(function()
 	if hudLolly and hudLollyBase then
 		local t = os.clock()
 		hudLolly:PivotTo(hudLollyBase * CFrame.Angles(0, math.sin(t * 1.1) * 0.55, math.rad(-10) + math.sin(t * 1.7) * 0.05))
+	end
+	-- and the next one in the BUY panel
+	if buyModel and buyModelBase then
+		local t = os.clock() + 1.3
+		buyModel:PivotTo(buyModelBase * CFrame.Angles(0, math.sin(t * 1.1) * 0.55, math.rad(-10) + math.sin(t * 1.7) * 0.05))
 	end
 end)
 -- 2026-12-17 (owner: "remove click to lick, just have it lick at that rate all the time"): licks are automatic; a press
@@ -1757,7 +1946,8 @@ task.spawn(function()
 		if root and not training then
 			local on = onPadLocal(root)
 			if not on then mustStepOff = false end
-			if on and not mustStepOff and snap and (snap.Lollipops or 0) > 0 then enter() end
+			-- 2026-12-22: no lollipop needed to step in (the shop is gone: you buy your first one in the training screen)
+			if on and not mustStepOff and snap then enter() end
 		end
 		if training then
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
