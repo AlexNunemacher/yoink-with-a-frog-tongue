@@ -257,30 +257,123 @@ end
 -- it found the ledge below and the critter stood inside the cliff. blockedAt skips parts over 40 x 40 (floors), so it
 -- missed them too. Now a spot is also refused when a critter-sized box above the ground touches anything solid
 -- (exact shape, not the bounding box).
+-- 2026-12-22 (owner: "The deserts is broken again, have things spawn along the cliff but not inside it, no animals
+-- spawning in walls"): the 3 x 6 x 3 box only covered the middle of a critter, but a wild critter is drawn 2.1-2.4x
+-- big, so a Sphinx Cat is ~12 studs long and its head went into the next cliff; and it only saw CanCollide parts, so
+-- the hill's rock meshes (CanCollide + CanQuery off, drawn over the invisible collider blocks) were never checked.
+-- Now the probe is an upright cylinder as wide as the critter's whole footprint (any facing + its idle sway; measured
+-- from its real model, critterFit) and as tall as it, and it checks BOTH solid parts and the visible non-collide parts
+-- (rock meshes, cliffs, decor: visualHit). Bugs / power-ups keep a small probe (FIT_SMALL).
 local solidProbe = Instance.new("Part")
 solidProbe.Anchored, solidProbe.CanCollide, solidProbe.CanQuery, solidProbe.CanTouch = true, false, false, false
-solidProbe.Size = Vector3.new(3, 6, 3)
-local function insideSolid(g: Vector3, ground: Instance?): boolean
+solidProbe.Shape = Enum.PartType.Cylinder
+local FIT_SMALL = { r = 1.8, h = 6.6 } -- bugs / power-ups (hover 3-8 studs up, ~3 studs big)
+local fitCache = {} -- [kind] = { r, h } at scale 1: footprint radius round the pivot, height
+local function critterFit(kind: string)
+	local f = fitCache[kind]
+	if f then return f end
+	f = { r = 3.5, h = 4.5 } -- fallback if the model can't be built
+	local ok, m = pcall(CritterModels.Build, kind, CFrame.new(0, -2000, 0), { scale = 1 })
+	if ok and m then
+		local piv = m:GetPivot().Position
+		local r, top = 0, -math.huge
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and p.Transparency < 1 then
+				local h = p.Size / 2
+				for _, c in { Vector3.new(h.X, h.Y, h.Z), Vector3.new(-h.X, h.Y, h.Z), Vector3.new(h.X, h.Y, -h.Z), Vector3.new(-h.X, h.Y, -h.Z),
+					Vector3.new(h.X, -h.Y, h.Z), Vector3.new(-h.X, -h.Y, h.Z), Vector3.new(h.X, -h.Y, -h.Z), Vector3.new(-h.X, -h.Y, -h.Z) } do
+					local w = p.CFrame * c
+					r = math.max(r, Vector3.new(w.X - piv.X, 0, w.Z - piv.Z).Magnitude)
+					top = math.max(top, w.Y)
+				end
+			end
+		end
+		m:Destroy()
+		if r > 0 then f = { r = r * 0.9, h = math.max(top - (piv.Y - 0.95), 2) } end -- corners overshoot rounded parts a bit
+	end
+	fitCache[kind] = f
+	return f
+end
+-- visible parts that don't collide / can't be queried (rock meshes over collider blocks, decor): a 2D grid of them
+local VCELL = 32
+local visGrid
+local visOverlap = OverlapParams.new()
+visOverlap.FilterType = Enum.RaycastFilterType.Include
+local function buildVisGrid()
+	visGrid = {}
+	local map = workspace:FindFirstChild("Map")
+	if not map then return end
+	for _, p in map:GetDescendants() do
+		if not p:IsA("BasePart") or p.CanQuery or p.CanCollide or p.Transparency >= 0.9 then continue end
+		if p.Name:match("^SpawnArea") or p.Material == Enum.Material.Water or p.Name:find("Water") then continue end
+		local cf, s = p.CFrame, p.Size / 2
+		local ex = math.abs(cf.RightVector.X) * s.X + math.abs(cf.UpVector.X) * s.Y + math.abs(cf.LookVector.X) * s.Z
+		local ey = math.abs(cf.RightVector.Y) * s.X + math.abs(cf.UpVector.Y) * s.Y + math.abs(cf.LookVector.Y) * s.Z
+		local ez = math.abs(cf.RightVector.Z) * s.X + math.abs(cf.UpVector.Z) * s.Y + math.abs(cf.LookVector.Z) * s.Z
+		local c = cf.Position
+		if ey * 2 < 0.3 then continue end -- flat decals / ledge tops
+		local rec = { p = p, x0 = c.X - ex, x1 = c.X + ex, y0 = c.Y - ey, y1 = c.Y + ey, z0 = c.Z - ez, z1 = c.Z + ez }
+		for i = math.floor(rec.x0 / VCELL), math.floor(rec.x1 / VCELL) do
+			for k = math.floor(rec.z0 / VCELL), math.floor(rec.z1 / VCELL) do
+				local key = i * 65536 + k
+				local cell = visGrid[key]
+				if not cell then cell = {} visGrid[key] = cell end
+				table.insert(cell, rec)
+			end
+		end
+	end
+end
+-- does the probe (already placed) touch a visible non-collide part? (they are made queryable for this one check)
+local function visualHit(g: Vector3, r: number, y0: number, y1: number): boolean
+	if not visGrid then buildVisGrid() end
+	local list, seen = {}, {}
+	for i = math.floor((g.X - r) / VCELL), math.floor((g.X + r) / VCELL) do
+		for k = math.floor((g.Z - r) / VCELL), math.floor((g.Z + r) / VCELL) do
+			for _, rec in (visGrid[i * 65536 + k] or {}) do
+				if seen[rec] or rec.y1 < y0 or rec.y0 > y1 or rec.x1 < g.X - r or rec.x0 > g.X + r or rec.z1 < g.Z - r or rec.z0 > g.Z + r then continue end
+				seen[rec] = true
+				local p = rec.p
+				if p.Parent and not p.CanQuery then table.insert(list, p) end
+			end
+		end
+	end
+	if #list == 0 then return false end
+	for _, p in list do p.CanQuery = true end
+	visOverlap.FilterDescendantsInstances = list
+	local hits = workspace:GetPartsInPart(solidProbe, visOverlap)
+	for _, p in list do p.CanQuery = false end
+	return #hits > 0
+end
+-- fit = { r, h }: the thing's footprint radius and height (default FIT_SMALL)
+local function insideSolid(g: Vector3, ground: Instance?, fit): boolean
 	mapFilters()
-	solidProbe.CFrame = CFrame.new(g + Vector3.new(0, 3.6, 0)) -- 0.6 to 6.6 studs above the ground
+	fit = fit or FIT_SMALL
+	local r = fit.r
+	local function probe(from: number, to: number)
+		solidProbe.Size = Vector3.new(to - from, r * 2, r * 2) -- cylinder axis = X, stood upright below
+		solidProbe.CFrame = CFrame.new(g + Vector3.new(0, (from + to) / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	end
+	probe(0.6, math.max(fit.h, 1.6)) -- solid parts: 0.6 studs above the ground up to the top of the thing
 	for _, q in workspace:GetPartsInPart(solidProbe, mapOverlap) do
 		if q ~= ground and q.CanCollide then return true end
 	end
-	return false
+	probe(1.5, math.max(fit.h, 2.5)) -- rock meshes: from 1.5 up (talus aprons / ledge tops lie flatter than that)
+	return visualHit(g, r, g.Y + 1.5, g.Y + math.max(fit.h, 2.5))
 end
--- ground point at (x, z) for an area (nil if it is not a good spot). `near` = only ground within 3 studs of that height
-local function spotAt(x: number, z: number, fromY: number, depth: number, shore: boolean?, near: number?): Vector3?
+-- ground point at (x, z) for an area (nil if it is not a good spot). `near` = only ground within 3 studs of that height;
+-- `fit` = the critter's { r, h } (insideSolid)
+local function spotAt(x: number, z: number, fromY: number, depth: number, shore: boolean?, near: number?, fit): Vector3?
 	local hit = groundAt(x, z, fromY, depth)
 	if not goodGround(hit, shore) then return nil end
 	local g = (hit :: RaycastResult).Position
 	if near and math.abs(g.Y - near) > 3 then return nil end
 	if inNoSpawn(g + Vector3.new(0, 2, 0)) or blockedAt(g, (hit :: RaycastResult).Instance) then return nil end
-	if insideSolid(g, (hit :: RaycastResult).Instance) then return nil end
+	if insideSolid(g, (hit :: RaycastResult).Instance, fit) then return nil end
 	return g
 end
 
 -- a random ground spot inside a spawn area box (a ring between RingInner and the edge for the tutorial ring)
-local function randomSpotIn(area: BasePart): Vector3?
+local function randomSpotIn(area: BasePart, fit): Vector3?
 	local s = area.Size
 	local inner = area:GetAttribute("RingInner")
 	local x, z = rng:NextNumber(-s.X / 2 + 2, s.X / 2 - 2), rng:NextNumber(-s.Z / 2 + 2, s.Z / 2 - 2)
@@ -292,7 +385,7 @@ local function randomSpotIn(area: BasePart): Vector3?
 		x, z = math.cos(a) * r, math.sin(a) * r
 	end
 	local top = area.CFrame * Vector3.new(x, s.Y / 2, z)
-	return spotAt(top.X, top.Z, top.Y, s.Y + 30)
+	return spotAt(top.X, top.Z, top.Y, s.Y + 30, nil, nil, fit)
 end
 
 ---------------------------------------------------------------- start island (2026-12-16)
@@ -319,16 +412,16 @@ local function islandInfo()
 	end
 	return island or nil
 end
-local function shoreSpot(area): Vector3?
+local function shoreSpot(area, fit): Vector3?
 	local isl = islandInfo()
 	if not isl then return nil end
 	local a = area.shoreAngle + rng:NextNumber(-area.shoreHalf, area.shoreHalf)
 	local r = math.sqrt(rng:NextNumber((isl.r + SHORE_GAP) ^ 2, SHORE_OUTER ^ 2))
-	return spotAt(isl.center.X + math.cos(a) * r, isl.center.Z + math.sin(a) * r, 80, 100, true)
+	return spotAt(isl.center.X + math.cos(a) * r, isl.center.Z + math.sin(a) * r, 80, 100, true, nil, fit)
 end
-local function spotIn(area): Vector3?
-	if area.shoreAngle then return shoreSpot(area) end
-	return randomSpotIn(area.part)
+local function spotIn(area, fit): Vector3?
+	if area.shoreAngle then return shoreSpot(area, fit) end
+	return randomSpotIn(area.part, fit)
 end
 
 ---------------------------------------------------------------- clusters (2026-12-16)
@@ -461,37 +554,57 @@ local function critterKind(area): string
 end
 -- a thing at ground point g: bugs and power-ups hover, critters stand (every wild critter is a tiny bit bigger or smaller;
 -- big in the field so they stand out, the pond keeps the size roll)
-local function place(player, area, typ, g: Vector3, storm: boolean?)
+local function place(player, area, typ, g: Vector3, storm: boolean?, kind: string?, scale: number?)
 	if typ == "Bug" then
 		return register(player, area, "Bug", bugKind(area), CFrame.new(g + Vector3.new(0, rng:NextNumber(3, 8), 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
 			if storm then { StormBug = true } else nil)
 	elseif typ == "Item" then
 		return register(player, area, "Item", weightedPick(itemList).Name, CFrame.new(g + Vector3.new(0, rng:NextNumber(3, 7), 0)))
 	end
-	return register(player, area, "Critter", critterKind(area), CFrame.new(g + Vector3.new(0, 0.95, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
-		{ scale = rng:NextNumber(2.1, 2.4), ClimbTier = area.climbTier })
+	return register(player, area, "Critter", kind or critterKind(area), CFrame.new(g + Vector3.new(0, 0.95, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0),
+		{ scale = scale or rng:NextNumber(2.1, 2.4), ClimbTier = area.climbTier })
 end
 
 -- a new critter spot for a cluster: CRITTER_TRIES good spots, the first one area.gap from every other critter of
 -- this player's wins (else the one farthest from them). Also returns its squared distance to the nearest critter.
-local function critterSpot(pool, area): (Vector3?, number)
+-- 2026-12-22: the kind + size are rolled first, so the spot must fit that critter's whole body (insideSolid fit).
+-- If no spot fits it at its size, it is tried once more smaller (WILD_MIN_SCALE) before giving up. Returns g, d, kind, scale.
+local WILD_MIN_SCALE = 1.6
+-- CRITTER_TRIES spots for a critter of footprint `fit`: the first one gap2 from every other critter wins, else the farthest
+local function trySpots(pool, area, fit): (Vector3?, number)
 	local gap2 = area.gap * area.gap
 	local best, bestD = nil, -1
 	for _ = 1, S.CRITTER_TRIES do
-		local g = spotIn(area)
+		local g = spotIn(area, fit)
 		if not g then continue end
 		if area.climbTier and nearLedgeEdge(g) then continue end -- 2026-12-16: not by a ledge's open edge
 		local d = math.huge
+		local overlap = false
 		for c in pool.critters do
 			local p = c.cf.Position
 			local dx, dy, dz = p.X - g.X, p.Y - g.Y, p.Z - g.Z
-			d = math.min(d, dx * dx + dy * dy + dz * dz)
-			if d < gap2 and d <= bestD then break end
+			local dd = dx * dx + dy * dy + dz * dz
+			-- 2026-12-22: never inside another critter's body (footprints are round, bodies long: 75% of both radii)
+			local touch = (fit.r + critterFit(c.attrs.Kind).r * (c.scale or 2.25)) * 0.75
+			if dd < touch * touch then overlap = true break end
+			d = math.min(d, dd)
 		end
+		if overlap then continue end
 		if d >= gap2 then return g, d end
 		if d > bestD then best, bestD = g, d end
 	end
 	return best, bestD
+end
+local function critterSpot(pool, area): (Vector3?, number, string, number)
+	local kind = critterKind(area)
+	local scale = rng:NextNumber(2.1, 2.4)
+	local f = critterFit(kind)
+	local g, d = trySpots(pool, area, { r = f.r * scale, h = f.h * scale })
+	if not g then
+		scale = WILD_MIN_SCALE
+		g, d = trySpots(pool, area, { r = f.r * scale, h = f.h * scale })
+	end
+	return g, d, kind, scale
 end
 -- a pickup spot round a cluster's critter (not on another of its pickups)
 local function pickupSpot(cluster): Vector3?
@@ -557,16 +670,16 @@ local function spawnCritter(player, cluster)
 	local pool = pools[player]
 	if not pool or cluster.critter then return end
 	local area = cluster.area
-	local g, d = critterSpot(pool, area)
+	local g, d, kind, scale = critterSpot(pool, area)
 	local sibs = area.siblings
 	-- no room here, or only too close to another critter: another area of the same island (from a random one)
 	if (not g or d < area.gap * area.gap) and sibs and #sibs > 0 then
 		local k = rng:NextInteger(1, #sibs)
 		for i = 0, #sibs - 1 do
 			local sib = sibs[(k + i - 1) % #sibs + 1]
-			local g2, d2 = critterSpot(pool, sib)
+			local g2, d2, kind2, scale2 = critterSpot(pool, sib)
 			local roomy = g2 ~= nil and d2 >= sib.gap * sib.gap
-			if g2 and (not g or roomy) then g, cluster.area = g2, sib end
+			if g2 and (not g or roomy) then g, cluster.area, kind, scale = g2, sib, kind2, scale2 end
 			if roomy then break end
 		end
 	end
@@ -574,7 +687,7 @@ local function spawnCritter(player, cluster)
 		task.delay(5, function() if pools[player] == pool then spawnCritter(player, cluster) end end)
 		return
 	end
-	local e = place(player, cluster.area, "Critter", g)
+	local e = place(player, cluster.area, "Critter", g, nil, kind, scale)
 	if not e then return end
 	e.cluster = cluster
 	cluster.critter = e
@@ -1889,6 +2002,16 @@ function YoinkService.Start(services, remoteFolder)
 					local hit = groundAt(p.X, p.Z, p.Y + 1, 20)
 					if hit and blockedAt(hit.Position, hit.Instance) then out.nearObject += 1 end
 					if hit and insideSolid(hit.Position, hit.Instance) then out.insideSolid = (out.insideSolid or 0) + 1 end -- 2026-12-21
+					-- 2026-12-22: a critter's whole body (its size, solid parts + rock meshes) in rock / a wall
+					if hit and e.attrs.Type == "Critter" then
+						local f = critterFit(e.attrs.Kind)
+						local s = e.scale or 1
+						if insideSolid(hit.Position, hit.Instance, { r = f.r * s, h = f.h * s }) then
+							out.bodyInRock = (out.bodyInRock or 0) + 1
+							out.bodyInRockAt = out.bodyInRockAt or {}
+							table.insert(out.bodyInRockAt, string.format("%s %.0f,%.0f,%.0f", e.attrs.Kind, p.X, p.Y, p.Z))
+						end
+					end
 					-- 2026-12-16: by a ledge's open edge (climb ledges only)
 					if hit and e.area and e.area.climbTier and nearLedgeEdge(hit.Position) then out.nearLedgeEdge = (out.nearLedgeEdge or 0) + 1 end
 					if e.attrs.Type == "Critter" and e.cluster then
