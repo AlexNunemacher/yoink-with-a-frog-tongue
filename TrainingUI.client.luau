@@ -1566,6 +1566,7 @@ local function enter()
 	end
 	lollyStart() -- v160: the lollipop reacts to every lick
 end
+local leaveKeepPos = false -- set by the off-pad check: don't step the frog back to the pad
 local function leave()
 	if not training then return end
 	training = false
@@ -1590,7 +1591,7 @@ local function leave()
 		hum.JumpHeight = (hum:GetAttribute("GymJump") or 7.2)
 		hum.JumpPower = (hum:GetAttribute("GymJumpP") or 50)
 	end
-	if root then
+	if root and not leaveKeepPos then
 		if c and candy then
 			local dir = Vector3.new(candy.Position.X - c.X, 0, candy.Position.Z - c.Z).Unit
 			local out = Vector3.new(c.X, root.Position.Y, c.Z) - dir * 10 -- step off the far side of the pad
@@ -1937,6 +1938,7 @@ gymGui:GetPropertyChangedSignal("Enabled"):Connect(function()
 	if not gymGui.Enabled then ringReset() end
 end)
 
+local offPadTicks = 0
 task.spawn(function()
 	while true do
 		task.wait(0.15)
@@ -1948,6 +1950,22 @@ task.spawn(function()
 			if not on then mustStepOff = false end
 			-- 2026-12-22: no lollipop needed to step in (the shop is gone: you buy your first one in the training screen)
 			if on and not mustStepOff and snap then enter() end
+		end
+		-- 2026-12-22: moved off the pad without LEAVE (teleport, respawn, POND/Travel): leave properly, so the camera and
+		-- jump come back (they stayed Scriptable / 0 before)
+		if training then
+			if not root or not onPadLocal(root) then
+				offPadTicks += 1
+				if offPadTicks >= 3 then
+					offPadTicks = 0
+					leaveKeepPos = true
+					leave()
+					leaveKeepPos = false
+					continue
+				end
+			else
+				offPadTicks = 0
+			end
 		end
 		if training then
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
