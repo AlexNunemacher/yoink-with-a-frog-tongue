@@ -180,7 +180,8 @@ while true do
 		list.Size = UDim2.fromOffset(250, math.max(30, (bottom - top) / math.max(listScale.Scale, 0.01)))
 	end
 	-- v161c (owner: "remove the buffs by default but add a setting to turn them on"): Settings > Show Buffs
-	list.Visible = snap ~= nil and snap.Settings ~= nil and snap.Settings.AfficherBonus == true
+	-- 2026-12-22 (owner: "Have the boosts shown default to being turned on"): ON unless the player turned it off
+	list.Visible = snap ~= nil and snap.Settings ~= nil and snap.Settings.AfficherBonus ~= false
 	local now = workspace:GetServerTimeNow()
 	local function timed(key, attrUntil, label)
 		local left = (attrUntil or 0) - now

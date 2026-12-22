@@ -59,6 +59,12 @@ return {
 		PasserCommuns = false,
 		AutresLangues = true,
 		PasserTuto = false,
-		AfficherBonus = false, -- v161c: Settings > Show Buffs (the buff pills under the left menu buttons), off by default
+		-- v161c: Settings > Show Buffs (the buff pills under the left menu buttons). 2026-12-22 (owner: "Have the boosts
+		-- shown default to being turned on"): ON by default; old saves are switched on once by DataService (BuffsOnOnce)
+		AfficherBonus = true,
+		-- 2026-12-22 (owner: "have hide pets of yourself and others as a settings option"): your own pets (the critter in
+		-- your hand + the ones in your pond) / other players' pets, hidden on YOUR screen only (PetHide.client)
+		CacherMesAnimaux = false,
+		CacherAutresAnimaux = false,
 	},
 }

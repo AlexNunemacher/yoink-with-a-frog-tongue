@@ -167,6 +167,13 @@ local function loadKey(key)
 				if refund > 0 then data.Coins = (data.Coins or 0) + refund end
 			end
 			migrateDecor(data) -- 2026-12-16
+			-- 2026-12-22 (owner: "Have the boosts shown default to being turned on"): every save gets Show Buffs ON once
+			-- (old saves had it off by default, so "off" can't be told from "turned off"); after that their choice stays
+			if not data.BuffsOnOnce then
+				data.Settings = data.Settings or {}
+				data.Settings.AfficherBonus = true
+				data.BuffsOnOnce = true
+			end
 			return data
 		end
 		task.wait(5)
