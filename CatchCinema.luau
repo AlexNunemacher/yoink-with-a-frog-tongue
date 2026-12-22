@@ -433,11 +433,11 @@ CatchCinema._hatch = function(catch)
 	task.spawn(hatch, catch)
 end
 
--- load the show (and the titan toad, when it has something to prepare) a few seconds after you join, so the first catch
+-- load the show (and the boss frogs, when they have something to prepare) a few seconds after you join, so the first catch
 -- does not hitch
 task.delay(6, function()
 	pcall(require, ReplicatedStorage:WaitForChild("HatchShow"))
-	pcall(function() require(ReplicatedStorage:WaitForChild("TitanToadScene", 5)).Preload() end)
+	pcall(function() require(ReplicatedStorage:WaitForChild("BossFrogScene", 5)).Preload() end)
 end)
 
 return CatchCinema

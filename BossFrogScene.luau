@@ -1,17 +1,27 @@
 --[[
-	TitanToadScene (ReplicatedStorage.TitanToadScene, ModuleScript, client only), 2026-12-16
-	The Colossal Titan Toad opens the rarest eggs (final odds 1 in 7.5M or rarer). Called by the hatch show:
+	BossFrogScene (ReplicatedStorage.BossFrogScene, ModuleScript, client only), 2026-12-22 (was TitanToadScene, 2026-12-16)
+	Owner 2026-12-22: "For things rarer then 1/15mill, remove the titian toad and let's make a more extravagant animation
+	and add a cosmic frog. For things rarer then 1/30 mill, make an even more extravagant animation and create the
+	amphibian emperor." Two bosses open the rarest eggs (HatchShow picks one by the final odds):
+	  Cosmic   1 in 15M+  night falls, a galaxy turns in the sky, the frog falls from space with a comet tail and its
+	                      planets circling its head, lifts the egg into orbit round itself and cracks it with a beam
+	  Emperor  1 in 30M+  dusk, gold light pillars and crystal spikes burst out of the ground, the Emperor rises out of it
+	                      crowned, grabs the egg, slams it: crystal shockwave, gem shards rain, a gold dome
+	Called by the hatch show:
 
-	  TitanToadScene.Play(ctx) -> true once the egg has shattered (the caller bursts and reveals straight away);
-	                              false if it can't play (no model, torn down), then the caller plays its own climax.
-	                              After true the toad leaps away by itself (about 1.2 s) and cleans up.
-	  TitanToadScene.Preload()    loads the meshes; call it in the background after join.
+	  BossFrogScene.Play(ctx) -> true once the egg has shattered (the caller bursts and reveals straight away);
+	                             false if it can't play (no model, torn down), then the caller plays its own climax.
+	                             After true the boss leaves by itself (about 1.2 s) and cleans up.
+	  BossFrogScene.Preload()    loads the meshes; call it in the background after join.
 
-	ctx: egg, eggHeight, eggWidth, ground, look, folder, color, level, setEggControl, setCamera, addCrack, shake, flash,
-	play, reduced, alive (the contract is in References/2026-12-16 Colossal Titan Toad.md).
+	ctx: boss ("Cosmic" / "Emperor"), egg, eggHeight, eggWidth, ground, look, folder, color, level, setEggControl,
+	setCamera, addCrack, shake, flash, play, reduced, alive, speed, title(text, color) (the contract is in
+	References/2026-12-16 Colossal Titan Toad.md; boss and title are new).
 
-	The model is ReplicatedStorage.TitanToad (Art/Critters/TitanToad): 60 MeshParts named Joint__Material, 10 units tall,
-	front -Z, feet on Y 0, plus a "Rig" folder with every joint's Parent and Pivot. Joints: Body > Throat, Tail,
+	The models are ReplicatedStorage.CosmicFrog / ReplicatedStorage.AmphibianEmperor, rigged like the Titan Toad
+	(Art/Critters/TitanToad): MeshParts named Joint__Material, 10 units tall,
+	front -Z, feet on Y 0, plus a "Rig" folder with every joint's Parent and Pivot. If a model is missing the Titan Toad
+	stands in. Joints: Body > Throat, Tail,
 	Head > Jaw, Crown, LidR/L; Body > UpperArm > Forearm > Hand > Thumb, Finger1-3; Body > Thigh > Shin > Foot (R and L).
 
 	How it moves: everything is measured in toad units (U studs each) in the toad's own space and runs on one clock T.
@@ -24,9 +34,11 @@
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
 local ContentProvider = game:GetService("ContentProvider")
 
-local TitanToadScene = {}
+local BossFrogScene = {}
 
 local rad, sin, cos, clamp, max, min, pi = math.rad, math.sin, math.cos, math.clamp, math.max, math.min, math.pi
 local V3, CF, ANG = Vector3.new, CFrame.new, CFrame.Angles
@@ -38,7 +50,7 @@ local PARK = CF(0, -50000, 0)
 local EGG_UNITS = 3.03 -- the egg's height in toad units: 30% of the toad
 local EGG_FWD = 5.4 -- how far in front of the toad's middle the egg stands
 local PALM = V3(4.0, 0, -1.9) -- middle of the right palm at rest (it faces down)
-local POOL = 150
+local POOL = 240 -- (2026-12-22: 150 -> 240, the bosses throw more at once)
 
 -- the beats (seconds)
 local FALL, LAND = 1.72, 2.3
@@ -113,6 +125,68 @@ local TRACKS = {
 	fov = { { 0, 50 }, { 4.1, 47, "io" }, { 4.28, 56, "out" }, { 5.1, 50, "io" }, { 10.4, 50 }, { 11.5, 45, "io" }, { IMPACT, 54, "inq" } },
 }
 
+---------------------------------------------------------------- the two bosses
+-- pace: the whole timeline runs this much faster than the Titan Toad's did (Cosmic ~9 s, Emperor ~10 s to the shatter).
+-- light / accent: its lights and its gold. spin: the Crown joint turns round this point (crown space), Cosmic only:
+-- its orbit ring and planets go round its head. tracks: channels that replace the Titan Toad's (the rest are shared).
+local VARIANTS = {
+	Cosmic = {
+		model = "CosmicFrog", title = "COSMIC FROG", pace = 1.3,
+		glow = Color3.fromRGB(120, 230, 255), hot = Color3.fromRGB(235, 250, 255), deep = Color3.fromRGB(180, 120, 255),
+		light = Color3.fromRGB(150, 130, 255), accent = Color3.fromRGB(255, 205, 90), spin = V3(0.07, 0, 1.28),
+		tracks = {
+			-- it never grabs the egg: the hands stay planted and the egg floats (see cosmicEgg)
+			gripR = { { 0, 0 } }, gripL = { { 0, 0 } }, squeeze = { { 0, 0 } }, shrug = { { 0, 0 } },
+			curl = { { 0, 0 }, { GRIP, -0.25, "io" }, { IMPACT, -0.25 }, { IMPACT + 0.3, 0, "io" } },
+			by = { { 0, 0.4 }, { LAND, 0.2 }, { LAND + 0.09, -0.6, "out" }, { LAND + 0.5, 0.35, "io" }, { LAND + 0.95, 0, "io" },
+				{ 3.7, 0 }, { 4.08, 0.45, "io" }, { 4.24, -0.1, "inq" }, { 4.9, 0.1, "io" }, { 5.3, 0 },
+				{ GRIP, -0.2, "io" }, { LIFT, 0.35, "back" }, { 9.6, 0.25, "io" }, { RAISE, 0, "io" }, { HIGH, 0.7, "back" }, { SLAM, 0.8, "io" },
+				{ IMPACT, -0.4, "inc" }, { IMPACT + 0.12, -0.5, "out" }, { IMPACT + 0.42, -0.55, "io" }, { IMPACT + 0.6, 0.5, "out" } },
+			bp = { { 0, 14 }, { LAND - 0.2, 16 }, { LAND + 0.08, -5, "inq" }, { LAND + 0.5, 4, "io" }, { LAND + 1, 0, "io" },
+				{ 3.7, 0 }, { 4.08, 13, "io" }, { 4.26, 3, "inq" }, { 5.0, 1, "io" }, { GRIP, -4, "io" }, { LIFT, 10, "back" },
+				{ 9.6, 8, "io" }, { RAISE, 6, "io" }, { HIGH + 0.05, 22, "back" }, { SLAM, 26, "io" }, { IMPACT, -10, "inc" },
+				{ IMPACT + 0.3, -6, "io" }, { IMPACT + 0.5, 12, "io" }, { GONE, 20 } },
+			bf = { { 0, 0 }, { LAND, -0.2 }, { LAND + 0.09, -0.6, "out" }, { LAND + 0.7, 0, "io" }, { 3.7, 0 }, { 4.08, -0.5, "io" },
+				{ 4.24, 0.45, "inq" }, { 5.0, 0.2, "io" }, { GRIP, 0.1, "io" }, { HIGH, -0.2, "io" }, { SLAM, -0.3, "io" },
+				{ IMPACT, 0.5, "inc" }, { IMPACT + 0.32, -0.6, "out" }, { IMPACT + 0.6, -0.4, "io" } },
+			-- the camera stays a little wider: the egg goes round the frog
+			cd = { { 0, 15 }, { 1.55, 22, "io" }, { LAND, 21.5 }, { 3.95, 17, "io" }, { 4.3, 17, "out" }, { 5.1, 15.5, "io" }, { GRIP, 17 },
+				{ 7.0, 19.5, "io" }, { 9.5, 18, "io" }, { HIGH, 23.5, "io" }, { 11.5, 21, "io" }, { IMPACT, 19, "inq" } },
+			cy = { { 0, 2.6 }, { 1.2, 5.5, "io" }, { 1.85, 8.2, "io" }, { LAND + 0.05, 4.8, "inq" }, { 3.9, 5.2, "io" }, { 4.3, 5.8, "io" },
+				{ GRIP, 4.6, "io" }, { 7.0, 5.8, "io" }, { 9.6, 5.8 }, { HIGH + 0.05, 8.1, "io" }, { SLAM, 8.2 }, { IMPACT + 0.03, 4.6, "inq" } },
+		},
+	},
+	Emperor = {
+		model = "AmphibianEmperor", title = "AMPHIBIAN EMPEROR", pace = 1.15,
+		glow = Color3.fromRGB(190, 110, 255), hot = Color3.fromRGB(255, 236, 150), deep = Color3.fromRGB(150, 70, 255),
+		light = Color3.fromRGB(255, 200, 90), accent = Color3.fromRGB(255, 200, 70),
+		tracks = {
+			-- it rises out of the ground (and sinks back into it at the end)
+			ry = { { 0, -17 }, { 1.25, -17 }, { LAND - 0.1, 0.9, "out" }, { LAND + 0.25, 0, "io" }, { IMPACT + 0.42, 0 }, { GONE, -20, "inq" } },
+			rz = { { 0, 0 } },
+			tuck = { { 0, 0.6 }, { LAND - 0.15, 0.6 }, { LAND + 0.1, 0, "io" }, { IMPACT + 0.42, 0 }, { IMPACT + 0.7, 0.5, "out" } },
+			bp = { { 0, 20 }, { LAND - 0.1, 18 }, { LAND + 0.1, -5, "inq" }, { LAND + 0.5, 4, "io" }, { LAND + 1, 0, "io" },
+				{ 3.7, 0 }, { 4.08, 13, "io" }, { 4.26, 3, "inq" }, { 5.0, 1, "io" }, { GRIP, -9, "io" }, { GRIP + 0.2, -11, "io" },
+				{ LIFT + 0.05, 24, "back" }, { 9.6, 22, "io" }, { RAISE, 13, "io" }, { HIGH + 0.05, 45, "back" }, { 11.4, 46, "io" },
+				{ SLAM, 52, "io" }, { IMPACT, -12, "inc" }, { IMPACT + 0.3, -8, "io" }, { IMPACT + 0.5, 20, "io" }, { GONE, 0 } },
+			-- longer camera moves: it starts low and wide, swings round as it rises, and pulls far out for the slam
+			ch = { { 0, 0.8 }, { 1.5, 0.9 }, { 4.0, 1.5, "io" }, { 5.6, 1.7, "io" }, { 7.0, 2.6, "io" }, { 9.6, 2.4 }, { HIGH, 1.0, "io" }, { IMPACT, 2.2, "io" } },
+			cd = { { 0, 26 }, { 1.4, 24, "io" }, { LAND, 21.5, "io" }, { 3.95, 17, "io" }, { 4.3, 17, "out" }, { 5.1, 15.5, "io" }, { GRIP, 16 },
+				{ 7.0, 14.5, "io" }, { 9.5, 13.6, "io" }, { HIGH, 26, "io" }, { 11.5, 23, "io" }, { IMPACT, 21, "inq" } },
+			cy = { { 0, 1.0 }, { 1.2, 1.4, "io" }, { LAND + 0.15, 6.2, "out" }, { 3.9, 5.2, "io" }, { 4.3, 5.8, "io" }, { GRIP, 4.2, "io" },
+				{ 7.0, 5.6, "io" }, { 9.6, 5.5 }, { HIGH + 0.05, 8.1, "io" }, { SLAM, 8.2 }, { IMPACT + 0.03, 4.6, "inq" } },
+			ca = { { 0, -32 }, { 1.5, -16, "io" }, { LAND + 0.3, 6, "io" }, { 3.9, 12, "io" }, { 5.1, 16, "io" }, { GRIP + 0.2, -14, "io" },
+				{ 9.6, 18, "io" }, { HIGH, 0, "io" }, { 11.5, -8, "io" }, { IMPACT, 0, "io" } },
+		},
+	},
+}
+-- the tracks one boss uses: its own, then the Titan Toad's
+local function tracksFor(boss: string?)
+	local v = VARIANTS[boss or "Cosmic"] or VARIANTS.Cosmic
+	return setmetatable(table.clone(v.tracks), { __index = TRACKS }), v
+end
+BossFrogScene.VARIANTS = VARIANTS
+
 local function sample(track, t: number): number
 	local n = #track
 	if t <= track[1][1] then return track[1][2] end
@@ -128,8 +202,7 @@ local function sample(track, t: number): number
 end
 
 -- where the camera is at time T (before it is pulled in front of anything): eye, what it looks at, lens
-local function cameraAt(ROOT: CFrame, U: number, floorY: number, aspect: number, T: number): (Vector3, Vector3, number)
-	local S = TRACKS
+local function cameraAt(S, ROOT: CFrame, U: number, floorY: number, aspect: number, T: number): (Vector3, Vector3, number)
 	local f = ROOT * (V3(0, sample(S.cy, T), -sample(S.cf, T)) * U)
 	local a = rad(sample(S.ca, T) + sin(T * 0.7) * 0.8)
 	local d = sample(S.cd, T)
@@ -147,10 +220,10 @@ local function sizeAndPlace(full: number, ground: Vector3, look: Vector3): (numb
 end
 
 -- when each lit part wakes up: eyes, ears and gem, emblem and cracks, then down the arms, legs and tail
+-- (by joint: every part whose material name has "Glow" in it, so both bosses' glows work: GlowStar, GlowSwirl, GlowGem...)
 local IGNITE = {
-	Head__Glow = 2.86, Crown__GlowHot = 3.24, Crown__GlowDeep = 3.28, Head__GlowDeep = 3.3, Body__Glow = 3.42, ForearmR__Glow = 3.54,
-	ForearmL__Glow = 3.62, HandR__GlowDeep = 3.66, HandL__GlowDeep = 3.7, ThighR__GlowDeep = 3.74, ThighL__GlowDeep = 3.8,
-	Tail__Glow = 3.86, Jaw__GlowHot = 4.1,
+	Head = 2.86, Crown = 3.24, Body = 3.42, UpperArmR = 3.5, UpperArmL = 3.56, ForearmR = 3.54, ForearmL = 3.62, HandR = 3.66,
+	HandL = 3.7, ThighR = 3.74, ThighL = 3.8, ShinR = 3.82, ShinL = 3.84, FootR = 3.85, FootL = 3.86, Tail = 3.86, Jaw = 4.1,
 }
 local IGNITE_SOUNDS = { { 2.9, 0.75 }, { 3.08, 0.85 }, { 3.24, 1 }, { 3.42, 0.7 }, { 3.54, 1.1 }, { 3.62, 1.2 }, { 3.74, 1.3 }, { 3.86, 1.45 } }
 
@@ -214,10 +287,14 @@ end
 
 ---------------------------------------------------------------- the show
 -- builds everything and returns { step(dt), cleanup(), ... }. step never yields, so a test can run it frame by frame.
-function TitanToadScene._build(ctx)
-	local source = ReplicatedStorage:FindFirstChild("TitanToad")
+function BossFrogScene._build(ctx)
+	local TR, V = tracksFor(ctx.boss)
+	local cosmic = V == VARIANTS.Cosmic
+	local source = ReplicatedStorage:FindFirstChild(V.model) or ReplicatedStorage:FindFirstChild("TitanToad")
 	local rigFolder = source and source:FindFirstChild("Rig")
 	if not (source and rigFolder and ctx.egg and ctx.egg.PrimaryPart) then return nil end
+	local GLOW, ACCENT = V.glow, V.accent
+	local GOLD, HOT = if cosmic then GLOW else ACCENT, V.hot -- (the shared beats' two light colours, per boss)
 
 	local full: number = ctx.eggHeight
 	local eggR = ctx.eggWidth / full * EGG_UNITS / 2
@@ -234,15 +311,15 @@ function TitanToadScene._build(ctx)
 		return PIV[name] - PIV[PAR[name]]
 	end
 
-	local self = { T = 0, joints = {}, done = false, dead = false, stretch = { R = 1, L = 1 }, U = U, ROOT = ROOT }
+	local self = { T = 0, joints = {}, done = false, dead = false, stretch = { R = 1, L = 1 }, U = U, ROOT = ROOT, pace = V.pace, boss = V.model }
 	local J = self.joints
 	local folder = Instance.new("Folder")
-	folder.Name = "TitanToadShow"
+	folder.Name = "BossFrogShow"
 	folder.Parent = ctx.folder
 
-	-- the toad: clone every part once, remember where it sits on its joint
+	-- the boss: clone every part once, remember where it sits on its joint
 	local toad = Instance.new("Model")
-	toad.Name = "TitanToad"
+	toad.Name = V.model
 	local body = {} -- { part, joint, offset position, offset rotation, size }
 	local glows, lids = {}, {}
 	local anchorPart: BasePart, gemPart: BasePart
@@ -256,26 +333,30 @@ function TitanToadScene._build(ctx)
 		p.CFrame = PARK
 		local row = { p = p, j = joint, at = s.Position - PIV[joint], rot = s.CFrame.Rotation, size = size, k = 1 }
 		table.insert(body, row)
-		if IGNITE[p.Name] then
-			table.insert(glows, { p = p, base = p.Color, at = IGNITE[p.Name], last = -1, phase = -s.Position.Z * 0.35 + s.Position.Y * 0.2 })
+		local mat = string.match(p.Name, "__(.+)$") or ""
+		if IGNITE[joint] and string.find(mat, "Glow") then
+			table.insert(glows, { p = p, base = p.Color, at = IGNITE[joint] + (if string.find(mat, "Hot") then 0.04 else 0), last = -1,
+				phase = -s.Position.Z * 0.35 + s.Position.Y * 0.2 })
+			if joint == "Body" and not anchorPart then anchorPart = p end
+			if (joint == "Crown" or joint == "Head") and not gemPart then gemPart = p end
 		end
 		if joint == "LidR" or joint == "LidL" then lids[joint] = row end
-		if p.Name == "Body__Glow" then anchorPart = p end
-		if p.Name == "Crown__GlowHot" then gemPart = p end
 		p.Parent = toad
 	end
+	anchorPart = anchorPart or body[1].p
+	gemPart = gemPart or body[1].p
 	toad.Parent = folder
 	self.toad = toad
 
 	local aura = Instance.new("Highlight") -- the glow round its outline
-	aura.FillColor, aura.OutlineColor = GOLD, GOLD
+	aura.FillColor, aura.OutlineColor = V.light, V.light
 	aura.FillTransparency, aura.OutlineTransparency = 1, 1
 	aura.DepthMode = Enum.HighlightDepthMode.Occluded
 	aura.Adornee = toad
 	aura.Parent = toad
 	local function light(p: BasePart, range: number): PointLight
 		local l = Instance.new("PointLight")
-		l.Color, l.Range, l.Brightness, l.Shadows = GOLD, clamp(range * U, 8, 60), 0, false
+		l.Color, l.Range, l.Brightness, l.Shadows = V.light, clamp(range * U, 8, 60), 0, false
 		l.Parent = p
 		return l
 	end
@@ -292,7 +373,7 @@ function TitanToadScene._build(ctx)
 	local embers = Instance.new("ParticleEmitter")
 	embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	embers.LightEmission, embers.LightInfluence = 1, 0
-	embers.Color = ColorSequence.new(HOT, Color3.fromRGB(255, 120, 30))
+	embers.Color = ColorSequence.new(V.hot, V.deep)
 	embers.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.25, 0.34 * U), NumberSequenceKeypoint.new(1, 0) })
 	embers.Lifetime = NumberRange.new(1.1, 2.2)
 	embers.Speed = NumberRange.new(1.2 * U, 2.6 * U)
@@ -401,10 +482,10 @@ function TitanToadScene._build(ctx)
 		end
 	end
 	-- lit cracks that race out over the ground from the hit
-	local function fissures(rays: number, reach: number, color: Color3, life: number)
+	local function fissures(rays: number, reach: number, color: Color3, life: number, center: Vector3?)
 		for i = 1, rays do
 			local a = i / rays * 2 * pi + r(-0.18, 0.18)
-			local at = FLOOR + V3(cos(a), 0, sin(a)) * 0.6 * U
+			local at = (center or FLOOR) + V3(cos(a), 0, sin(a)) * 0.6 * U
 			local w = r(0.2, 0.34)
 			for k = 1, 4 do
 				local len = reach / 4 * r(0.7, 1.15)
@@ -474,8 +555,42 @@ function TitanToadScene._build(ctx)
 	end
 	self.rattle = rattle
 
+	-- Cosmic: the egg floats up off the ground, goes once round the frog in orbit (wobbling and cracking on the way),
+	-- comes back to the front, rises over its head, hangs there charging, and the beam drives it down into the ground
+	local ORBIT_R, ORBIT_Y = EGG_FWD + 1.8, 6.2
+	local HOVER = V3(0, 12.5, -4.4)
+	local function cosmicEgg(T: number, amp: number, ph: number): CFrame
+		local base = V3(0, EGG_UNITS / 2, -EGG_FWD)
+		local front = V3(0, ORBIT_Y, -ORBIT_R)
+		local p
+		if T < GRIP then
+			p = base
+		elseif T < LIFT then
+			p = base:Lerp(front, EASE.back((T - GRIP) / (LIFT - GRIP)))
+		elseif T < 9.6 then
+			local q = EASE.io((T - LIFT) / (9.6 - LIFT))
+			local a = -pi / 2 + 2 * pi * q
+			p = V3(cos(a) * ORBIT_R, ORBIT_Y + sin(q * 2 * pi) * 1.4, sin(a) * ORBIT_R)
+		elseif T < RAISE then
+			p = front + V3(0, sin((T - 9.6) * 6) * 0.15, 0)
+		elseif T < HIGH then
+			p = front:Lerp(HOVER, EASE.io((T - RAISE) / (HIGH - RAISE)))
+		elseif T < SLAM then
+			p = HOVER + V3(0, sin(T * 3) * 0.25, 0)
+		elseif T < IMPACT then
+			p = HOVER:Lerp(base, EASE.inq((T - SLAM) / (IMPACT - SLAM)))
+		else
+			p = base
+		end
+		p += V3(sin(ph) * 0.5 * amp, sin(ph * 2 + 0.6) * 0.3 * amp, 0)
+		-- it tumbles slowly while it floats, and lands upright
+		local k = clamp((T - GRIP) / 0.5, 0, 1) * (1 - clamp((T - SLAM) / (IMPACT - SLAM), 0, 1))
+		return CF(p) * ANG(rad(sin(T * 1.3) * 18 * k + sin(ph * 2) * 5 * amp), T * 2.2 * k, rad(cos(T * 1.1) * 12 * k + sin(ph + 0.35) * -15 * amp))
+	end
+	local crownSpin = 0
+
 	local function pose(T: number, dt: number)
-		local S = TRACKS
+		local S = TR
 		local amp, ph = rattle(T)
 		local charge = clamp((T - HIGH) / (SLAM - HIGH), 0, 1)
 		if T >= IMPACT then charge = 0 end
@@ -501,7 +616,13 @@ function TitanToadScene._build(ctx)
 
 		local hw = stepSpring(sp.head, sample(S.hw, T) + sin(ph * 0.9 - 1.4) * 3 * amp, dt)
 		local hroll = stepSpring(sp.roll, sample(S.hr, T) + sin(ph - 1.2) * 6 * amp, dt)
-		local hyaw = stepSpring(sp.yaw, sin(T * 0.8) * 2.5 * wake - sin(ph - 1.5) * 5 * amp, dt)
+		-- (Cosmic: its head follows the egg round its orbit)
+		local follow = 0
+		if cosmic and T > LIFT and T < RAISE then
+			local e = eggMid.Position
+			follow = clamp(math.deg(math.atan2(-e.X, -e.Z)), -38, 38) * clamp(-e.Z / 3 + 0.4, 0, 1)
+		end
+		local hyaw = stepSpring(sp.yaw, sin(T * 0.8) * 2.5 * wake - sin(ph - 1.5) * 5 * amp + follow, dt)
 		local roar = if T > ROAR and T < ROAR_END then sin((T - ROAR) / (ROAR_END - ROAR) * pi) else 0
 		local Hj = Bj * CF(rel("Head")) * ANG(rad(hw - bp), rad(hyaw - byaw * 0.5 + sin(T * 17) * 1.6 * roar), rad(hroll + sin(T * 43) * 1.1 * roar))
 		J.Head = Hj
@@ -509,6 +630,12 @@ function TitanToadScene._build(ctx)
 		J.Jaw = Hj * CF(rel("Jaw")) * ANG(-rad(jaw), 0, 0)
 		local crown = stepSpring(sp.crown, clamp(-vp * 0.02 - vy * 0.5, -7, 7), dt)
 		J.Crown = Hj * CF(rel("Crown") + V3(0, max(0, crown) * 0.01, 0)) * ANG(rad(crown), 0, rad(-sin(ph - 1.8) * 5 * amp))
+		if V.spin then
+			-- the orbit ring and its planets go round its head: slowly at first, fast while it charges
+			local charging = clamp((T - RAISE) / (SLAM - RAISE), 0, 1) * (if T < IMPACT + 0.3 then 1 else 0)
+			crownSpin += dt * (0.5 + 1.2 * wake + 5 * charging)
+			J.Crown = J.Crown * CF(V.spin) * ANG(0, crownSpin, 0) * CF(-V.spin)
+		end
 		for _, side in { "LidR", "LidL" } do
 			local lid = sample(S[if side == "LidR" then "lidR" else "lidL"], T)
 			for _, b in { 6.96, 8.6, 10.75 } do -- blinks
@@ -531,6 +658,7 @@ function TitanToadScene._build(ctx)
 		local up = if T >= GRIP + 0.14 then 1 else 0
 		eggMid = CF(sin(ph) * 0.62 * amp, ey + sin(ph * 2 + 0.6) * 0.3 * amp + sin(T * 71) * tremor * up, -ef)
 			* ANG(rad(sample(S.ep, T) + sin(ph * 2) * 5 * amp), 0, rad(sin(ph + 0.35) * -15 * amp + sin(T * 57) * charge * 1.2))
+		if cosmic then eggMid = cosmicEgg(T, amp, ph) * CF(V3(sin(T * 71), sin(T * 53), 0) * tremor * up) end
 		local shrug = sample(S.shrug, T)
 		local sq, gp = sample(S.squeeze, T), rad(sample(S.gp, T))
 		local curl = sample(S.curl, T)
@@ -601,7 +729,7 @@ function TitanToadScene._build(ctx)
 	local okView, ClearView = pcall(function() return require(ReplicatedStorage:FindFirstChild("ClearView")) end)
 	local function stepCamera(T: number, dt: number)
 		local v = workspace.CurrentCamera.ViewportSize
-		local eye, f, lens = cameraAt(ROOT, U, ground.Y, v.X / max(v.Y, 1), T)
+		local eye, f, lens = cameraAt(TR, ROOT, U, ground.Y, v.X / max(v.Y, 1), T)
 		if okView and ClearView.SafeCamera then
 			-- never inside a cliff: pulled in fast, let back out slowly
 			local want = (eye - f).Magnitude
@@ -641,7 +769,7 @@ function TitanToadScene._build(ctx)
 		end },
 		{ LAND + 0.22, function() dust(ROOT.Position, 12, 7, 11, 1.4, 1) end },
 		{ ROAR, function()
-			play("ToadRoar", 0.72, 1)
+			play("ToadRoar", if cosmic then 0.95 else 0.6, 1) -- (the Titan Toad: 0.72)
 			play("Boom", 1.3, 0.35)
 			ctx.shake(1.1)
 			ctx.flash(GOLD, 0.25)
@@ -689,6 +817,299 @@ function TitanToadScene._build(ctx)
 			end })
 		end
 	end
+
+	---------------------------------------------------------------- the boss's own layer (2026-12-22)
+	-- the mood: the sky goes to night (Cosmic) or a royal dusk (Emperor) on this screen only, and comes back at the shatter
+	local moodSaved, moodBack = {}, false
+	local tint = Instance.new("ColorCorrectionEffect")
+	tint.Name = "BossMood"
+	tint.Parent = Lighting
+	local function remember(inst: Instance?, props: { string })
+		if not inst then return end
+		local t = {}
+		for _, k in props do
+			local ok, v = pcall(function() return (inst :: any)[k] end)
+			if ok then t[k] = v end
+		end
+		moodSaved[inst] = t
+	end
+	local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+	local sky = Lighting:FindFirstChildOfClass("Sky")
+	remember(Lighting, { "ClockTime", "Ambient", "OutdoorAmbient" })
+	remember(atmosphere, { "Density", "Haze", "Glare", "Color", "Decay" })
+	remember(sky, { "StarCount" })
+	local function moodTo(goals, sec: number)
+		for inst, g in goals do
+			pcall(function() TweenService:Create(inst, TweenInfo.new(sec, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), g):Play() end)
+		end
+	end
+	local function moodRestore(sec: number)
+		if moodBack then return end
+		moodBack = true
+		moodTo(moodSaved, sec)
+		pcall(function() TweenService:Create(tint, TweenInfo.new(sec), { TintColor = WHITE, Saturation = 0, Contrast = 0, Brightness = 0 }):Play() end)
+		task.delay(sec + 0.1, function() tint:Destroy() end)
+	end
+	self.moodRestore = moodRestore
+	if cosmic then
+		moodTo({
+			[Lighting] = { ClockTime = 0.4, Ambient = Color3.fromRGB(50, 40, 95), OutdoorAmbient = Color3.fromRGB(70, 60, 130) },
+			[atmosphere or tint] = if atmosphere then { Density = 0.25, Haze = 0, Glare = 0, Color = Color3.fromRGB(70, 55, 140), Decay = Color3.fromRGB(40, 20, 90) } else {},
+			[tint] = { TintColor = Color3.fromRGB(220, 210, 255), Saturation = 0.25, Contrast = 0.12 },
+		}, 1.4)
+		if sky then sky.StarCount = 5000 end
+	else
+		moodTo({
+			[Lighting] = { ClockTime = 17.7, Ambient = Color3.fromRGB(95, 60, 115), OutdoorAmbient = Color3.fromRGB(125, 85, 135) },
+			[atmosphere or tint] = if atmosphere then { Haze = 1.2, Color = Color3.fromRGB(255, 190, 160), Decay = Color3.fromRGB(120, 60, 140) } else {},
+			[tint] = { TintColor = Color3.fromRGB(255, 232, 245), Saturation = 0.3, Contrast = 0.15 },
+		}, 1.2)
+	end
+
+	-- parts the boss keeps for the whole scene (not from the pool)
+	local function own(shape: Enum.PartType, c: Color3, mat: Enum.Material): BasePart
+		local p = Instance.new("Part")
+		p.Name = "BossFx"
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		p.Shape, p.Color, p.Material, p.Transparency, p.CFrame = shape, c, mat, 1, PARK
+		p.Parent = folder
+		return p
+	end
+	local function worldOf(joint: string, off: Vector3): Vector3
+		local j = J[joint]
+		return if j then ROOT * ((j * CF(off)).Position * U) else ROOT.Position
+	end
+	local function titleCard()
+		if ctx.title then pcall(ctx.title, V.title, if cosmic then GLOW else ACCENT) end
+	end
+
+	local galaxy, beam, beamCore, pillars, crystals = {}, nil, nil, {}, {}
+	local trailIn, starIn, shardIn = 0, 0.6, 0
+	local DISC = ROOT * CF(0, 15 * U, 42 * U) * ANG(rad(68), 0, rad(18)) -- the galaxy's plane, high up behind the frog
+	if cosmic then
+		-- a spiral galaxy: two arms of glowing dots and a bright core, turning slowly
+		local core = own(BALL, Color3.fromRGB(255, 225, 250), NEON)
+		galaxy[1] = { p = core, r = 0, a = 0, s = 4.2 }
+		for arm = 0, 1 do
+			for i = 1, 22 do
+				local q = i / 22
+				local c = Color3.fromRGB(255, 170, 240):Lerp(Color3.fromRGB(150, 110, 255), min(1, q * 1.6)):Lerp(GLOW, max(0, q - 0.55) * 2)
+				table.insert(galaxy, { p = own(BALL, c, NEON), r = 1.2 + q * 15, a = arm * pi + q * 3.4 + r(-0.15, 0.15), s = 1.5 - q * 0.9, y = r(-0.4, 0.4) })
+			end
+		end
+		beam, beamCore = own(CYL, GLOW, NEON), own(CYL, WHITE, NEON)
+		table.insert(EVENTS, { 0.15, function() play("SparkleTail", 0.7, 0.8) play("Riser", 0.55, 0.45) end })
+		table.insert(EVENTS, { 1.1, function() play("Swoosh", 0.35, 0.9) end })
+		table.insert(EVENTS, { LAND, function()
+			ring(CF(ROOT.Position + V3(0, 0.15 * U, 0)), 2, 20, 0.7, GLOW, 0.8)
+			ring(CF(ROOT.Position + V3(0, 0.2 * U, 0)), 1, 13, 0.5, ACCENT, 0.7, 0.1)
+			play("Sparkle", 0.7, 0.8)
+		end })
+		table.insert(EVENTS, { LAND + 0.35, function() titleCard() play("Chime", 0.75, 0.7) end })
+		table.insert(EVENTS, { GRIP - 0.15, function() play("SparkleTail", 1.2, 0.6) end }) -- the egg lifts off
+		table.insert(EVENTS, { SLAM - 0.45, function() play("Riser", 1.7, 0.8) play("Sparkle", 0.6, 0.7) end })
+		table.insert(EVENTS, { SLAM, function() play("Swoosh", 1.4, 1) ctx.flash(GLOW, 0.3) end })
+	else
+		-- gold light pillars round the back half, crystal spikes between them (the front stays open for the camera)
+		for i = 0, 7 do
+			local a = rad(-12 + i * 29)
+			table.insert(pillars, { p = own(CYL, ACCENT:Lerp(WHITE, 0.25), NEON), at = V3(cos(a) * 13, 0, sin(a) * 13), t0 = 0.25 + i * 0.13 })
+		end
+		for i = 0, 13 do
+			local a = rad(-25 + i * 17 + r(-4, 4))
+			local far = r(8, 10.5)
+			local tall = r(4.5, 8)
+			table.insert(crystals, { p = own(BLOCK, V.deep:Lerp(WHITE, r(0, 0.2)), NEON), at = V3(cos(a) * far, 0, sin(a) * far), tall = tall,
+				w = r(1.1, 1.7), tilt = CFrame.lookAt(Vector3.zero, V3(cos(a), 0, sin(a))) * ANG(rad(-r(14, 26)), 0, 0) * ANG(0, rad(45), 0),
+				t0 = 0.55 + i * 0.11 })
+			table.insert(EVENTS, { 0.55 + i * 0.11, function()
+				local at = ROOT * (V3(cos(a) * far, 0.1, sin(a) * far) * U)
+				chunks(at, 3, 4, 0.2, { rockColor, V.deep })
+				if i % 3 == 0 then play("Shatter", 1.3 + i * 0.03, 0.25) end
+			end })
+		end
+		for i = 0, 7 do
+			table.insert(EVENTS, { 0.25 + i * 0.13, function() play("Perfect", 0.6 + i * 0.08, 0.2) end })
+		end
+		table.insert(EVENTS, { 0.1, function() play("Rumble", 0.6, 0.9) ctx.shake(0.5) end })
+		table.insert(EVENTS, { 1.25, function() fissures(10, 9, ACCENT, 1.6, ROOT.Position + V3(0, 0.05 * U, 0)) play("Boom", 0.5, 0.7) ctx.shake(0.9) end })
+		table.insert(EVENTS, { LAND, function()
+			ring(CF(ROOT.Position + V3(0, 0.15 * U, 0)), 3, 22, 0.8, ACCENT, 0.9)
+			ring(CF(ROOT.Position + V3(0, 0.2 * U, 0)), 2, 15, 0.6, GLOW, 0.8, 0.12)
+		end })
+		table.insert(EVENTS, { LAND + 0.3, function() titleCard() play("Fanfare", 0.85, 0.7) play("Jingle", 0.8, 0.6) end })
+		table.insert(EVENTS, { IMPACT, function()
+			-- the crystal shockwave: three rings of spikes burst out of the ground, one after the other
+			for w = 1, 3 do
+				for i = 1, 10 do
+					local a = i / 10 * 2 * pi + w * 0.3
+					local at = FLOOR + V3(cos(a), 0, sin(a)) * (2.5 + w * 3) * U
+					local tall, wid = r(2.5, 4) + w * 0.6, r(0.8, 1.2)
+					local tilt = CFrame.lookAt(Vector3.zero, V3(cos(a), 0, sin(a))) * ANG(rad(-25), 0, 0) * ANG(0, rad(45), 0)
+					fx(BLOCK, if i % 3 == 0 then ACCENT else V.deep:Lerp(WHITE, 0.15), NEON, 0.95, function(p, q)
+						local up = if q < 0.2 then EASE.back(q / 0.2) else 1 - EASE.inq(max(0, q - 0.6) / 0.4)
+						local h = tall * U * max(up, 0.02)
+						p.Size = V3(wid * U, h, wid * U)
+						p.Transparency = 0.05 + 0.6 * max(0, q - 0.6) / 0.4
+						put(p, CF(at) * tilt * CF(0, h / 2 - 0.2 * U, 0))
+					end, (w - 1) * 0.07)
+				end
+			end
+			play("Shatter", 0.7, 1)
+		end })
+	end
+	local function bossStep(T: number, dt: number)
+		if cosmic then
+			-- the galaxy fades in and turns
+			local show = clamp((T - 0.3) / 1.6, 0, 1) * (1 - clamp((T - IMPACT - 0.6) / 1, 0, 1))
+			for _, g in galaxy do
+				local a = g.a + T * 0.22
+				local s = g.s * U * (1 + 0.12 * sin(T * 3 + g.r))
+				g.p.Size = V3(s, s, s)
+				g.p.Transparency = 1 - show * (if g.r == 0 then 0.55 else 0.85)
+				put(g.p, DISC * CF(cos(a) * g.r * U, (g.y or 0) * U, sin(a) * g.r * U))
+			end
+			-- shooting stars across the sky
+			starIn -= dt
+			if starIn <= 0 and T < GONE then
+				starIn = r(0.35, 0.8)
+				local from = DISC * V3(r(-30, 30) * U, r(-6, 6) * U, r(-20, 10) * U)
+				local dir = V3(r(-1, 1), r(-0.6, -0.2), r(-0.3, 0.3)).Unit
+				fx(BLOCK, WHITE:Lerp(GLOW, r(0, 0.6)), NEON, 0.7, function(p, q)
+					local l = 6 * U * (1 - q * 0.5)
+					p.Size = V3(0.18 * U, 0.18 * U, l)
+					p.Transparency = 0.1 + 0.9 * q
+					put(p, CFrame.lookAt(from + dir * q * 40 * U, from + dir * (q * 40 * U + 1)))
+				end)
+			end
+			-- its comet tail while it falls out of space, then the egg's sparkle trail while it floats
+			trailIn -= dt
+			while trailIn <= 0 do
+				trailIn += 0.035
+				local at
+				if T < LAND - 0.05 and J.Body then
+					at = worldOf("Body", V3(r(-2, 2), r(-1, 3), r(-2, 2)))
+				elseif T > GRIP and T < SLAM and self.eggMid then
+					at = ROOT * (self.eggMid.Position * U) + V3(r(-0.5, 0.5), r(-0.5, 0.5), r(-0.5, 0.5)) * U
+				end
+				if not at then break end
+				local c = if rng:NextNumber() < 0.3 then ACCENT else GLOW:Lerp(V.deep, rng:NextNumber())
+				local s0 = (if T < LAND then r(0.8, 1.6) else r(0.25, 0.5)) * U
+				fx(BALL, c, NEON, r(0.45, 0.8), function(p, q)
+					local s = s0 * (1 - q)
+					p.Size = V3(s, s, s)
+					p.Transparency = 0.15 + 0.85 * q
+					put(p, CF(at + V3(0, q * 0.6 * U, 0)))
+				end)
+			end
+			-- the beam: from its mouth into the egg, and down with it
+			local on = if T > SLAM - 0.45 and T < IMPACT + 0.06 then 1 else 0
+			if on > 0 and J.Jaw then
+				local from = worldOf("Jaw", V3(0, 0.2, -2.7))
+				local to = ROOT * (self.eggMid.Position * U)
+				local len = (to - from).Magnitude
+				local thick = if T < SLAM then 0.35 + 0.15 * sin(T * 60) else 1.3
+				beam.Size = V3(len, thick * U, thick * U)
+				beam.Transparency = if T < SLAM then 0.45 else 0.2
+				beamCore.Size = V3(len, thick * 0.45 * U, thick * 0.45 * U)
+				beamCore.Transparency = 0.05
+				local cf = CFrame.lookAt(from:Lerp(to, 0.5), to) * ANG(0, pi / 2, 0)
+				put(beam, cf)
+				put(beamCore, cf)
+			elseif beam.Transparency < 1 then
+				beam.Transparency, beamCore.Transparency = 1, 1
+				put(beam, PARK)
+				put(beamCore, PARK)
+			end
+		else
+			for _, pl in pillars do
+				local q = clamp((T - pl.t0) / 0.5, 0, 1)
+				local out = clamp((T - IMPACT - 0.5) / 1, 0, 1)
+				if q > 0 and out < 1 then
+					local flare = if T > IMPACT then math.exp(-(T - IMPACT) * 3) * 1.2 else 0
+					local tall = 70 * U * EASE.out(q)
+					local w = (1.1 + 0.15 * sin(T * 5 + pl.t0 * 9) + flare) * U * (1 - out)
+					pl.p.Size = V3(tall, w, w)
+					pl.p.Transparency = 0.35 + 0.15 * sin(T * 4 + pl.t0 * 7) + 0.5 * out
+					put(pl.p, ROOT * CF(pl.at * U + V3(0, tall / 2, 0)) * ANG(0, 0, pi / 2))
+				elseif out >= 1 and pl.p.Transparency < 1 then
+					pl.p.Transparency = 1
+					put(pl.p, PARK)
+				end
+			end
+			for _, c in crystals do
+				local q = clamp((T - c.t0) / 0.35, 0, 1)
+				local sink = clamp((T - IMPACT - 0.6) / 0.8, 0, 1)
+				if q > 0 and sink < 1 then
+					local h = c.tall * U
+					local rise = EASE.back(q) - EASE.inq(sink)
+					c.p.Size = V3(c.w * U, h, c.w * U)
+					c.p.Transparency = 0.12 + 0.1 * sin(T * 3 + c.t0 * 5)
+					put(c.p, ROOT * CF(c.at * U) * c.tilt * CF(0, h / 2 - h * (1 - rise) - 0.3 * U, 0))
+				elseif sink >= 1 and c.p.Transparency < 1 then
+					c.p.Transparency = 1
+					put(c.p, PARK)
+				end
+			end
+			-- gem shards rain for a while after the slam
+			if T > IMPACT and T < IMPACT + 1.8 then
+				shardIn -= dt
+				while shardIn <= 0 do
+					shardIn += 0.045
+					local at = FLOOR + V3(r(-13, 13), r(18, 26), r(-13, 13)) * U
+					local s = r(0.35, 0.8) * U
+					local spin = V3(r(-8, 8), r(-8, 8), r(-8, 8))
+					local c = if rng:NextNumber() < 0.35 then ACCENT else V.deep:Lerp(GLOW, rng:NextNumber())
+					fx(BLOCK, c, NEON, r(1.3, 1.9), function(p, q, t)
+						p.Size = V3(s, s * 1.6, s)
+						p.Transparency = 0.05 + max(0, q - 0.8) * 4
+						put(p, CF(at - V3(0, 14 * t * t * U + 3 * t * U, 0)) * ANG(spin.X * t, spin.Y * t, spin.Z * t))
+					end)
+				end
+			end
+		end
+	end
+	local function bossShatter(k: number)
+		moodRestore(1.6)
+		if cosmic then
+			-- a supernova: a white star swells and goes cyan, star shards fly flat out, two tilted rings
+			fx(BALL, WHITE, NEON, 0.9, function(p, q)
+				local s = (2 + 22 * EASE.out(q)) * k * U
+				p.Size = V3(s, s, s)
+				p.Color = WHITE:Lerp(GLOW, q)
+				p.Transparency = 0.15 + 0.85 * q
+				put(p, CF(FLOOR + V3(0, EGG_UNITS * 0.5 * U, 0)))
+			end)
+			for i = 1, 16 do
+				local a = i / 16 * 2 * pi
+				local d = V3(cos(a), r(-0.15, 0.35), sin(a)).Unit
+				fx(BLOCK, if i % 2 == 0 then ACCENT else GLOW, NEON, r(0.8, 1.1), function(p, q)
+					local s = 0.9 * U * (1 - q * 0.7)
+					p.Size = V3(s, s, s * 0.3)
+					p.Transparency = 0.05 + 0.95 * q * q
+					put(p, CF(FLOOR + V3(0, EGG_UNITS * 0.5 * U, 0) + d * EASE.out(q) * 16 * k * U) * ANG(0, a, q * 6))
+				end)
+			end
+			ring(CF(FLOOR + V3(0, 1.5 * U, 0)) * ANG(rad(70), 0, rad(25)), 1, 14 * k, 0.5 * k, V.deep, 0.8)
+			ring(CF(FLOOR + V3(0, 1.5 * U, 0)) * ANG(rad(-65), 0, rad(-30)), 1, 12 * k, 0.4 * k, GLOW, 0.8, 0.06)
+			play("SparkleTail", 1.15, 0.9)
+		else
+			-- the gold dome
+			fx(BALL, ACCENT, NEON, 1.1, function(p, q)
+				local s = (3 + 30 * EASE.out(q)) * k * U
+				p.Size = V3(s, s, s)
+				p.Color = HOT:Lerp(ACCENT, q)
+				p.Transparency = 0.3 + 0.7 * q
+				put(p, CF(FLOOR))
+			end)
+			ring(CF(FLOOR), 2, 24 * k, 0.9 * k, ACCENT, 1.1, 0.05)
+			ring(CF(FLOOR + V3(0, 0.1 * U, 0)), 1.5, 18 * k, 0.6 * k, V.deep, 1, 0.12)
+			play("Boom", 0.5, 1)
+			play("SparkleTail", 0.9, 0.9)
+		end
+	end
+
 	table.sort(EVENTS, function(a, b) return a[1] < b[1] end)
 	-- what flies when the hit-stop lets go: the same frame Play returns, so the reveal's own burst lands on top of it
 	local function shatter()
@@ -709,6 +1130,7 @@ function TitanToadScene._build(ctx)
 				put(p, CF(FLOOR + V3(0, tall / 2, 0)) * ANG(0, 0, pi / 2))
 			end)
 		end
+		bossShatter(k)
 	end
 
 	---------------------------------------------------------------- one frame
@@ -743,6 +1165,7 @@ function TitanToadScene._build(ctx)
 			embers.Rate = 0
 		end
 		stepCamera(T, dt)
+		bossStep(T, dt)
 
 		-- glow: each rune wakes with a flare, then breathes in a wave that runs down the body; charging speeds it up
 		local charge = if T >= IMPACT then 0 else clamp((T - HIGH + 0.1) / (SLAM - HIGH), 0, 1)
@@ -794,7 +1217,7 @@ function TitanToadScene._build(ctx)
 		end
 
 		-- the shadow that falls over the egg before anything is there to cast it
-		if T < LAND + 0.5 then
+		if cosmic and T < LAND + 0.5 then -- (the Emperor comes up out of the ground: no shadow from above)
 			local q = clamp((T - 0.75) / (LAND - 0.75), 0, 1)
 			local w = (3 + 11 * q * q) * U
 			shadow.Size = V3(0.05 * U, w, w)
@@ -813,7 +1236,7 @@ function TitanToadScene._build(ctx)
 				if T >= 1.5 then eggScaleNow = k end
 				egg:ScaleTo(eggScale0 * eggScaleNow)
 			end
-			if T < GRIP + 0.14 then
+			if T < (if cosmic then GRIP else GRIP + 0.14) then -- (Cosmic: it floats up from GRIP, see cosmicEgg)
 				-- on the ground: it settles, then trembles with every footfall
 				local q = EASE.io(clamp(T / 0.5, 0, 1))
 				local tr = if T < LAND then clamp(T / LAND, 0, 1) else math.exp(-(T - LAND) * 2.5) * 2
@@ -867,14 +1290,15 @@ function TitanToadScene._build(ctx)
 			end)
 			eggLight:Destroy()
 		end
+		moodRestore(0.35) -- (already on its way back after a shatter; this is for a torn-down scene)
 		folder:Destroy()
 	end
 	return self
 end
 
 ---------------------------------------------------------------- public
-function TitanToadScene.Play(ctx): boolean
-	local show = TitanToadScene._build(ctx)
+function BossFrogScene.Play(ctx): boolean
+	local show = BossFrogScene._build(ctx)
 	if not show then return false end
 	local failed: string? = nil
 	ctx.setEggControl(true)
@@ -883,7 +1307,8 @@ function TitanToadScene.Play(ctx): boolean
 		-- a torn-down scene (respawn, next catch) ends here too, so nothing is left running
 		local gone = not ctx.alive() or ctx.folder.Parent == nil
 		local ok, err = true, nil
-		if not gone then ok, err = xpcall(show.step, debug.traceback, dt * (if ctx.speed then ctx.speed() else 1)) end -- a click: 1.25x (HatchShow)
+		-- a click: 1.25x (HatchShow); pace: each boss's own tempo
+		if not gone then ok, err = xpcall(show.step, debug.traceback, dt * show.pace * (if ctx.speed then ctx.speed() else 1)) end
 		if gone or not ok or show.finished then
 			conn:Disconnect()
 			if not ok then failed = err end
@@ -896,7 +1321,7 @@ function TitanToadScene.Play(ctx): boolean
 	if failed then
 		ctx.setCamera(nil)
 		ctx.setEggControl(false)
-		if failed ~= "torn down" then warn("[TitanToadScene] " .. failed) end
+		if failed ~= "torn down" then warn("[BossFrogScene] " .. failed) end
 		return false
 	end
 	return true
@@ -905,27 +1330,34 @@ end
 -- the room the scene will need, for StageClear (nothing is built). eggHeight / ground / look as in Play's ctx.
 -- { U, ROOT, cameras = { { eye, focus, fov } }, body = { lo, hi }, space = { { lo, hi } } }; body and space are in toad
 -- units in ROOT's frame (-Z = toward you)
-function TitanToadScene.Plan(eggHeight: number, ground: Vector3, look: Vector3, aspect: number)
+function BossFrogScene.Plan(eggHeight: number, ground: Vector3, look: Vector3, aspect: number, boss: string?)
+	local TR = tracksFor(boss)
 	local _, U, ROOT = sizeAndPlace(eggHeight, ground, look)
 	local cameras = {}
 	for T = 0, IMPACT + 0.4, 0.25 do
-		local eye, focus, fov = cameraAt(ROOT, U, ground.Y, aspect, T)
+		local eye, focus, fov = cameraAt(TR, ROOT, U, ground.Y, aspect, T)
 		table.insert(cameras, { eye = eye, focus = focus, fov = fov })
 	end
 	local up, back = 0, 0
-	for _, k in TRACKS.ry do up = max(up, k[2]) end
-	for _, k in TRACKS.rz do back = max(back, k[2]) end
+	for _, k in TR.ry do up = max(up, k[2]) end
+	for _, k in TR.rz do back = max(back, k[2]) end
+	local space = {
+		{ V3(-8.5, 0, -8.5), V3(8.5, 15, 8.5) }, -- (Cosmic: the egg's orbit goes round it)
+		{ V3(-6, 8, -5.5), V3(6, up + 11, back + 6) }, -- out of the sky, and away again
+	}
+	if boss == "Emperor" then table.insert(space, { V3(-11, 0, -3), V3(11, 9, 11) }) end -- its crystal spikes
 	return { U = U, ROOT = ROOT, cameras = cameras,
 		body = { V3(-6.5, 0, -7.5), V3(6.5, 15, 6) }, -- arms out, the egg held high
-		space = {
-			{ V3(-6.5, 0, -7.5), V3(6.5, 15, 6) },
-			{ V3(-6, 8, -5.5), V3(6, up + 11, back + 6) }, -- out of the sky, and away again
-		} }
+		space = space }
 end
 
-function TitanToadScene.Preload()
-	local model = ReplicatedStorage:FindFirstChild("TitanToad")
-	if model then pcall(function() ContentProvider:PreloadAsync({ model }) end) end
+function BossFrogScene.Preload()
+	local list = {}
+	for _, v in VARIANTS do
+		local model = ReplicatedStorage:FindFirstChild(v.model)
+		if model then table.insert(list, model) end
+	end
+	if #list > 0 then pcall(function() ContentProvider:PreloadAsync(list) end) end
 end
 
-return TitanToadScene
+return BossFrogScene

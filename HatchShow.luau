@@ -11,9 +11,11 @@
 	  grow     one step per size (and one for the mutation): lick, rattle, crack, GROW, the word, the odds count up
 	  charge   heartbeats that speed up, light sucked in, cracks; rare ones climb through the rarity colours
 	  hush     everything holds its breath (very rare ones play dead)
-	  toad     1 in 7.5M or rarer: the colossal titan toad does charge + hush instead (TitanToadScene.Play)
+	  boss     1 in 15M or rarer: the Cosmic Frog (1 in 30M+: the Amphibian Emperor) does charge + hush instead
+	           (BossFrogScene.Play; 2026-12-22, they replace the Titan Toad, which played from 1 in 7.5M)
 	  burst    hit-stop with light between the shell plates, then it blows; the rarest collapse and go off AGAIN
 	  present  black shape, then the real animal in its real shading; the labels
+	  reroll   1 egg in 10 (the server decides: catch.Reroll) rerolls to a rarer mutation right after the reveal
 	LEVEL 0..10 decides how much of it you get (HatchShow.Level: rarity + mutation rank + total odds). ADDS lists what each
 	level brings in NEW; LEVELS holds the lengths.
 	The animal must always be readable: its look is CritterModels.ApplyMutation, `clearer` helps the dark and the
@@ -60,7 +62,7 @@ local LEVELS = {
 	{ charge = 5.2, hush = 1.2, hold = 0.15, shape = 0.95 },
 	{ charge = 5.8, hush = 1.3, hold = 0.17, shape = 1 },
 	{ charge = 6.4, hush = 1.4, hold = 0.19, shape = 1.1 },
-	{ charge = 5.8, hush = 1.3, hold = 0.22, shape = 1.3 }, -- 10 = the titan toad
+	{ charge = 5.8, hush = 1.3, hold = 0.22, shape = 1.3 }, -- 10 = a boss (Cosmic Frog / Amphibian Emperor)
 }
 -- the level each thing first shows up at
 local ADDS = {
@@ -78,10 +80,18 @@ end
 local BIG_SIZES = { Giant = true, Massive = true, Colossal = true, Titanic = true }
 
 -- Rarity counts most, then the mutation's RANK (1..50, so rank 45 is worth about four rarities and rank 1 almost
--- nothing), then the total odds. 10 is only for the toad's catches.
+-- nothing), then the total odds. 10 is only for the bosses' catches.
+-- 2026-12-22 (owner: "For things rarer then 1/15mill ... add a cosmic frog. For things rarer then 1/30 mill ... create
+-- the amphibian emperor"): which boss opens an egg of these final odds, or nil
+local COSMIC_ONE_IN, EMPEROR_ONE_IN = 15_000_000, 30_000_000
+HatchShow.COSMIC_ONE_IN, HatchShow.EMPEROR_ONE_IN = COSMIC_ONE_IN, EMPEROR_ONE_IN
+function HatchShow.Boss(oneIn: number?): string?
+	local odds = tonumber(oneIn) or 0
+	return if odds >= EMPEROR_ONE_IN then "Emperor" elseif odds >= COSMIC_ONE_IN then "Cosmic" else nil
+end
 function HatchShow.Level(rarity: string?, mutation: string?, size: string?, oneIn: number?): number
 	local odds = math.max(tonumber(oneIn) or 1, 1)
-	if odds >= Config.GLOBAL_ANNOUNCE_ONE_IN then return 10 end
+	if HatchShow.Boss(odds) then return 10 end
 	local tier = (table.find(Config.RARITY_ORDER, rarity or "Common") or 1) - 1
 	local rank = mutation and Config.MutationRank[mutation] or 0
 	local x = 1.1 * tier + 0.098 * rank + 0.5 * math.log10(odds) + (if BIG_SIZES[size or ""] then 1 else 0) + 0.25
@@ -557,7 +567,12 @@ local function placePrize(S, dt: number)
 	local spin = (1 - HatchFx.OutCubic(math.min(1, age / z.spinTime))) * -TAU * z.turns
 	local yaw = 0.42 + spin + math.sin(S.fx.time * 0.55) * 0.27 * math.min(1, age / 2)
 	local bob = math.sin(S.fx.time * 1.8) * z.h * 0.018
-	z.model:PivotTo(CFrame.new(z.pivot.Position + Vector3.new(0, bob, 0)) * CFrame.Angles(0, yaw, 0) * z.pivot.Rotation)
+	local jig = Vector3.zero -- (it shakes before a reroll)
+	if (S.prizeShake or 0) > 0 then
+		local t = os.clock() * 22
+		jig = Vector3.new(math.noise(t, 1), math.noise(t, 2), math.noise(t, 3)) * z.h * 0.09 * S.prizeShake
+	end
+	z.model:PivotTo(CFrame.new(z.pivot.Position + Vector3.new(0, bob, 0) + jig) * CFrame.Angles(0, yaw, 0) * z.pivot.Rotation)
 	if z.animate and not z.dark then
 		local ok = pcall(z.animate, z.model, S.fx.time)
 		if not ok then z.animate = nil end
@@ -637,6 +652,7 @@ local function setup(S)
 	S.baseRarity = if Config.CatchBaseRarity then Config.CatchBaseRarity(catch) else catch.Rarity
 	S.level = HatchShow.Level(S.baseRarity, catch.Mutation, catch.Size, S.finalOdds)
 	if S.quick then S.level = math.min(S.level, 2) end
+	S.boss = if S.level >= 10 and not S.quick then HatchShow.Boss(S.finalOdds) else nil
 	S.len = LEVELS[S.level]
 	S.seed, S.cracks = math.random(1, 1_000_000), 0
 	local L = S.level
@@ -865,11 +881,11 @@ local function makeRoom(S)
 			for _, st in growSteps(S) do table.insert(scales, st.scale) end
 		end
 		local plan = nil
-		if S.level >= 10 and not HatchShow._titan then
+		if S.boss and not HatchShow._titan then
 			local fine, res = pcall(function()
-				return require(ReplicatedStorage.TitanToadScene).Plan(EggModels.HEIGHT * (scales[#scales] or 1), S.ground, S.look, aspect)
+				return require(ReplicatedStorage.BossFrogScene).Plan(EggModels.HEIGHT * (scales[#scales] or 1), S.ground, S.look, aspect, S.boss)
 			end)
-			if fine then plan = res else warn("[HatchShow] no plan from the titan toad: " .. tostring(res)) end
+			if fine then plan = res else warn("[HatchShow] no plan from the boss scene: " .. tostring(res)) end
 		end
 		StageClear.Start({ ground = S.ground, look = S.look, height = EggModels.HEIGHT, width = EggModels.WIDTH, scales = scales,
 			level = S.level, aspect = aspect, quick = S.quick, pillar = S.level >= ADDS.column, toad = plan })
@@ -1071,18 +1087,35 @@ local function hush(S)
 	pause(S, dur * 0.38)
 end
 
----------------------------------------------------------------- BEAT 3 + 4 for 1 in 7.5M: the colossal titan toad
--- ReplicatedStorage.TitanToadScene.Play(ctx) yields until the egg has shattered and returns true. Anything else (no
--- module, false, an error, far too long) and the normal charge + hush play, so a missing toad never breaks a catch.
+---------------------------------------------------------------- BEAT 3 + 4 for 1 in 15M+: the Cosmic Frog / Amphibian Emperor
+-- ReplicatedStorage.BossFrogScene.Play(ctx) yields until the egg has shattered and returns true. Anything else (no
+-- module, false, an error, far too long) and the normal charge + hush play, so a missing boss never breaks a catch.
+-- (2026-12-22: was the Titan Toad, TitanToadScene, from 1 in 7.5M.)
+-- the boss's name card: big, in the top of the screen, gone after a couple of seconds
+local function bossTitle(S, str: string, color: Color3)
+	if not S.alive then return end
+	local t = label(S, str, 84, WHITE, { Name = "BossTitle", Position = UDim2.fromScale(0.5, 0.2) }, 0.8)
+	local g = Instance.new("UIGradient")
+	g.Color, g.Rotation = two(WHITE:Lerp(color, 0.35), color), 90
+	g.Parent = t
+	popIn(t, 2.2)
+	Sfx.Play("Perfect", 0.6, 0.5)
+	task.delay(2.3, function()
+		local s = t:FindFirstChildOfClass("UIScale")
+		if not (t.Parent and s) then return end
+		TweenService:Create(s, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0 }):Play()
+		task.delay(0.32, t.Destroy, t)
+	end)
+end
 local TOAD_LIMIT = 60 -- seconds
 local function toad(S): boolean
 	local play = HatchShow._titan -- tests can put a stand-in here
 	if not play then
-		local mod = ReplicatedStorage:FindFirstChild("TitanToadScene")
+		local mod = ReplicatedStorage:FindFirstChild("BossFrogScene")
 		if not mod then return false end
 		local ok, m = pcall(require, mod)
 		if not ok or type(m) ~= "table" or type(m.Play) ~= "function" then
-			warn("[HatchShow] TitanToadScene didn't load: " .. tostring(m))
+			warn("[HatchShow] BossFrogScene didn't load: " .. tostring(m))
 			return false
 		end
 		play = m.Play
@@ -1100,11 +1133,12 @@ local function toad(S): boolean
 	S.squash.x, S.squash.v = 0, 0
 	S.rig.Bake()
 	S.toadFolder = Instance.new("Folder")
-	S.toadFolder.Name = "TitanToad"
+	S.toadFolder.Name = "BossFrog"
 	S.toadFolder.Parent = S.folder
 	S.eggHeld = true -- the baked egg belongs to the scene from here on (its rig must not move it)
 	local cracks = 0
 	local ctx = {
+		boss = S.boss, title = function(str: string, color: Color3) bossTitle(S, str, color) end,
 		egg = S.egg, eggHeight = eggH(S), eggWidth = eggW(S), ground = S.ground, look = S.look, folder = S.toadFolder,
 		color = if S.mutColor then bright(S.mutColor) else S.theme, level = S.level, reduced = S.reduced,
 		setEggControl = function() end, -- always theirs while Play runs: the egg simply waits where it is until they move it
@@ -1137,7 +1171,7 @@ local function toad(S): boolean
 		S.want = want
 		return true
 	end
-	if not ok and res ~= nil then warn("[HatchShow] the titan toad failed: " .. tostring(res)) end
+	if not ok and res ~= nil then warn("[HatchShow] the boss scene failed: " .. tostring(res)) end
 	S.toadFolder:Destroy()
 	S.toadFolder = nil
 	if not pcall(function() S.egg.Parent = S.folder end) then
@@ -1215,7 +1249,7 @@ local function burst(S)
 
 	if L < ADDS.nova then return end
 	-- the second explosion: all that light falls back into one point... and goes off again, bigger
-	local big = if S.toadDone then 1.5 else 1
+	local big = if S.toadDone and S.boss == "Emperor" then 1.9 elseif S.toadDone then 1.5 else 1
 	pause(S, 0.35)
 	Sfx.Play("Riser", 1.5, 0.7)
 	local star = fx:Get(WHITE:Lerp(S.color, 0.25), 1, Enum.PartType.Ball)
@@ -1407,6 +1441,162 @@ local function present(S)
 	pause(S, 0.2)
 end
 
+---------------------------------------------------------------- BEAT 7: the reroll (1 egg in 10)
+-- 2026-12-22 (owner: "One in 10 times you open an egg, have the egg reroll to a rarer mutation to add surprise, add a
+-- special animation for a reroll"). The server already gave the rarer one (catch.Reroll holds what the egg showed
+-- first); here: WAIT... / the animal flickers white and shakes / the mutation word shatters into letters / a slot
+-- machine ticks through rarer mutations, slowing down / it lands: flash, rings, confetti, "REROLL!", the animal comes
+-- back in its new look and the labels show the new odds. ~2.5 s; a click plays the rest twice as fast.
+local function pauseR(S, sec: number)
+	local left = sec
+	repeat
+		left -= task.wait() * (if S.rerollFast then 2 else 1)
+		check(S)
+	until left <= 0
+end
+-- a label breaks into its letters, which fly apart and fade
+local function shatterLabel(S, t: TextLabel)
+	local str = t.ContentText
+	local n = #str
+	if n == 0 then t:Destroy() return end
+	local sc = (t:FindFirstChildOfClass("UIScale") :: UIScale).Scale
+	local base = S.ui.AbsolutePosition
+	local mid = t.AbsolutePosition + t.AbsoluteSize / 2 - base
+	local wide = t.TextBounds.X * sc
+	local color = t.TextColor3
+	t:Destroy()
+	for i = 1, n do
+		local ch = string.sub(str, i, i)
+		if ch == " " then continue end
+		local x = mid.X - wide / 2 + wide * (i - 0.5) / n
+		local l = S.host.text(S.ui, math.floor(28 * sc + 0.5), color, { Name = "Shard", ZIndex = 8, Position = UDim2.fromOffset(x, mid.Y) })
+		l.Size = UDim2.fromOffset(40, 40)
+		l.Text = ch
+		local away = Vector2.new((i - (n + 1) / 2) * 18 + math.random(-30, 30), math.random(-90, 60))
+		local info = TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(l, info, { Position = UDim2.fromOffset(x + away.X, mid.Y + away.Y + 70), Rotation = math.random(-200, 200), TextTransparency = 1 }):Play()
+		local st = l:FindFirstChildOfClass("UIStroke")
+		if st then TweenService:Create(st, info, { Transparency = 1 }):Play() end
+		task.delay(0.7, l.Destroy, l)
+	end
+end
+-- the same animal, rebuilt in its new mutation, in the old one's place (keeps its outline)
+local function swapPrize(S, catch)
+	local z = S.prize
+	if not z then return end
+	local new = buildPrize(catch, S.kind, S.base)
+	if not new then return end
+	if S.typ == "Critter" then clearer(new, catch.Mutation, if S.level >= ADDS.night then nightColor(S.mutColor or S.color) else nil) end
+	for _, e in new:GetDescendants() do
+		if e:IsA("ParticleEmitter") then e.ZOffset = -eggH(S) end
+	end
+	new:ScaleTo(z.model:GetScale())
+	new:PivotTo(z.model:GetPivot())
+	local hl = z.model:FindFirstChildOfClass("Highlight")
+	if hl then hl.Parent = new end
+	new.Name = z.kind
+	new.Parent = S.folder
+	z.model:Destroy()
+	z.model = new
+	z.animate = animator(z.kind)
+	return hl
+end
+local function reroll(S)
+	local final = S.final
+	local fx = S.fx
+	local h, w = eggH(S), eggW(S)
+	S.rerolling = true
+	pauseR(S, 1.1) -- a moment to see what you got first
+	-- WAIT...
+	local waitLabel = label(S, "WAIT...", 72, WHITE, { Name = "Wait", Position = UDim2.fromScale(0.5, 0.45) }, 0.6)
+	popIn(waitLabel, 2.2)
+	Sfx.Play("Boom", 1.6, 0.5)
+	Sfx.Play("Riser", 1.6, 0.5)
+	shake(S, 0.5)
+	S.prizeShake = 1
+	local hl = S.prize and S.prize.model:FindFirstChildOfClass("Highlight")
+	for k = 1, 3 do -- it flickers white, faster and faster
+		if hl then hl.FillColor, hl.FillTransparency = WHITE, 0.05 end
+		Sfx.Play("Pop", 1.1 + k * 0.2, 0.45)
+		pauseR(S, 0.09)
+		if hl then hl.FillTransparency = 1 end
+		pauseR(S, 0.2 - k * 0.04)
+	end
+	if hl then hl.FillColor, hl.FillTransparency = WHITE, 0.15 end
+	-- the old mutation word breaks
+	local mutLabel = nil
+	for _, l in S.labels or {} do
+		if l.Parent and l.Name == "Mutation" then mutLabel = l end
+	end
+	if mutLabel then shatterLabel(S, mutLabel) end
+	Sfx.Play("Shatter", 1.4, 0.6)
+	waitLabel:Destroy()
+	-- the slot machine: rarer mutations tick past, slowing down
+	local from = if S.catch.Mutation then Config.MutationRank[S.catch.Mutation] or 0 else 0
+	local pool = {}
+	for _, mu in Config.Mutations do
+		if (mu.Rank or 0) > from then table.insert(pool, mu) end
+	end
+	local slot = label(S, "?", 64, WHITE, { Name = "Slot", Position = UDim2.fromScale(0.5, 0.45) }, 0.7)
+	local gap, last = 0.045, nil
+	while gap < 0.24 do
+		local mu = pool[math.random(1, math.max(#pool, 1))]
+		if mu and mu.Name ~= last then
+			last = mu.Name
+			slot.Text = string.upper(mu.Name)
+			slot.TextColor3 = bright(Config.MutationColor(mu.Name) or WHITE)
+			popIn(slot, 1.12)
+			Sfx.Play("Pop", 1.6 - gap * 2, 0.35)
+		end
+		pauseR(S, gap)
+		gap *= 1.14
+	end
+	-- and it lands
+	slot.Text = string.upper(final.Mutation or "?")
+	local fc = Config.MutationColor(final.Mutation) or WHITE
+	slot.TextColor3 = bright(fc)
+	popIn(slot, 1.6)
+	S.catch = final
+	S.mutColor = fc
+	S.color = bright(fc)
+	S.finalOdds = math.max(S.speciesOdds, math.floor(tonumber(final.TotalOneIn) or S.finalOdds))
+	S.prizeShake = 0
+	local nhl = swapPrize(S, final)
+	if nhl then
+		nhl.FillColor, nhl.FillTransparency = S.color:Lerp(WHITE, 0.6), 0.1
+		TweenService:Create(nhl, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { FillTransparency = 1 }):Play()
+	end
+	local at = if S.shot then S.shot.at else S.mid
+	softFlash(S, S.color, 0.8)
+	shake(S, 0.9)
+	kick(S, 7, 0.3)
+	fx:Shockwave(flat(S.ground), w * 3.6, S.color, 0.7)
+	fx:Shockwave(CFrame.lookAlong(at + S.look * h * 0.7, S.look) * CFrame.Angles(math.rad(90), 0, 0), h * 1.9, WHITE:Lerp(S.color, 0.4), 0.7, h * 0.05)
+	fx:Dome(at, h * 1.2, S.color, 0.55)
+	FxLayers.Burst(at + S.look * h * 0.5, { color = S.color, size = h * 0.6, dir = Vector3.yAxis, count = 1.2, parent = S.folder })
+	fx:Confetti(at + S.look * h * 0.4, h * 1.1, 26, { S.color, WHITE, GOLD, Color3.fromRGB(120, 220, 255) }, workspace.CurrentCamera.CFrame.LookVector)
+	Sfx.Play("Perfect", 1.3, 0.6)
+	Sfx.Play("Sparkle", 1, 0.7)
+	Sfx.Play("Boom", 1.1, 0.5)
+	-- REROLL!
+	local banner = label(S, "REROLL!", 96, WHITE, { Name = "Reroll", Position = UDim2.fromScale(0.5, 0.3), Rotation = -6 }, 0.7)
+	local g = Instance.new("UIGradient")
+	g.Color, g.Rotation = RAINBOW, 0
+	g.Parent = banner
+	popIn(banner, 2.6)
+	TweenService:Create(banner, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 6 }):Play()
+	-- the labels again, with the new mutation and odds
+	for _, l in S.labels or {} do if l.Parent then l:Destroy() end end
+	pauseR(S, 0.5)
+	slot:Destroy()
+	labels(S)
+	pauseR(S, 0.9)
+	local s = banner:FindFirstChildOfClass("UIScale")
+	if s then TweenService:Create(s, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0 }):Play() end
+	task.delay(0.32, banner.Destroy, banner)
+	S.rerolling = false
+end
+
 ---------------------------------------------------------------- running it, and always cleaning up
 local current = nil
 local function cleanup(S)
@@ -1436,7 +1626,7 @@ local function run(S)
 	S.built = buildPrize(S.catch, S.kind, S.base)
 	if S.built and S.typ == "Critter" then clearer(S.built, S.catch.Mutation, if S.level >= ADDS.night then nightColor(S.mutColor or S.color) else nil) end
 	if not S.quick then grow(S) end
-	local taken = S.level >= 10 and toad(S)
+	local taken = S.boss ~= nil and toad(S)
 	if not taken then
 		charge(S)
 		hush(S)
@@ -1445,6 +1635,7 @@ local function run(S)
 	if not S.quick then pause(S, 0.12) end
 	S.revealing = true -- the reveal itself always plays at normal speed
 	present(S)
+	if S.final then reroll(S) end -- 2026-12-22: 1 egg in 10
 	S.shownAt = os.clock()
 	S.host.waitForClick(if S.quick then 2 elseif S.level >= 7 then 12 else 8, function() return S.alive end)
 end
@@ -1452,7 +1643,19 @@ end
 -- plays the whole thing; yields until it's over and everything is put back. host = what CatchCinema lends:
 -- { gui, frame, text, BAR, waitForClick(seconds, alive), hideCharacter(on) }
 function HatchShow.Run(catch, host)
-	local S = { alive = true, catch = catch, host = host, startedAt = os.clock() } :: any
+	-- 2026-12-22 reroll: the show plays what the egg showed FIRST (catch.Reroll), then rerolls to the real catch
+	local first, final = catch, nil
+	if type(catch) == "table" and catch.Type == "Critter" and type(catch.Reroll) == "table" and catch.Mutation then
+		local r = catch.Reroll
+		first = table.clone(catch)
+		first.Mutation = if type(r.Mutation) == "string" then r.Mutation else nil
+		first.MutationColor = if first.Mutation then Config.MutationColor(first.Mutation) else nil
+		first.OneIn = r.OneIn
+		first.TotalOneIn = r.TotalOneIn or catch.TotalOneIn
+		first.Rate = r.Rate or catch.Rate
+		final = catch
+	end
+	local S = { alive = true, catch = first, final = final, host = host, startedAt = os.clock() } :: any
 	current = S
 	-- 2026-12-19 (owner): a click / tap / Space / A plays the build-up at FAST_SPEED (was: a jump to the reveal at 6x).
 	-- From FAST_AFTER s, so a tug tap doesn't count. The reveal and its "click to continue" stay at normal speed.
@@ -1460,6 +1663,7 @@ function HatchShow.Run(catch, host)
 		local t = i.UserInputType
 		if not (t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch or i.KeyCode == Enum.KeyCode.Space
 			or i.KeyCode == Enum.KeyCode.ButtonA or i.KeyCode == Enum.KeyCode.Return) then return end
+		if S.rerolling then S.rerollFast = true return end
 		if S.fast or S.revealing then return end
 		if os.clock() - S.startedAt >= FAST_AFTER then S.fast = true end
 	end)

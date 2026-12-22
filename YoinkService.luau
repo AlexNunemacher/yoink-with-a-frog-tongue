@@ -1137,6 +1137,42 @@ local function rollCatch(kind, perfect, zone, luck, sizeBonus, forceMutation, mi
 	}
 end
 
+-- 2026-12-22 (owner: "One in 10 times you open an egg, have the egg reroll to a rarer mutation to add surprise"): after
+-- the normal roll, 1 egg in REROLL_ONE_IN rerolls its mutation to a strictly rarer one (weighted like the normal roll,
+-- 1/OneIn; none when it already has the rarest). catch.Reroll keeps what the egg shows first (HatchShow plays the
+-- reroll); pond income, odds, Luckiest Catch and the global banner all use the final one.
+-- Studio only: ServerStorage attributes DevForceReroll = true (every egg rerolls), DevForceOdds = N (shown "1 in N",
+-- to test the boss frogs; such catches skip the leaderboard and the global banner).
+local REROLL_ONE_IN = 10
+local function eggSurprise(catch)
+	if type(catch) ~= "table" or catch.Type ~= "Critter" then return catch end
+	local SS = game:GetService("ServerStorage")
+	local studio = game:GetService("RunService"):IsStudio()
+	if rng:NextInteger(1, REROLL_ONE_IN) == 1 or (studio and SS:GetAttribute("DevForceReroll") == true) then
+		local from = if catch.Mutation then (Config.MutationRank[catch.Mutation] or 0) else 0
+		local pool, total = {}, 0
+		for _, mu in Config.Mutations do
+			if (mu.Rank or 0) > from then table.insert(pool, mu); total += 1 / mu.OneIn end
+		end
+		if total > 0 then
+			local x = rng:NextNumber() * total
+			local pick = pool[#pool]
+			for _, mu in pool do
+				x -= 1 / mu.OneIn
+				if x <= 0 then pick = mu; break end
+			end
+			local old = Config.Mutation(catch.Mutation)
+			catch.Reroll = { Mutation = catch.Mutation, OneIn = catch.OneIn, TotalOneIn = catch.TotalOneIn, Rate = catch.Rate }
+			catch.TotalOneIn = catch.TotalOneIn / (if old then old.OneIn else 1) * pick.OneIn
+			if catch.Rate then catch.Rate = math.floor(catch.Rate * pick.Mult / (if old then old.Mult else 1) * 10 + 0.5) / 10 end
+			catch.Mutation, catch.MutationColor, catch.OneIn = pick.Name, pick.Color, pick.OneIn
+		end
+	end
+	local force = studio and tonumber(SS:GetAttribute("DevForceOdds"))
+	if force and force > 0 then catch.TotalOneIn = force; catch.DevForced = true end
+	return catch
+end
+
 local remotes -- set in Start
 
 -- session 33: Daily Quests count catches (ShopService listens on ServerStorage.QuestProgress)
@@ -1216,6 +1252,7 @@ local function endTug(player, won)
 				catch.FirstLuck = true
 				catch.Favorite = true
 			end
+			if not firstLuck then catch = eggSurprise(catch) end -- 2026-12-22: 1 egg in 10 rerolls to a rarer mutation
 			catch.Kind = kind
 			catch.Lucky = lucky or nil
 			d.Inventory = d.Inventory or {}
@@ -1224,7 +1261,7 @@ local function endTug(player, won)
 			if not d.Frogedex[kind] then newKind = kind end
 			d.Frogedex[kind] = true
 			-- Luckiest Catch leaderboard: the rarest thing you ever caught
-			if (catch.TotalOneIn or 0) > (d.BestCatchOneIn or 0) then
+			if (catch.TotalOneIn or 0) > (d.BestCatchOneIn or 0) and not catch.DevForced then
 				d.BestCatchOneIn = math.floor(catch.TotalOneIn)
 				d.BestCatchName = (if catch.Mutation then catch.Mutation .. " " else "") .. (catch.Size or "") .. " " .. kind
 			end
@@ -1262,7 +1299,7 @@ local function endTug(player, won)
 	remotes.TugEnd:FireClient(player, won, catch)
 	-- 2026-12-15 global rare-catch banner: a critter at 1 in 7.5M+ (catch.TotalOneIn, the reveal's final odds) is
 	-- announced to every server (RareCatchService checks the threshold, YoinkConfig.GLOBAL_ANNOUNCE_ONE_IN)
-	if won and type(catch) == "table" and catch.Type == "Critter" and not catch.Full then
+	if won and type(catch) == "table" and catch.Type == "Critter" and not catch.Full and not catch.DevForced then
 		local ok, RareCatch = pcall(require, script.Parent:FindFirstChild("RareCatchService"))
 		if ok and RareCatch then task.spawn(RareCatch.Announce, player, catch) end
 	end
