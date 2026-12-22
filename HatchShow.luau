@@ -1654,6 +1654,11 @@ function HatchShow.Run(catch, host)
 		first.TotalOneIn = r.TotalOneIn or catch.TotalOneIn
 		first.Rate = r.Rate or catch.Rate
 		final = catch
+		-- the reroll pushed it into boss odds (1 in 15M+): play the boss show for the final catch instead (the boss is
+		-- picked from the egg's first result, so the reroll beat alone would skip the Cosmic Frog / Emperor)
+		if HatchShow.Boss(catch.TotalOneIn) ~= HatchShow.Boss(first.TotalOneIn) then
+			first, final = catch, nil
+		end
 	end
 	local S = { alive = true, catch = first, final = final, host = host, startedAt = os.clock() } :: any
 	current = S
