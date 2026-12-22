@@ -101,12 +101,12 @@ local function need(zone: number?): number
 	return zone and Econ.Zones[zone] and Econ.Zones[zone].Gate or 0
 end
 
--- 2026-12-22: owns the Grappling Hook pass (or, in Studio only, ServerStorage attribute DevOwnHook = true for tests)
+-- 2026-12-22: owns the Grappling Hook pass (in Studio everyone owns it, so tests never open a Robux prompt; ServerStorage attribute DevOwnHook = false = as a player without it)
 local ServerStorage = game:GetService("ServerStorage")
 local function ownsHook(plr): boolean
 	local data = DataService.Get(plr)
 	if data and data.Gamepasses and data.Gamepasses[Climb.Hook.PASS] == true then return true end
-	return RunService:IsStudio() and ServerStorage:GetAttribute(Climb.Hook.DEV_ATTR) == true
+	return RunService:IsStudio() and ServerStorage:GetAttribute(Climb.Hook.DEV_ATTR) ~= false
 end
 
 -- the checks a grapple from grapple k's base must pass (normal ring and hook alike); nil = OK, else the refusal

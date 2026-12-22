@@ -821,6 +821,17 @@ function BossFrogScene._build(ctx)
 	---------------------------------------------------------------- the boss's own layer (2026-12-22)
 	-- the mood: the sky goes to night (Cosmic) or a royal dusk (Emperor) on this screen only, and comes back at the shatter
 	local moodSaved, moodBack = {}, false
+	-- a white key light in front of the boss: the low sun is often behind it, which left it near black and its gold rust red
+	local keyPart = Instance.new("Part")
+	keyPart.Name = "BossKeyLight"
+	keyPart.Anchored, keyPart.CanCollide, keyPart.CanQuery, keyPart.CanTouch, keyPart.CastShadow = true, false, false, false, false
+	keyPart.Transparency, keyPart.Size = 1, V3(1, 1, 1)
+	keyPart.CFrame = ROOT * CF(V3(0, 9, -11) * U)
+	keyPart.Parent = folder
+	local keyLight = Instance.new("PointLight")
+	keyLight.Color, keyLight.Range, keyLight.Brightness, keyLight.Shadows = Color3.fromRGB(255, 246, 235), clamp(26 * U, 20, 60), 0, false
+	keyLight.Parent = keyPart
+	TweenService:Create(keyLight, TweenInfo.new(1.2), { Brightness = if cosmic then 1.6 else 2 }):Play()
 	local tint = Instance.new("ColorCorrectionEffect")
 	tint.Name = "BossMood"
 	tint.Parent = Lighting
@@ -847,22 +858,23 @@ function BossFrogScene._build(ctx)
 		if moodBack then return end
 		moodBack = true
 		moodTo(moodSaved, sec)
+		if keyLight.Parent then TweenService:Create(keyLight, TweenInfo.new(sec), { Brightness = 0 }):Play() end
 		pcall(function() TweenService:Create(tint, TweenInfo.new(sec), { TintColor = WHITE, Saturation = 0, Contrast = 0, Brightness = 0 }):Play() end)
 		task.delay(sec + 0.1, function() tint:Destroy() end)
 	end
 	self.moodRestore = moodRestore
 	if cosmic then
 		moodTo({
-			[Lighting] = { ClockTime = 0.4, Ambient = Color3.fromRGB(50, 40, 95), OutdoorAmbient = Color3.fromRGB(70, 60, 130) },
+			[Lighting] = { ClockTime = 0.4, Ambient = Color3.fromRGB(110, 100, 155), OutdoorAmbient = Color3.fromRGB(125, 115, 175) },
 			[atmosphere or tint] = if atmosphere then { Density = 0.25, Haze = 0, Glare = 0, Color = Color3.fromRGB(70, 55, 140), Decay = Color3.fromRGB(40, 20, 90) } else {},
-			[tint] = { TintColor = Color3.fromRGB(220, 210, 255), Saturation = 0.25, Contrast = 0.12 },
+			[tint] = { TintColor = Color3.fromRGB(220, 210, 255), Saturation = 0.1, Contrast = 0.06 },
 		}, 1.4)
 		if sky then sky.StarCount = 5000 end
 	else
 		moodTo({
-			[Lighting] = { ClockTime = 17.7, Ambient = Color3.fromRGB(95, 60, 115), OutdoorAmbient = Color3.fromRGB(125, 85, 135) },
+			[Lighting] = { ClockTime = 17.7, Ambient = Color3.fromRGB(165, 145, 165), OutdoorAmbient = Color3.fromRGB(190, 165, 185) },
 			[atmosphere or tint] = if atmosphere then { Haze = 1.2, Color = Color3.fromRGB(255, 190, 160), Decay = Color3.fromRGB(120, 60, 140) } else {},
-			[tint] = { TintColor = Color3.fromRGB(255, 232, 245), Saturation = 0.3, Contrast = 0.15 },
+			[tint] = { TintColor = Color3.fromRGB(255, 245, 250), Saturation = 0.05, Contrast = 0.05 },
 		}, 1.2)
 	end
 

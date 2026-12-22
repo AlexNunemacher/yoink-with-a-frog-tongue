@@ -191,21 +191,62 @@ do
 	s.Scale = 0.85
 	s.Parent = button
 end
-local keyHint = Instance.new("TextLabel")
-keyHint.Name = "KeyHint"
-keyHint.AnchorPoint = Vector2.new(0.5, 0)
-keyHint.Position = UDim2.new(0.5, 0, 1, 6)
-keyHint.Size = UDim2.fromOffset(160, 26)
-keyHint.BackgroundTransparency = 1
-keyHint.FontFace = Font.new("rbxasset://fonts/families/FredokaOne.json")
-keyHint.TextSize = 22
-keyHint.TextColor3 = WHITE
-keyHint.Text = "[F]"
-local khs = Instance.new("UIStroke")
-khs.Thickness = 2.5
-khs.Color = Color3.fromRGB(25, 15, 35)
-khs.Parent = keyHint
-keyHint.Parent = button
+-- 2026-12-22 (owner: "improve the grapple button and say what button to press"): under each button, PRESS + a white
+-- keycap like the tutorial's. The key follows what you play with (keyboard F / H, gamepad Y / X); hidden on touch.
+-- k undoes the button's own UIScale, so both rows are the same size on screen.
+local KEY_FONT = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
+local KEY_INK = Color3.fromRGB(25, 15, 35)
+local function keyRow(parent: GuiObject, k: number)
+	local row = Instance.new("Frame")
+	row.Name = "KeyHint"
+	row.AnchorPoint = Vector2.new(0.5, 0)
+	row.Position = UDim2.new(0.5, 0, 1, 10 * k)
+	row.Size = UDim2.fromOffset(160 * k, 34 * k)
+	row.BackgroundTransparency = 1
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Padding = UDim.new(0, 8 * k)
+	list.Parent = row
+	local press = Instance.new("TextLabel")
+	press.Name = "Press"
+	press.LayoutOrder = 1
+	press.AutomaticSize = Enum.AutomaticSize.X
+	press.Size = UDim2.fromOffset(0, 30 * k)
+	press.BackgroundTransparency = 1
+	press.FontFace = KEY_FONT
+	press.TextSize = 18 * k
+	press.TextColor3 = WHITE
+	press.Text = "PRESS"
+	local ps = Instance.new("UIStroke")
+	ps.Thickness = 2.5 * k
+	ps.Color = KEY_INK
+	ps.Parent = press
+	press.Parent = row
+	local cap = Instance.new("TextLabel")
+	cap.Name = "Cap"
+	cap.LayoutOrder = 2
+	cap.Size = UDim2.fromOffset(34 * k, 32 * k)
+	cap.BackgroundColor3 = WHITE
+	cap.FontFace = KEY_FONT
+	cap.TextSize = 20 * k
+	cap.TextColor3 = KEY_INK
+	local cc = Instance.new("UICorner")
+	cc.CornerRadius = UDim.new(0, 8 * k)
+	cc.Parent = cap
+	local cs = Instance.new("UIStroke")
+	cs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	cs.Thickness = 3 * k
+	cs.Color = KEY_INK
+	cs.Parent = cap
+	cap.Parent = row
+	row.Parent = parent
+	return row, cap
+end
+local HOOK_SCALE = 0.62
+local keyHint, keyCap = keyRow(button, 1 / 0.85)
 local function buttonText(t: string)
 	for _, n in { "Texte", "Ombre" } do
 		local l = button:FindFirstChild(n)
@@ -218,25 +259,68 @@ end
 local HOOK_ICON = ShopConfig.Passes.GrapplingHook and ShopConfig.Passes.GrapplingHook.Icon or ""
 local hookButton = button:Clone()
 hookButton.Name = "HookButton"
-hookButton.Position = UDim2.new(0.5, -128, 0.68, 22)
-hookButton:FindFirstChildOfClass("UIScale").Scale = 0.5
-local hk = hookButton:FindFirstChild("KeyHint")
-if hk then hk.Text = "[H]" hk.TextSize = 34 end
-local hookPic = Instance.new("ImageLabel")
-hookPic.Name = "HookIcon"
-hookPic.BackgroundTransparency = 1
-hookPic.AnchorPoint = Vector2.new(0.5, 0.5)
-hookPic.Position = UDim2.fromScale(0.5, 0.32)
-hookPic.Size = UDim2.fromScale(0.62, 0.62)
-hookPic.Image = HOOK_ICON
-hookPic.ZIndex = 20
-hookPic.Parent = hookButton
-for _, n in { "Texte", "Ombre" } do
-	local l = hookButton:FindFirstChild(n)
-	if l and l:IsA("TextLabel") then
-		l.Size = UDim2.fromScale(l.Size.X.Scale, l.Size.Y.Scale * 0.6)
-		l.Position = UDim2.new(l.Position.X.Scale, l.Position.X.Offset, l.Position.Y.Scale + 0.24, l.Position.Y.Offset)
+hookButton.Position = UDim2.new(0.5, -128, 0.68, 17) -- (bottoms level with GRAPPLE's)
+hookButton:FindFirstChildOfClass("UIScale").Scale = HOOK_SCALE
+do -- the frog-tongue picture and GRAPPLE's key row were copied along: out
+	for _, n in { "KeyHint", "Icone" } do
+		local d = hookButton:FindFirstChild(n)
+		if d then d:Destroy() end
 	end
+end
+local hk, hookCap = keyRow(hookButton, 1 / HOOK_SCALE)
+do -- the hook itself, in 3D (the shop picture if the model is missing)
+	local src = ReplicatedStorage:FindFirstChild("GrappleHookModel")
+	local pic: any
+	if src and src:IsA("Model") then
+		pic = Instance.new("ViewportFrame")
+		pic.Ambient = Color3.fromRGB(190, 190, 200)
+		pic.LightColor = WHITE
+		pic.LightDirection = Vector3.new(-0.5, -1, -0.8)
+		local m = src:Clone()
+		m:PivotTo(CFrame.Angles(0, math.rad(25), math.rad(-22)))
+		m.Parent = pic
+		local cf, size = m:GetBoundingBox()
+		local vc = Instance.new("Camera")
+		vc.FieldOfView = 30
+		vc.CFrame = CFrame.lookAt(cf.Position + Vector3.new(0, 0, math.max(size.X, size.Y) * 2.05 + size.Z / 2), cf.Position)
+		vc.Parent = pic
+		pic.CurrentCamera = vc
+	else
+		pic = Instance.new("ImageLabel")
+		pic.Image = HOOK_ICON
+	end
+	pic.Name = "HookIcon"
+	pic.BackgroundTransparency = 1
+	pic.AnchorPoint = Vector2.new(0.5, 0.5)
+	pic.Position = UDim2.new(0.5, 0, 0, 56)
+	pic.Size = UDim2.fromOffset(116, 116)
+	pic.ZIndex = 8
+	pic.Parent = hookButton
+end
+-- its colour says its state: gold = get it, blue = put away, green = out
+local HOOK_LOOKS = {
+	get = { Color3.fromRGB(255, 214, 70), Color3.fromRGB(240, 150, 20), Color3.fromRGB(150, 85, 5) },
+	off = { Color3.fromRGB(90, 190, 255), Color3.fromRGB(35, 115, 225), Color3.fromRGB(15, 60, 140) },
+	on = { Color3.fromRGB(140, 240, 70), Color3.fromRGB(50, 180, 40), Color3.fromRGB(20, 100, 20) },
+}
+local hookLook = ""
+local function setHookLook(name: string)
+	if hookLook == name then return end
+	hookLook = name
+	local c = HOOK_LOOKS[name]
+	local fond = hookButton:FindFirstChild("Fond", true)
+	local grad = fond and fond:FindFirstChildOfClass("UIGradient")
+	if fond and grad then
+		fond.BackgroundColor3 = WHITE
+		grad.Color = ColorSequence.new(c[1], c[2])
+	end
+	local bevel = hookButton:FindFirstChild("Biseau")
+	local bg = bevel and bevel:FindFirstChildOfClass("UIGradient")
+	if bevel and bg then
+		bevel.BackgroundColor3 = WHITE
+		bg.Color = ColorSequence.new(c[3])
+	end
+	hookButton.BackgroundColor3 = c[3]
 end
 hookButton.Parent = gui
 local function hookText(t: string)
@@ -1637,9 +1721,15 @@ RunService.Heartbeat:Connect(function()
 		local wait = cooldownUntil - os.clock()
 		local hooked = hookOut()
 		buttonText(if wait > 0 then ("WAIT %.1f"):format(wait) elseif hooked then "HOOK UP!" else "GRAPPLE!")
-		keyHint.Visible = UserInputService.KeyboardEnabled and wait <= 0
+		local input = UserInputService.PreferredInput
+		local pad = input == Enum.PreferredInput.Gamepad
+		local keys = input ~= Enum.PreferredInput.Touch
+		keyHint.Visible = keys and wait <= 0
+		keyCap.Text = if pad then "Y" else "F"
 		hookText(if not player:GetAttribute("HookOwned") then "GET HOOK" elseif hooked then "HOOK: ON" else "HOOK: OFF")
-		if hk then hk.Visible = UserInputService.KeyboardEnabled end
+		setHookLook(if not player:GetAttribute("HookOwned") then "get" elseif hooked then "on" else "off")
+		hk.Visible = keys
+		hookCap.Text = if pad then "X" else "H"
 	end
 end)
 

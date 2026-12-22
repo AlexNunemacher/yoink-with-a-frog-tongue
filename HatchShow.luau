@@ -1129,6 +1129,8 @@ local function toad(S): boolean
 	S.want = { ring = 0.4, orbit = 0, column = 0, crystals = 0, rays = 0, night = 0, stars = 0, comets = 0, rune = 0, aurora = 0 }
 	S.floats = false
 	S.rattleGoal = 0
+	-- the boss has its own mood (BossMood): this show's dark, punchy grade on top turned its gold orange and its body black
+	S.grade = { b = 0, c = 0.02, s = 0.03, white = 1 }
 	pause(S, 0.25)
 	S.squash.x, S.squash.v = 0, 0
 	S.rig.Bake()

@@ -687,6 +687,18 @@ if RunService:IsStudio() then
 			require(ReplicatedStorage:WaitForChild("CatchCinema"))._hatch({ Type = "Critter", Name = "Duckling", Emoji = "🐥",
 				Rarity = "Common", Size = "Giant", SizeOneIn = 83, Rate = 4.5, Mutation = "Golden", MutationColor = "#FFD23F",
 				OneIn = 31, SpeciesOneIn = 3, TotalOneIn = 3 * 83 * 31, Luck = 2, Perfect = math.random() < 0.5 })
+		elseif k == Enum.KeyCode.B then
+			-- 2026-12-22 (owner: "spawn me the rarest possible thing animation to test"): B = the rarest catch in the game
+			-- (Titanic Infinity Rainbow Dragon -> the Amphibian Emperor show). Preview only: nothing is caught or saved
+			local Cinema = require(ReplicatedStorage:WaitForChild("CatchCinema"))
+			if Cinema.Busy() then return end
+			local Y = require(ReplicatedStorage:WaitForChild("YoinkConfig"))
+			local kind, mu, size = "Rainbow Dragon", Y.Mutations[1], Y.Size("Titanic")
+			local info, species = Y.Critters[kind], Y.CritterOneIn(kind)
+			Cinema._hatch({ Type = "Critter", Name = kind, Emoji = info.Emoji, Rarity = info.Rarity, Size = size.Name,
+				SizeOneIn = size.OneIn, Mutation = mu.Name, MutationColor = mu.Color, OneIn = mu.OneIn, SpeciesOneIn = species,
+				TotalOneIn = species * size.OneIn * mu.OneIn, Luck = 1, Zone = info.Zone,
+				Rate = require(ReplicatedStorage:WaitForChild("EconomyConfig")).CritterRate(info.Zone, info.Rarity, size.Mult, mu.Mult) })
 		elseif k == Enum.KeyCode.X then task.spawn(Motion.ShowBanner, banner, 3.2)
 		elseif k == Enum.KeyCode.C then tuto.Dialogue.Visible = not tuto.Dialogue.Visible
 		elseif k == Enum.KeyCode.V then tug.Tir.Visible = not tug.Tir.Visible

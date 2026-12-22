@@ -668,7 +668,7 @@ end
 -- The server sets the player attribute HookOwned (true / nil) for the client's HOOK button.
 ClimbConfig.Hook = {
 	PASS = "GrapplingHook",
-	DEV_ATTR = "DevOwnHook", -- Studio only: ServerStorage attribute DevOwnHook = true -> everyone owns the hook (tests)
+	DEV_ATTR = "DevOwnHook", -- Studio only: everyone owns the hook, unless ServerStorage attribute DevOwnHook = false
 	THROW = 0.35, -- the hook flies up to the top
 	SPEED = 60, -- studs a second the frog is pulled up
 	MIN_FLY = 0.7, -- seconds of the pull, at least / at most
