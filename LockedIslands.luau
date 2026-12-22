@@ -296,7 +296,7 @@ local function placePadlock(kit, parent: Instance, pos: Vector3, outward: Vector
 	local W = CFrame.lookAt(pos, pos + Vector3.new(outward.X, 0, outward.Z))
 	local base = W * kit.orient:Inverse()
 	local shackleRoot = m:FindFirstChild("PadlockShackle")
-	local info = { model = m, parts = {}, rels = {}, shackle = {}, base = base, k = k,
+	local info = { model = m, parts = {}, rels = {}, shackle = {}, base = base, k = k, orientInv = kit.orient:Inverse(),
 		hinge = kit.hinge * k, up = kit.up, height = kit.bodyHeight * k, depth = kit.bodyDepth * k, width = width }
 	for _, p in m:GetDescendants() do
 		if p:IsA("BasePart") then
@@ -1030,6 +1030,21 @@ local function runShow(a)
 		camB = Vector3.new(10, 24, 163)
 		look = Vector3.new(0, 19, 232)
 	end
+	-- owner 2026-12-22: "move the lock to the camera angle ... unlock front and center so that you can see the island
+	-- while unlocking". For the show the padlock leaves the island face and hangs in the middle of the shot, between
+	-- the camera and the island (about a third of the screen high), facing the camera, so it breaks open with the
+	-- island behind it. It follows the camera's push-in, so it stays centred the whole time.
+	local function showBase(camCF: CFrame): CFrame
+		local fwd = camCF.LookVector
+		local tanH = math.tan(math.rad(camera.FieldOfView / 2))
+		local vp = camera.ViewportSize
+		local aspect = if vp.Y > 1 then vp.X / vp.Y else 16 / 9
+		-- far enough that the body is at most ~20% of the screen high and ~15% wide (bigger hid the island)
+		local d = math.max(lock.height / (0.2 * 2 * tanH), lock.width / (0.15 * 2 * tanH * aspect))
+		-- body a little under the centre line, so body + shackle together sit in the middle
+		local pos = camCF.Position + fwd * d - camCF.UpVector * (lock.height * 0.3)
+		return CFrame.lookAt(pos, pos - fwd, camCF.UpVector) * lock.orientInv
+	end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local savedOffset = if root then CFrame.new(root.Position):ToObjectSpace(camera.CFrame) else nil
 	local savedFov = camera.FieldOfView
@@ -1068,6 +1083,8 @@ local function runShow(a)
 		-- camera
 		local p = math.clamp(t / T_END, 0, 1)
 		local cf = CFrame.lookAt(camA:Lerp(camB, 1 - (1 - p) ^ 2), look)
+		local lockBase = if lock then showBase(cf) else nil -- front and centre of the (unshaken) shot
+		if lock then lock.showCF = lockBase end
 		if kick > 0 then
 			kick = math.max(0, kick - dt * 3)
 			cf *= CFrame.Angles((math.random() - 0.5) * kick * 0.03, (math.random() - 0.5) * kick * 0.03, 0)
@@ -1075,17 +1092,17 @@ local function runShow(a)
 		camera.CFrame = cf
 		-- padlock
 		if lock and lock.model.Parent then
-			local bodyCF = lock.base
+			local bodyCF = lockBase
 			local open = CFrame.identity
 			if t >= T_SHAKE and t < T_SPIN then
 				local q = (t - T_SHAKE) / (T_SPIN - T_SHAKE)
 				local amp = math.sin(q * math.pi) * 0.6 + q * 0.4
-				bodyCF = lock.base * CFrame.new(math.sin(t * 61) * lock.width * 0.015 * amp, 0, 0)
+				bodyCF = lockBase * CFrame.new(math.sin(t * 61) * lock.width * 0.015 * amp, 0, 0)
 					* CFrame.Angles(0, 0, math.sin(t * 47) * 0.12 * amp)
 			elseif t >= T_SPIN and t < T_DROP then
 				local q = math.clamp((t - T_SPIN) / (T_POP - T_SPIN), 0, 1)
 				local lift = math.sin(q * math.pi) * lock.height * 0.35
-				bodyCF = lock.base * CFrame.new(0, lift, 0) * CFrame.Angles(0, easeInOut(q) * math.pi * 2, 0)
+				bodyCF = lockBase * CFrame.new(0, lift, 0) * CFrame.Angles(0, easeInOut(q) * math.pi * 2, 0)
 			end
 			if t >= T_POP then
 				-- the shackle pops up on its hinge leg and swings open round it
@@ -1096,7 +1113,8 @@ local function runShow(a)
 			end
 			if t >= T_DROP then
 				if not padFall then
-					padFall = { cf = lock.base, v = a.F * (lock.width * 0.35) + Vector3.new(0, lock.width * 0.45, 0),
+					-- pops up a little and drops out of the bottom of the shot, tumbling
+					padFall = { cf = lockBase, v = cf.RightVector * (lock.width * (math.random() - 0.5) * 0.4) + Vector3.new(0, lock.width * 0.6, 0),
 						w = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5).Unit * 4 }
 				end
 				padFall.v += Vector3.new(0, -lock.width * 3.2, 0) * dt
@@ -1153,10 +1171,12 @@ local function runShow(a)
 		if lock then Sfx.Play("LockClank") end
 		Sfx.Play("IslandUnlock") -- 2026-12-17: layered unlock + boom + jingle + sparkle tail (was Unlock)
 		kick = 1
-		if a.lockPos then
-			pcall(FxLayers.Burst, a.lockPos + Vector3.new(0, lock and lock.height * 0.5 or 0, 0),
+		-- the burst goes off where the padlock is on screen (front and centre), or at the Garden arch
+		local burstAt = if lock and lock.showCF then lock.showCF.Position else a.lockPos
+		if burstAt then
+			pcall(FxLayers.Burst, burstAt + Vector3.new(0, lock and lock.height * 0.5 or 0, 0),
 				{ color = Color3.fromRGB(255, 214, 90), size = (lock and lock.width or 14) * 1.2, parent = fxRoot, count = 1.5 })
-			sparkleBurst(a.lockPos, lock and lock.width or 16)
+			sparkleBurst(burstAt, lock and lock.width or 16)
 		end
 		title.Text = string.upper(a.name) .. " UNLOCKED!"
 		title.Visible = true
