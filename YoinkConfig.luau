@@ -78,6 +78,8 @@ do -- rarity tier and "1 in N" of each bug (Golden Flies: ~1 in 17 from GoldenCh
 end
 -- tug seconds by rarity (critters), and for power-up items
 YoinkConfig.TugByRarity = { Common = 5, Uncommon = 5.5, Rare = 6.5, Epic = 7.5, Legendary = 9, Mythic = 11 }
+-- (2026-12-22: by BASE tier, critters use c.BaseRarity; the new names only fall back to Mythic's)
+for _, r in { "Exotic", "Ancient", "Prismatic", "Secret", "Transcendent", "Celestial", "Divine" } do YoinkConfig.TugByRarity[r] = 11 end
 YoinkConfig.ITEM_TUG = 3
 
 -- critters: yoink starts a tug-of-war. Their coins/s and pull strength come from EconomyConfig
@@ -257,10 +259,55 @@ do -- session 30: rare critters a bit easier to find (same boost as the bugs)
 	local BOOST = { Rare = 1.7, Epic = 2.1, Legendary = 2.5, Mythic = 2.5 } -- (session 30b: a bit easier again)
 	for _, c in YoinkConfig.Critters do c.Weight = (c.Weight or 0) * (BOOST[c.Rarity] or 1) end
 end
-YoinkConfig.RARITY_ORDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
+-- 2026-12-22 (owner: "Every 2 islands add a new rarity, for a total of 7 extra rarities, don't change spawning or anything
+-- just make them have slightly higher luck multiplier and move every animal add one tier ... make commons into uncommons
+-- and no more commons exist"): 7 new rarities above Mythic. Every 2 islands (zones 1-2 none, 3-4 +1, 5-6 +2 ... 13-14
+-- +6, 15 +7) EVERY critter there shows one tier higher, so Farm/Jungle have no Commons, the Celestial Kingdom's Commons
+-- are Ancient and its two Mythics Divine. Only the NAME moves: c.BaseRarity keeps the old tier and every rule still uses
+-- it (spawn weights, ledge odds, jar odds, pity, tug fights, hatch show size), so spawning and odds are exactly as
+-- before. The new names give a small coin bonus on top (EconomyConfig.RarityBonus).
+YoinkConfig.BASE_RARITIES = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }
+YoinkConfig.RARITY_ORDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic",
+	"Exotic", "Ancient", "Prismatic", "Secret", "Transcendent", "Celestial", "Divine" }
+YoinkConfig.RarityRank = {} -- [name] = 1..13
+for i, r in YoinkConfig.RARITY_ORDER do YoinkConfig.RarityRank[r] = i end
+YoinkConfig.RARITY_SHIFT_EVERY = 2 -- islands per new tier
+function YoinkConfig.RarityShift(zone: number?): number
+	return math.clamp(((zone or 1) - 1) // YoinkConfig.RARITY_SHIFT_EVERY, 0, #YoinkConfig.RARITY_ORDER - #YoinkConfig.BASE_RARITIES)
+end
+-- base tier ("Common".."Mythic") -> the name critters of that tier have on island `zone`
+function YoinkConfig.ShiftRarity(base: string?, zone: number?): string
+	local i = YoinkConfig.RarityRank[base or "Common"] or 1
+	return YoinkConfig.RARITY_ORDER[math.min(i + YoinkConfig.RarityShift(zone), #YoinkConfig.RARITY_ORDER)]
+end
+-- the shown name on island `zone` -> its base tier (a name already below that island's lowest, e.g. an old save's
+-- label, is taken as a base tier itself)
+function YoinkConfig.BaseRarity(rarity: string?, zone: number?): string
+	local i = YoinkConfig.RarityRank[rarity or "Common"] or 1
+	local b = i - YoinkConfig.RarityShift(zone)
+	if b < 1 then b = i end
+	return YoinkConfig.BASE_RARITIES[math.min(b, #YoinkConfig.BASE_RARITIES)]
+end
+-- the base tier of a catch / saved critter (by its kind when it is a critter, else its Rarity)
+function YoinkConfig.CatchBaseRarity(catch): string
+	if type(catch) ~= "table" then return "Common" end
+	local c = catch.Name and YoinkConfig.Critters[catch.Name]
+	if c and (catch.Type == nil or catch.Type == "Critter") then return c.BaseRarity or c.Rarity end
+	return catch.Rarity or "Common"
+end
+for _, c in YoinkConfig.Critters do
+	-- (a critter given one of the new names on purpose keeps it; its base tier is Mythic)
+	local given = YoinkConfig.RarityRank[c.Rarity or "Common"] or 1
+	c.BaseRarity = if given > #YoinkConfig.BASE_RARITIES then "Mythic" else c.Rarity
+	c.Rarity = if given > #YoinkConfig.BASE_RARITIES then c.Rarity else YoinkConfig.ShiftRarity(c.BaseRarity, c.Zone)
+end
 YoinkConfig.RARITY_COLORS = {
 	Common = Color3.fromRGB(235, 235, 235), Uncommon = Color3.fromRGB(124, 255, 107), Rare = Color3.fromRGB(90, 180, 255),
 	Epic = Color3.fromRGB(222, 150, 255), Legendary = Color3.fromRGB(255, 190, 40), Mythic = Color3.fromRGB(255, 70, 110),
+	-- 2026-12-22: the 7 new tiers (StudUI.Rarities has their gradients / tab looks)
+	Exotic = Color3.fromRGB(255, 130, 30), Ancient = Color3.fromRGB(214, 160, 92), Prismatic = Color3.fromRGB(70, 240, 230),
+	Secret = Color3.fromRGB(215, 255, 60), Transcendent = Color3.fromRGB(255, 84, 220), Celestial = Color3.fromRGB(140, 120, 255),
+	Divine = Color3.fromRGB(255, 244, 170),
 }
 -- 2026-12-15 (owner: "if one player gets a critter that has a combined rarity of 1 in 7.5 mil or rarer, it'll globally
 -- display that message to all players"): a won critter whose TotalOneIn (the reveal's final "1 in N", before luck)

@@ -1023,14 +1023,15 @@ local rarityRank = {}
 for i, r in Config.RARITY_ORDER do rarityRank[r] = i end
 local function applyPity(d, kind, zone)
 	d.Pity = d.Pity or {}
-	local rank = rarityRank[Config.Critters[kind].Rarity] or 1
+	-- (2026-12-22: by BASE tier, the shown names move up every 2 islands: YoinkConfig.ShiftRarity)
+	local rank = rarityRank[Config.Critters[kind].BaseRarity or Config.Critters[kind].Rarity] or 1
 	local upgraded
 	for _, r in { "Legendary", "Epic", "Rare" } do
 		d.Pity[r] = (d.Pity[r] or 0) + 1
 		if not upgraded and rank < rarityRank[r] and d.Pity[r] >= Econ.Pity[r] then
 			local options = {}
 			for name, c in Config.Critters do
-				if c.Zone == zone and c.Rarity == r then table.insert(options, name) end
+				if c.Zone == zone and (c.BaseRarity or c.Rarity) == r then table.insert(options, name) end
 			end
 			if #options > 0 then
 				kind = options[rng:NextInteger(1, #options)]
@@ -1191,10 +1192,10 @@ local function endTug(player, won)
 				usedLucky = d.Items.LuckyYoinks
 				player:SetAttribute("LuckyArmed", false) -- one use; arm the next one yourself
 				luck *= Shop.LUCKY_MUTATION_LUCK
-				if rarityRank[Config.Critters[kind].Rarity] < rarityRank.Rare then
+				if rarityRank[Config.Critters[kind].BaseRarity or Config.Critters[kind].Rarity] < rarityRank.Rare then
 					local options = {}
 					for name, c in Config.Critters do
-						if c.Zone == zone and c.Rarity == "Rare" then table.insert(options, name) end
+						if c.Zone == zone and (c.BaseRarity or c.Rarity) == "Rare" then table.insert(options, name) end
 					end
 					if #options > 0 then kind = options[rng:NextInteger(1, #options)] end
 				end
@@ -1464,11 +1465,13 @@ local function onYoink(player, target, stamp)
 		seconds, emoji, name = Config.ITEM_TUG, it.Emoji, it.Display
 	else
 		local c = Config.Critters[kind]
-		seconds, rarity, oneIn, emoji, name = Config.TugByRarity[c.Rarity], c.Rarity, Config.CritterOneIn(kind), c.Emoji, kind
+		seconds, rarity, oneIn, emoji, name = Config.TugByRarity[c.BaseRarity or c.Rarity], c.Rarity, Config.CritterOneIn(kind), c.Emoji, kind
 	end
 	-- 2026-12-15 (owner: tap rapidly, harder per rarity): critters fight by their rarity's curve, bugs and
 	-- power-ups by the easy curve over their own seconds (EconomyConfig.TugCurves / TugRule)
-	local curve = if typ == "Bug" or typ == "Item" then Econ.TugCurve(nil, seconds or 4) else Econ.TugCurve(rarity)
+	-- (2026-12-22: critters by their BASE tier, so the new tier names fight like before)
+	local curve = if typ == "Bug" or typ == "Item" then Econ.TugCurve(nil, seconds or 4)
+		else Econ.TugCurve(Config.Critters[kind].BaseRarity or rarity)
 	-- 2026-12-17 (playtest: "5-6 s of fast tapping for a +3 Fly"): bugs pull by BUG_TUG (Common/Uncommon ~1.5-2 s,
 	-- about 5-8 taps; rarer a bit more). Power-ups and critters keep their curves.
 	if typ == "Bug" then curve = BUG_TUG[rarity or "Common"] or BUG_TUG.Mythic end

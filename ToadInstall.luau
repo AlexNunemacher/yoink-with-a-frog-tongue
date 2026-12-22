@@ -39,7 +39,9 @@ function Install.Run(assetId: string?, importName: string?): string
 	for kind, k in kinds do
 		assert(config[kind], kind .. " is not in YoinkConfig.Critters")
 		assert(k.marker, kind .. " has no marker cube")
-		assert(config[kind].Rarity == k.rarity, kind .. " is " .. tostring(config[kind].Rarity) .. " in YoinkConfig, the file says " .. k.rarity)
+		-- (2026-12-22: the file's tier is the BASE tier; YoinkConfig's Rarity is the island's shifted name)
+		local base = config[kind].BaseRarity or config[kind].Rarity
+		assert(base == k.rarity, kind .. " is " .. tostring(base) .. " in YoinkConfig, the file says " .. k.rarity)
 		for _, e in k.parts do assert(#e[2] == 6 and #e[2][6]:split(",") >= 3, "name cut off: " .. e[1].Name) end
 	end
 	local home, backups, out = get(RS, "ToadCritterModels"), get(SS, "ToadBackups"), {}

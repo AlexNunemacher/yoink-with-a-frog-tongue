@@ -246,7 +246,7 @@ function ClimbConfig.RarityOdds(zone: number, tier: number, top: number)
 	local order = YoinkConfig.RARITY_ORDER
 	local has = {}
 	for _, c in YoinkConfig.Critters do
-		if c.Zone == zone and c.Weight > 0 then has[c.Rarity] = true end
+		if c.Zone == zone and c.Weight > 0 then has[c.BaseRarity or c.Rarity] = true end -- 2026-12-22: base tiers (the odds rows use them)
 	end
 	local out = {}
 	for rarity, w in src do
@@ -281,7 +281,7 @@ function ClimbConfig.PickCritter(zone: number, tier: number, top: number, rng: R
 	end
 	local list, sum = {}, 0
 	for name, c in YoinkConfig.Critters do
-		if c.Zone == zone and c.Rarity == rarity and c.Weight > 0 then
+		if c.Zone == zone and (c.BaseRarity or c.Rarity) == rarity and c.Weight > 0 then
 			table.insert(list, name)
 			sum += c.Weight
 		end

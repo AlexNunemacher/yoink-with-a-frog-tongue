@@ -23,6 +23,13 @@
 ]]
 local EconomyConfig = {}
 local SkinBuffs = require(script.Parent:WaitForChild("SkinBuffs")) -- 2026-12-16: the worn frog / tongue skin's buffs
+-- 2026-12-22: the rarity tiers (CritterRate turns a shown rarity name back into its base tier). YoinkConfig needs nothing
+-- from here, so no loop. Optional, so a copy of this module somewhere else still loads.
+local YoinkConfig
+do
+	local m = script.Parent:WaitForChild("YoinkConfig", 10)
+	if m then local ok, r = pcall(require, m); if ok then YoinkConfig = r end end
+end
 
 ---------------------------------------------------------------- zones
 -- Gate = tongue needed. BugGain = tongue per normal bug there (Golden x5).
@@ -78,6 +85,12 @@ function EconomyConfig.LuckSizeBonus(luck: number?): number
 	return math.max((luck or 1) - 1, 0) * 0.25
 end
 EconomyConfig.RarityRate = { Common = 1, Uncommon = 2, Rare = 4, Epic = 10, Legendary = 30, Mythic = 100 }
+-- 2026-12-22 (owner: the 7 new rarities "have slightly higher luck multiplier"): critters move up one tier name every
+-- 2 islands (YoinkConfig.ShiftRarity) but earn by their BASE tier (RarityRate above, so the game's pace stays) times
+-- this small bonus for the new name. Each new tier a bit more than the one below. (Checked: PacingSim Celestial Kingdom
+-- 22h33 -> 22h25; MonthSim the last island on day 21 instead of 22. With x1.05..x1.4 late income doubled, so kept small.)
+EconomyConfig.RarityBonus = { Exotic = 1.03, Ancient = 1.06, Prismatic = 1.09, Secret = 1.12, Transcendent = 1.15,
+	Celestial = 1.2, Divine = 1.25 }
 EconomyConfig.RarityPull = { Common = 1, Uncommon = 1.15, Rare = 1.3, Epic = 1.5, Legendary = 1.75, Mythic = 2 }
 
 -- v161b (owner: "easier to get tongues, like get more from bugs"): every bug gives x1.35 tongue
@@ -258,7 +271,10 @@ end
 -- coins/s of one caught critter: zone value x rarity x size x mutation (rolled once, saved on the catch)
 function EconomyConfig.CritterRate(zone: number, rarity: string?, sizeMult: number?, mutationMult: number?): number
 	local z = EconomyConfig.Zones[zone] or EconomyConfig.Zones[1]
-	local r = z.CritterRate * (EconomyConfig.RarityRate[rarity or "Common"] or 1) * (sizeMult or 1) * (mutationMult or 1)
+	-- 2026-12-22: `rarity` is the shown name (e.g. "Ancient" for a Celestial Kingdom Common): base tier rate x name bonus
+	local base = if YoinkConfig then YoinkConfig.BaseRarity(rarity, zone) else rarity
+	local bonus = EconomyConfig.RarityBonus[rarity or ""] or 1
+	local r = z.CritterRate * (EconomyConfig.RarityRate[base or "Common"] or 1) * bonus * (sizeMult or 1) * (mutationMult or 1)
 	return math.floor(r * 10 + 0.5) / 10
 end
 -- evolution coin multiplier

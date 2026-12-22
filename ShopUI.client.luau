@@ -647,10 +647,12 @@ local function jarRows(jarKey: string)
 	for _, o in Shop.Jars[jarKey].Odds do
 		local names, emoji = {}, "🐸"
 		for name, c in YC.Critters do
-			if c.Zone == zone and c.Rarity == o[1] then table.insert(names, name); emoji = c.Emoji end
+			if c.Zone == zone and (c.BaseRarity or c.Rarity) == o[1] then table.insert(names, name); emoji = c.Emoji end
 		end
 		table.sort(names)
-		table.insert(rows, { Name = table.concat(names, " / "), Rarity = o[1], Pct = o[2], Emoji = emoji })
+		-- 2026-12-22: the jar's odds are base tiers; show the island's tier name (a Farm "Rare" row says Epic)
+		local shown = if YC.ShiftRarity then YC.ShiftRarity(o[1], zone) else o[1]
+		table.insert(rows, { Name = table.concat(names, " / "), Rarity = shown, Pct = o[2], Emoji = emoji })
 	end
 	return rows, Econ.Zones[zone].Name
 end

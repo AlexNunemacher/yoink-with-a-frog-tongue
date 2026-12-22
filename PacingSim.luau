@@ -42,7 +42,10 @@ local function fmt(sec)
 end
 
 function Sim.Run(maxHours: number?, patch: ((any, any) -> ())?)
-	Econ, Y = fresh("EconomyConfig"), fresh("YoinkConfig")
+	-- 2026-12-22: EconomyConfig requires its sibling YoinkConfig, so fresh copies of both (and SkinBuffs) go in one folder
+	local f = Instance.new("Folder")
+	for _, n in { "SkinBuffs", "YoinkConfig", "EconomyConfig" } do RS[n]:Clone().Parent = f end
+	Econ, Y = require(f.EconomyConfig), require(f.YoinkConfig)
 	if patch then patch(Econ, Y) end -- try numbers without editing the game: Run(30, function(E, Y) E.Zones[3].Gate = 1500 end)
 	-- bug averages per zone (v163c fix: zone-only bugs count only in their own zone, like YoinkService spawns them;
 	-- before, every themed bug was averaged in everywhere, which made the average bug ~2.6x too rich)
@@ -79,7 +82,7 @@ function Sim.Run(maxHours: number?, patch: ((any, any) -> ())?)
 			local s = rng:NextNumber() * sizeW
 			for _, sz in Y.Sizes do s -= sz.Weight; if s <= 0 then size = sz.Mult break end end
 		end
-		return Econ.CritterRate(z, pick.Rarity, size, Econ.Pond.MUTATION_AVG_BONUS), pick.Rarity
+		return Econ.CritterRate(z, pick.Rarity, size, Econ.Pond.MUTATION_AVG_BONUS), pick.BaseRarity or pick.Rarity -- (2026-12-22: tug by base tier)
 	end
 
 	local st = { t = 0, tongue = 0, coins = 0, evo = 1, slots = Econ.Pond.START_SLOTS, size = 1, L = 0, pond = {}, lolly = 0, fromCatch = 0, fromGym = 0 }

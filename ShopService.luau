@@ -84,7 +84,7 @@ local function openJar(player, jarKey: string)
 	local rarity = pick(jar.Odds)
 	local options = {}
 	for name, c in Config.Critters do
-		if c.Zone == zone and c.Rarity == rarity then table.insert(options, name) end
+		if c.Zone == zone and (c.BaseRarity or c.Rarity) == rarity then table.insert(options, name) end -- 2026-12-22: jar odds are base tiers
 	end
 	if #options == 0 then
 		for name, c in Config.Critters do if c.Zone == zone then table.insert(options, name) end end
@@ -478,14 +478,17 @@ function ShopService.Start(services, remoteFolder)
 		local list = {}
 		local species = {}
 		for name, c in Config.Critters do
-			if c.Zone == zone and (c.Rarity == "Common" or c.Rarity == "Uncommon") then table.insert(species, name) end
+			local base = c.BaseRarity or c.Rarity
+			if c.Zone == zone and (base == "Common" or base == "Uncommon") then table.insert(species, name) end
 		end
 		table.sort(species)
 		if #species > 0 then
 			table.insert(list, { Kind = "Species", Arg = species[r:NextInteger(1, #species)], Zone = zone, Goal = r:NextInteger(3, 6), Have = 0 })
 		end
 		local rar = if zone >= 4 then "Epic" else "Rare"
-		table.insert(list, { Kind = "Rarity", Arg = rar, Goal = if rar == "Epic" then r:NextInteger(2, 3) else r:NextInteger(3, 5), Have = 0 })
+		-- 2026-12-22: named by the island's tier names (a Jungle Epic shows as Legendary), same critters as before
+		local goal = if rar == "Epic" then r:NextInteger(2, 3) else r:NextInteger(3, 5)
+		table.insert(list, { Kind = "Rarity", Arg = Config.ShiftRarity and Config.ShiftRarity(rar, zone) or rar, Goal = goal, Have = 0 })
 		if r:NextNumber() < 0.5 then
 			table.insert(list, { Kind = "Size", Arg = "Big", Goal = r:NextInteger(2, 4), Have = 0 })
 		else

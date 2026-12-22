@@ -167,6 +167,16 @@ local function loadKey(key)
 				if refund > 0 then data.Coins = (data.Coins or 0) + refund end
 			end
 			migrateDecor(data) -- 2026-12-16
+			-- 2026-12-22 (the 7 new rarities): saved critters show their kind's tier name now (a Farm Common is an
+			-- Uncommon, a Celestial Mythic Divine). Only the label changes: Rate, size and mutation stay as saved.
+			for _, list in { data.Inventory, data.Pond and data.Pond.Critters } do
+				if type(list) == "table" then
+					for _, c in list do
+						local info = type(c) == "table" and c.Name and YoinkConfig.Critters[c.Name]
+						if info and c.Rarity ~= info.Rarity then c.Rarity = info.Rarity end
+					end
+				end
+			end
 			-- 2026-12-22 (owner: "Have the boosts shown default to being turned on"): every save gets Show Buffs ON once
 			-- (old saves had it off by default, so "off" can't be told from "turned off"); after that their choice stays
 			if not data.BuffsOnOnce then

@@ -633,7 +633,9 @@ local function setup(S)
 	S.theme = rarityColor(catch.Rarity)
 	S.speciesOdds = math.max(1, math.floor(tonumber(catch.SpeciesOneIn or catch.OneIn) or 1))
 	S.finalOdds = math.max(S.speciesOdds, math.floor(tonumber(catch.TotalOneIn) or S.speciesOdds))
-	S.level = HatchShow.Level(catch.Rarity, catch.Mutation, catch.Size, S.finalOdds)
+	-- (2026-12-22: the show's size goes by the BASE tier: a Celestial Kingdom Common is called "Ancient" but stays a Common)
+	S.baseRarity = if Config.CatchBaseRarity then Config.CatchBaseRarity(catch) else catch.Rarity
+	S.level = HatchShow.Level(S.baseRarity, catch.Mutation, catch.Size, S.finalOdds)
 	if S.quick then S.level = math.min(S.level, 2) end
 	S.len = LEVELS[S.level]
 	S.seed, S.cracks = math.random(1, 1_000_000), 0
@@ -661,7 +663,7 @@ local function setup(S)
 		if tpl then task.spawn(pcall, ContentProvider.PreloadAsync, ContentProvider, { tpl }) end
 	end
 	-- the egg, up in the sky
-	S.egg = EggModels.Build(S.typ, S.kind, S.base, nil, catch.Rarity)
+	S.egg = EggModels.Build(S.typ, S.kind, S.base, nil, S.baseRarity)
 	S.egg.Parent = S.folder
 	S.rig = HatchFx.EggRig(S.egg)
 	S.aura = S.egg:FindFirstChild("Aura") :: BasePart

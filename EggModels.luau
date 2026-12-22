@@ -152,7 +152,9 @@ end
 
 local PATTERNS = { "band", "stripes", "spots", "swirl", "dip", "zigzag" }
 local TOPPERS = { "leaf", "horns", "sprout", "crest", "bow" }
-local RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6 }
+local RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6,
+	-- 2026-12-22: the 7 new tier names (HatchShow passes the base tier; these only matter if a new name comes in)
+	Exotic = 6, Ancient = 6, Prismatic = 6, Secret = 6, Transcendent = 6, Celestial = 6, Divine = 6 }
 
 function EggModels.Build(typ: string, kind: string, cf: CFrame, overrideMain: Color3?, rarity: string?): Model
 	local main, second, accent = EggModels.Colors(typ, kind)

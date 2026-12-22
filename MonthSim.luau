@@ -19,7 +19,10 @@ function M.Run()
 	-- new best mutation / size, first of a rarity) and scores the day.
 	local RS = game:GetService("ReplicatedStorage")
 	local function fresh(name) local c = RS[name]:Clone(); c.Parent = RS; local m = require(c); c:Destroy(); return m end
-	local E, Y, S = fresh("EconomyConfig"), fresh("YoinkConfig"), fresh("ShopConfig")
+	-- 2026-12-22: EconomyConfig requires its sibling YoinkConfig, so fresh copies of both (and SkinBuffs) go in one folder
+	local f = Instance.new("Folder")
+	for _, n in { "SkinBuffs", "YoinkConfig", "EconomyConfig" } do RS[n]:Clone().Parent = f end
+	local E, Y, S = require(f.EconomyConfig), require(f.YoinkConfig), fresh("ShopConfig")
 	local PATCH = _G.MonthPatch
 	if PATCH then PATCH(E, Y, S) end
 	local MIN = _G.MonthMinutes or { 45, 35, 40, 30, 40, 75, 80 } -- Mon..Sun-ish, weekends longer
@@ -76,11 +79,11 @@ function M.Run()
 				if all then st.sets += 1; ev("big", "ISLAND SET " .. z .. " COMPLETE") end
 			end
 		end
-		if RR[pick.c.Rarity] > st.bestRar then st.bestRar = RR[pick.c.Rarity]; if st.bestRar >= 4 then ev("big", "first " .. pick.c.Rarity .. "!") end end
+		if RR[pick.c.BaseRarity or pick.c.Rarity] > st.bestRar then st.bestRar = RR[pick.c.BaseRarity or pick.c.Rarity]; if st.bestRar >= 4 then ev("big", "first " .. pick.c.Rarity .. "!") end end
 		if si > st.bestSize and si >= 7 then st.bestSize = si; ev("big", "first " .. Y.Sizes[si].Name .. " critter") end
 		if mu and mu.Rank > st.bestMut then st.bestMut = mu.Rank; if mu.Rank >= 5 then ev("mut", "best mutation yet: " .. mu.Name .. " (1 in " .. mu.OneIn .. ")") end end
 		local mm = mu and mu.Mult or 1
-		return E.CritterRate(z, pick.c.Rarity, Y.Sizes[si].Mult, mm), pick.c.Rarity
+		return E.CritterRate(z, pick.c.Rarity, Y.Sizes[si].Mult, mm), pick.c.BaseRarity or pick.c.Rarity -- (2026-12-22: tug by base tier)
 	end
 	local function spend()
 		local budget = math.max(income(), 1) * 60 * (_G.MonthSpendMinutes or 3) -- a kid spends it all: _G.MonthSpendMinutes = math.huge
