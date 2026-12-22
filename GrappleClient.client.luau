@@ -35,6 +35,17 @@ grappling up ledges in the garden. also while grappling up ledges in garden, don
     small debris (ClimbConfig.SlideRocks), dust clouds + pebbles where they land, a camera kick when a boulder hits
     you; you're swept off your ledge's edge and tumble down the gap with the debris (not back through the island)
   - a missed hill ledge (Garden + island hills) shakes a few rocks loose down the cliff in front of you; you stay
+2026-12-22 (owner: "When grappling to next island make sure to not put the camera in the characters head when you land"):
+  - camEnd hands back a sane camera: behind the frog (facing the way it landed), the pre-grapple zoom but never under
+    CAM_MIN_ZOOM studs, CameraSubject = your Humanoid, and the normal camera's zoom is forced there for a moment (it
+    could stay at a zoom taken while a wall had pushed it into your head at the start, and land you in first person)
+2026-12-22 the Grappling Hook pass (owner: "allows you to skip all grappling in the game, by holding it out and
+grappling it will skip to the highest point of that grapple, like the top of an island"; ClimbConfig.Hook):
+  - a HOOK button beside GRAPPLE (or H / gamepad X): owners hold the hook out (the server sets HookOut, every client draws
+    the Blender hook, ReplicatedStorage.GrappleHookModel, in that frog's hand); not owned = the pass prompt (Remotes.Buy)
+  - hook out + GRAPPLE: no ring. The server ("hook") checks it like any grapple (island locks too), then the hook flies
+    up on the tongue rope to the TOP of that hill / route and pulls the frog all the way up (the climb animation, hook
+    instead of tongue). Hook put away = the normal ring grapple
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -203,6 +214,39 @@ local function buttonText(t: string)
 	if button:IsA("TextButton") then button.Text = t end
 end
 
+-- 2026-12-22 the HOOK button (Grappling Hook pass): a smaller copy of GRAPPLE to its left, with the hook picture
+local HOOK_ICON = ShopConfig.Passes.GrapplingHook and ShopConfig.Passes.GrapplingHook.Icon or ""
+local hookButton = button:Clone()
+hookButton.Name = "HookButton"
+hookButton.Position = UDim2.new(0.5, -128, 0.68, 22)
+hookButton:FindFirstChildOfClass("UIScale").Scale = 0.5
+local hk = hookButton:FindFirstChild("KeyHint")
+if hk then hk.Text = "[H]" hk.TextSize = 34 end
+local hookPic = Instance.new("ImageLabel")
+hookPic.Name = "HookIcon"
+hookPic.BackgroundTransparency = 1
+hookPic.AnchorPoint = Vector2.new(0.5, 0.5)
+hookPic.Position = UDim2.fromScale(0.5, 0.32)
+hookPic.Size = UDim2.fromScale(0.62, 0.62)
+hookPic.Image = HOOK_ICON
+hookPic.ZIndex = 20
+hookPic.Parent = hookButton
+for _, n in { "Texte", "Ombre" } do
+	local l = hookButton:FindFirstChild(n)
+	if l and l:IsA("TextLabel") then
+		l.Size = UDim2.fromScale(l.Size.X.Scale, l.Size.Y.Scale * 0.6)
+		l.Position = UDim2.new(l.Position.X.Scale, l.Position.X.Offset, l.Position.Y.Scale + 0.24, l.Position.Y.Offset)
+	end
+end
+hookButton.Parent = gui
+local function hookText(t: string)
+	for _, n in { "Texte", "Ombre" } do
+		local l = hookButton:FindFirstChild(n)
+		if l and l:IsA("TextLabel") then l.Text = t end
+	end
+	if hookButton:IsA("TextButton") then hookButton.Text = t end
+end
+
 -- the ring (same look as the Perfect Yoink ring)
 local ringFrame
 do
@@ -369,11 +413,34 @@ local function camTween(dur: number, goalFn: () -> CFrame?, safeFocus: (() -> Ve
 end
 -- hand back to the normal camera exactly as it was before the grapple (same look direction + zoom, round the frog
 -- where it is now): an eased move there, then the classic camera takes over from that very spot (no jump)
+local CAM_MIN_ZOOM = 14 -- 2026-12-22: the camera never comes back closer than this (was: in the frog's head)
+-- 2026-12-22: the normal camera keeps its own zoom; pushing CameraMinZoomDistance up for a moment makes it take `dist`
+local zoomToken = nil
+local function forceZoom(dist: number)
+	local minZ, maxZ = player.CameraMinZoomDistance, player.CameraMaxZoomDistance
+	if player:GetAttribute("GrappleMinZoom") then minZ = player:GetAttribute("GrappleMinZoom") end -- a forceZoom still running
+	local d = math.clamp(dist, minZ, math.max(minZ, maxZ))
+	if d <= minZ + 0.05 then return end
+	local token = {}
+	zoomToken = token
+	player:SetAttribute("GrappleMinZoom", minZ)
+	player.CameraMinZoomDistance = d
+	task.delay(0.25, function()
+		if zoomToken ~= token then return end
+		zoomToken = nil
+		player.CameraMinZoomDistance = minZ
+		player:SetAttribute("GrappleMinZoom", nil)
+	end)
+end
 local function camEnd(face: Vector3)
 	if not cam.on then return end
 	local sv = cam.saved
-	local look = if sv and sv.look then sv.look else (flat(face) * math.cos(0.35) - UP * math.sin(0.35)).Unit
-	local dist = if sv and sv.zoom then sv.zoom else cam.dist
+	-- behind the frog, facing the way it landed (on a new island: looking into it, not back at the route), at the
+	-- pitch you had before (kept between ~11 and ~34 degrees down)
+	local pitch = 0.35
+	if sv and sv.look then pitch = math.clamp(math.asin(math.clamp(-sv.look.Y, -1, 1)), 0.2, 0.6) end
+	local look = (flat(face) * math.cos(pitch) - UP * math.sin(pitch)).Unit
+	local dist = math.max(if sv and sv.zoom then sv.zoom else cam.dist, CAM_MIN_ZOOM)
 	local function home(): CFrame?
 		local _, root = charParts()
 		if not root then return nil end
@@ -389,7 +456,11 @@ local function camEnd(face: Vector3)
 	local g = home()
 	if g then camera.CFrame = g end
 	cam.on, cam.goal, cam.direct, cam.shake = false, nil, false, nil
+	local _, _, hum = charParts()
+	if hum then camera.CameraSubject = hum end
 	camera.CameraType = Enum.CameraType.Custom
+	if g then camera.Focus = CFrame.new(g.Position + g.LookVector * dist) end
+	forceZoom(dist)
 end
 local camRay = RaycastParams.new()
 camRay.FilterType = Enum.RaycastFilterType.Exclude
@@ -622,6 +693,28 @@ local function frogCF(pos: Vector3, face: Vector3, pitch: number): CFrame
 	return CFrame.lookAt(pos, pos + flat(face)) * CFrame.Angles(pitch, 0, 0)
 end
 
+-- 2026-12-22 the Grappling Hook model (ReplicatedStorage.GrappleHookModel, Blender: Art/GrappleHook): a loose copy,
+-- anchored, no collisions, HAND_SIZE studs tall. Its +Y is the hook's top.
+local function hookCopy(): Model?
+	local src = ReplicatedStorage:FindFirstChild("GrappleHookModel")
+	if not (src and src:IsA("Model")) then return nil end
+	local m = src:Clone()
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch, d.Massless, d.CastShadow = true, false, false, false, true, false
+		end
+	end
+	pcall(function() m:ScaleTo(m:GetScale() * Climb.Hook.HAND_SIZE / math.max(m:GetExtentsSize().Y, 0.1)) end)
+	return m
+end
+-- the hook flying with its top along dir (claws first)
+local function hookCF(pos: Vector3, dir: Vector3): CFrame
+	local d = if dir.Magnitude > 1e-3 then dir.Unit else UP
+	if math.abs(d.Y) > 0.98 then return CFrame.new(pos) * (if d.Y > 0 then CFrame.identity else CFrame.Angles(math.pi, 0, 0)) end
+	return CFrame.lookAt(pos, pos + d) * CFrame.Angles(-math.pi / 2, 0, 0)
+end
+local localHookHidden = false -- the hand hook hides while your own hook is thrown
+
 local function climb(c)
 	local char, root, hum = charParts()
 	if not char then return end
@@ -639,6 +732,18 @@ local function climb(c)
 	local tongue, skin = newTongue(player)
 	local wrapR = math.clamp(math.max(g.anchor.Size.X, g.anchor.Size.Z) * 0.5 + 0.15, 0.35, 1.2)
 	local sc = Climb.AnimScale(g) -- taller / longer grapples: slower tongue flight + yank
+	-- 2026-12-22 hook: the hook flies on the tongue rope to the TOP and pulls the frog up the whole way in one long arc
+	local hookM = if c.hook then hookCopy() else nil
+	local shootT, yankT = A.Shoot * sc, A.Yank * sc
+	local dist = (anchor - start).Magnitude
+	if c.hook then
+		shootT, yankT = Climb.Hook.THROW, Climb.HookFlyTime(dist)
+		localHookHidden = true
+		if hookM then hookM.Parent = tongueFolder end
+	end
+	local function drawHook(tip: Vector3, from: Vector3)
+		if hookM then hookM:PivotTo(hookCF(tip, tip - from)) end
+	end
 	local body = ReactiveBody.new(char)
 	activeBody = body
 	body:Set(POSE.Crouch)
@@ -682,12 +787,14 @@ local function climb(c)
 	-- 2) the tongue shoots out
 	Sfx.Play("Thwip", 0.85)
 	body:Set(POSE.Reach)
-	play(A.Shoot * sc, function(a)
+	play(shootT, function(a)
 		local now = tick()
 		rainbow(now)
 		put(crouch, face, lookPitch, dtNow)
 		local m = mouthOf(char) or root.Position
-		tongue:Draw(m, m:Lerp(anchor, outQuad(a)), TONGUE_W, 0.18 * (1 - a) + 0.05, now)
+		local tip = m:Lerp(anchor, outQuad(a))
+		tongue:Draw(m, tip, TONGUE_W, 0.18 * (1 - a) + 0.05, now)
+		drawHook(tip, m)
 	end)
 	-- 3) latch: splat + a little coil, frog winds up
 	Sfx.Play("Grab", 1.05)
@@ -697,11 +804,17 @@ local function climb(c)
 		rainbow(now)
 		put(crouch - UP * 0.25 * math.sin(a * math.pi), face, lookPitch + 0.1 * math.sin(a * math.pi), dtNow)
 		tongue:DrawWrap(mouthOf(char) or root.Position, CFrame.new(anchor), wrapR, 0.5, TONGUE_W, 0.06, now, a)
+		drawHook(anchor + UP * 0.6, mouthOf(char) or root.Position)
 	end)
 	-- 4) yanked up in an arc, the tongue shortening as it pulls
 	Sfx.Play("Swoosh", 1.1)
 	local ctrl = (crouch + hang) / 2 + outward * (2.5 * sc) + UP * (1.5 * sc)
-	play(A.Yank * sc, function(a)
+	if c.hook then
+		-- one long arc: bulging up (and a little back toward where you came from) so it clears the islets on the way
+		local len = (hang - crouch).Magnitude
+		ctrl = (crouch + hang) / 2 + flat(crouch - hang) * (len * Climb.Hook.ARC * 0.5) + UP * (len * Climb.Hook.ARC + 2)
+	end
+	play(yankT, function(a)
 		local now = tick()
 		rainbow(now)
 		local e = inOut(a)
@@ -734,12 +847,17 @@ local function climb(c)
 		local r = math.clamp(1 - a / 0.5, 0, 1)
 		if r > 0 then
 			local m = mouthOf(char) or root.Position
-			tongue:Draw(m, m:Lerp(anchor, r), TONGUE_W, 0.12 * r, now)
+			local tip = m:Lerp(anchor, r)
+			tongue:Draw(m, tip, TONGUE_W, 0.12 * r, now)
+			drawHook(tip, m)
 		else
 			tongue:Hide()
+			if hookM then hookM:Destroy() hookM = nil end
 		end
 	end)
 	tongue:Destroy()
+	if hookM then hookM:Destroy() end
+	localHookHidden = false
 	-- 7) small hop onto the landing
 	body:Set(POSE.Land)
 	play(A.Hop, function(a)
@@ -1411,6 +1529,83 @@ local function startRing()
 	end)
 end
 
+-- 2026-12-22 the Grappling Hook: GRAPPLE with the hook out = no ring, straight to the top (the server decides)
+local function hookOut(): boolean
+	return player:GetAttribute("HookOut") == true and player:GetAttribute("HookOwned") == true
+end
+local function startHook(hill, g)
+	local char, root = charParts()
+	if not char then return end
+	local okData, data = pcall(ClientData.Get)
+	if okData and type(data) == "table" and not Econ.ZoneOpen(data, hill.zone) then
+		cooldownUntil = os.clock() + 1.5
+		popResult("Unlock this island first!", WHITE)
+		Sfx.Play("Fail")
+		task.spawn(pcall, GrappleRF.InvokeServer, GrappleRF, "hook", g.k) -- (the server's "needs X tongue" notice)
+		return
+	end
+	local top = hill.grapples[hill.top]
+	local c = { hill = hill, g = top, k = g.k, hook = true, begin = workspace:GetServerTimeNow() }
+	c.side = pickSide(root.Position, top.anchor.Position)
+	cur, state = c, "climb"
+	button.Visible, hookButton.Visible = false, false
+	cam.saved = { cf = camera.CFrame, type = camera.CameraType, subject = camera.CameraSubject, fov = camera.FieldOfView,
+		look = camera.CFrame.LookVector, zoom = math.clamp((camera.CFrame.Position - camera.Focus.Position).Magnitude, 0.5, 400) }
+	lock(true)
+	local face = flat(top.anchor.Position - root.Position)
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + face)
+	camStart()
+	c.shot = makeShot(c, root.Position)
+	camTween(Climb.Camera.IN, function() return shotCF(c, 0) end, function()
+		local _, r = charParts()
+		return r and r.Position + UP * 2
+	end)
+	ClearView.Start("Grapple", function()
+		local _, r = charParts()
+		return if r then { r.Position + UP * 1.5 } else {}
+	end, function() return { tongueFolder } end)
+	task.spawn(function()
+		local ok, res = pcall(GrappleRF.InvokeServer, GrappleRF, "hook", g.k)
+		if cur ~= c then return end
+		if ok and type(res) == "table" and res.ok then
+			SceneDeclutter.Start("Grapple", { hud = true, keepDecor = hill.kind ~= "Route" })
+			popResult("HOOKED!", GOLD)
+			Sfx.Play("Perfect", 1.1, 0.7)
+			cooldownUntil = os.clock() + Climb.Hook.COOLDOWN
+			local okAll = pcall(climb, c)
+			localHookHidden = false
+			if cur == c or not okAll then finish() end
+		else
+			local reason = ok and type(res) == "table" and res.reason
+			if reason == "cooldown" then cooldownUntil = os.clock() + (res.wait or 1) end
+			popResult(if reason == "locked" then "Unlock this island first!" elseif reason == "far" then "Get closer to the cliff!"
+				else "Not now!", WHITE)
+			finish(true)
+		end
+	end)
+end
+
+-- the HOOK button: owners take it out / put it away; everyone else gets the pass prompt (ShopService via Remotes.Buy)
+local hookBusy = false
+local function toggleHook()
+	if hookBusy or state ~= "idle" then return end
+	hookBusy = true
+	task.spawn(function()
+		if player:GetAttribute("HookOwned") then
+			local want = if player:GetAttribute("HookOut") then 0 else 1
+			pcall(GrappleRF.InvokeServer, GrappleRF, "hookout", want)
+			Sfx.Play(if want == 1 then "Grab" else "Pop", 1.1, 0.6)
+		else
+			local buy = remotes:FindFirstChild("Buy")
+			local ok, okServer, msg = pcall(function() return buy:InvokeServer(Climb.Hook.PASS) end)
+			if ok and okServer == false and type(msg) == "string" and msg ~= "" then popResult(msg, WHITE) end
+		end
+		task.wait(0.3)
+		hookBusy = false
+	end)
+end
+hookButton.Activated:Connect(toggleHook)
+
 RunService.Heartbeat:Connect(function()
 	if state == "ring" and cur then
 		local c = cur
@@ -1434,17 +1629,27 @@ RunService.Heartbeat:Connect(function()
 		if not c.sent and phase > 1 + Climb.RING_OVERRUN then release() end -- too late = a miss
 		return
 	end
-	if state ~= "idle" then button.Visible = false return end
+	if state ~= "idle" then button.Visible, hookButton.Visible = false, false return end
 	local _, g = candidate()
 	button.Visible = g ~= nil
+	hookButton.Visible = g ~= nil
 	if g then
 		local wait = cooldownUntil - os.clock()
-		buttonText(if wait > 0 then ("WAIT %.1f"):format(wait) else "GRAPPLE!")
+		local hooked = hookOut()
+		buttonText(if wait > 0 then ("WAIT %.1f"):format(wait) elseif hooked then "HOOK UP!" else "GRAPPLE!")
 		keyHint.Visible = UserInputService.KeyboardEnabled and wait <= 0
+		hookText(if not player:GetAttribute("HookOwned") then "GET HOOK" elseif hooked then "HOOK: ON" else "HOOK: OFF")
+		if hk then hk.Visible = UserInputService.KeyboardEnabled end
 	end
 end)
 
-button.Activated:Connect(startRing)
+button.Activated:Connect(function()
+	if state == "idle" and hookOut() and os.clock() >= cooldownUntil then
+		local hill, g = candidate()
+		if g then startHook(hill, g) return end
+	end
+	startRing()
+end)
 catcher.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then release() end
 end)
@@ -1458,14 +1663,27 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		return
 	end
 	if processed or state ~= "idle" then return end
-	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonY then startRing() end
+	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.ButtonY then
+		if hookOut() and os.clock() >= cooldownUntil then
+			local hill, g = candidate()
+			if g then startHook(hill, g) return end
+		end
+		startRing()
+	elseif (input.KeyCode == Enum.KeyCode.H or input.KeyCode == Enum.KeyCode.ButtonX) and hookButton.Visible then
+		toggleHook()
+	end
 end)
 -- 2026-12-16: Studio-only test hook (automated Play checks): GrappleUI.DevGrapple:Fire("start") / Fire("release")
 if RunService:IsStudio() then
 	local dev = Instance.new("BindableEvent")
 	dev.Name = "DevGrapple"
 	dev.Event:Connect(function(what)
-		if what == "start" then startRing() elseif what == "release" then release() end
+		if what == "start" then startRing() elseif what == "release" then release()
+		elseif what == "hook" then toggleHook() -- 2026-12-22: the HOOK button
+		elseif what == "hookstart" then -- the GRAPPLE button with the hook out
+			local hill, g = candidate()
+			if g and hookOut() then startHook(hill, g) end
+		end
 	end)
 	dev.Parent = gui
 end
@@ -1490,8 +1708,34 @@ player.CharacterAdded:Connect(function(char)
 end)
 
 ---------------------------------------------------------------- other players' grapples
-GrappleFx.OnClientEvent:Connect(function(who: Player, anchor: Vector3, hit: boolean, slap: Vector3, slid: boolean?)
+GrappleFx.OnClientEvent:Connect(function(who: Player, anchor: Vector3, hit: boolean, slap: Vector3, slid: boolean?, hooked: boolean?)
 	if who == player or not who.Character then return end
+	if hooked then
+		-- 2026-12-22: their Grappling Hook: the hook flies up on the rope and they are pulled up (their client moves them)
+		task.spawn(function()
+			local char = who.Character
+			local tongue = newTongue(who)
+			local m0 = mouthOf(char)
+			local hm = hookCopy()
+			if hm then hm.Parent = tongueFolder end
+			task.wait(A.LookUp)
+			play(Climb.Hook.THROW, function(a)
+				local m = mouthOf(char)
+				if not m then return end
+				local tip = m:Lerp(anchor, outQuad(a))
+				tongue:Draw(m, tip, TONGUE_W, 0.15, os.clock())
+				if hm then hm:PivotTo(hookCF(tip, tip - m)) end
+			end)
+			local fly = Climb.HookFlyTime(if m0 then (anchor - m0).Magnitude else 40)
+			play(A.Latch + fly + A.Grab, function()
+				local m = mouthOf(char)
+				if m then tongue:DrawWrap(m, CFrame.new(anchor), 0.5, 0.5, TONGUE_W, 0.05, os.clock(), 1) end
+			end)
+			tongue:Destroy()
+			if hm then hm:Destroy() end
+		end)
+		return
+	end
 	local char = who.Character
 	local root = char:FindFirstChild("HumanoidRootPart")
 	if root and not hit and (root.Position - camera.CFrame.Position).Magnitude < 400 then
@@ -1535,3 +1779,63 @@ GrappleFx.OnClientEvent:Connect(function(who: Player, anchor: Vector3, hit: bool
 		tongue:Destroy()
 	end)
 end)
+
+---------------------------------------------------------------- 2026-12-22 the Grappling Hook in the hand
+-- every frog whose player has HookOut (set by GrappleService for owners) holds the hook in its right hand (a local copy
+-- welded on, no physics); your own one hides while it is thrown
+local held = {} -- [player] = Model
+local function handOf(char: Model): BasePart?
+	for _, n in { "RightHand", "Right Arm", "RightLowerArm", "HumanoidRootPart" } do
+		local p = char:FindFirstChild(n)
+		if p and p:IsA("BasePart") then return p end
+	end
+	return nil
+end
+local function dropHeld(p: Player)
+	if held[p] then held[p]:Destroy() held[p] = nil end
+end
+local function updateHeld()
+	for _, p in Players:GetPlayers() do
+		local char = p.Character
+		local want = p:GetAttribute("HookOut") == true and char ~= nil and not (p == player and localHookHidden)
+		local hand = want and handOf(char) or nil
+		local h = held[p]
+		if not hand then
+			if h then dropHeld(p) end
+		elseif not h or not h.Parent or h:GetAttribute("Hand") ~= hand:GetFullName() then
+			dropHeld(p)
+			local m = hookCopy()
+			if m then
+				m:SetAttribute("Hand", hand:GetFullName())
+				local main = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+				-- held like a torch: handle in the fist, claws up and a little forward
+				local isRoot = hand.Name == "HumanoidRootPart"
+				local at = if isRoot then hand.CFrame * CFrame.new(1.4, 0, -0.6) else hand.CFrame * CFrame.new(0, -hand.Size.Y * 0.35, -0.2)
+				m:PivotTo(at * CFrame.Angles(math.rad(-20), 0, 0) * CFrame.new(0, Climb.Hook.HAND_SIZE * 0.3, 0))
+				for _, d in m:GetDescendants() do
+					if d:IsA("BasePart") then
+						d.Anchored = false
+						local w = Instance.new("WeldConstraint")
+						w.Part0, w.Part1 = hand, d
+						w.Parent = d
+					end
+				end
+				m.Name = "HeldHook"
+				m.Parent = char
+				held[p] = m
+				if main then main:SetAttribute("HookMain", true) end
+			end
+		end
+	end
+	for p in held do
+		if not p.Parent then dropHeld(p) end
+	end
+end
+local heldAcc = 0
+RunService.Heartbeat:Connect(function(dt)
+	heldAcc += dt
+	if heldAcc < 0.2 then return end
+	heldAcc = 0
+	pcall(updateHeld)
+end)
+Players.PlayerRemoving:Connect(dropHeld)

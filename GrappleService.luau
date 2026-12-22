@@ -20,7 +20,14 @@
 	    standable spot on the route's START island (GateService.FindSpot) after SlideTime() and resets the route
 	  - falling off an islet (ROUTE_FALL under its floor) also sends you back to the start island
 	Remotes: Grapple (RemoteFunction: action, k, stamp), GrappleFx (RemoteEvent server -> other clients: who, anchor
-	position, hit, slap position, slide) so everyone sees the tongue (and the rocks).
+	position, hit, slap position, slide, hook) so everyone sees the tongue (and the rocks).
+	2026-12-22 the Grappling Hook pass (ClimbConfig.Hook, ShopConfig.Passes.GrapplingHook):
+	  - "hookout" (k = 1 out / 0 away): owners hold the hook out; player attribute HookOut (every client draws it in the hand)
+	  - "hook": with the hook out, at grapple k's base: the same checks as "begin" (alive, not busy / cooling down, on
+	    ledge k-1, the island open: a locked island is refused with the same notice) + owns the pass. No ring: ClimbTier
+	    jumps to the hill's TOP grapple (the summit / the route's last islet) and the landing check runs after
+	    HookAnimTime, exactly like a normal hit, so the Travel menu, spawn odds and ledge checks all see a normal climb.
+	  - player attribute HookOwned = true while you own it (pass in your data, or Studio + ServerStorage.DevOwnHook)
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -94,6 +101,34 @@ local function need(zone: number?): number
 	return zone and Econ.Zones[zone] and Econ.Zones[zone].Gate or 0
 end
 
+-- 2026-12-22: owns the Grappling Hook pass (or, in Studio only, ServerStorage attribute DevOwnHook = true for tests)
+local ServerStorage = game:GetService("ServerStorage")
+local function ownsHook(plr): boolean
+	local data = DataService.Get(plr)
+	if data and data.Gamepasses and data.Gamepasses[Climb.Hook.PASS] == true then return true end
+	return RunService:IsStudio() and ServerStorage:GetAttribute(Climb.Hook.DEV_ATTR) == true
+end
+
+-- the checks a grapple from grapple k's base must pass (normal ring and hook alike); nil = OK, else the refusal
+local function refuse(plr, hill, g, k, root, hum)
+	if climbing[plr] then return { ok = false, reason = "busy" } end
+	if os.clock() < (cooldown[plr] or 0) then return { ok = false, reason = "cooldown", wait = cooldown[plr] - os.clock() } end
+	if Climb.Allowed(plr, hill) ~= k - 1 then return { ok = false, reason = "tier" } end
+	if hum.WalkSpeed <= 0 or hum:GetAttribute("GymFrozen") then return { ok = false, reason = "busy" } end -- tugging / training
+	local data = DataService.Get(plr)
+	if data and not Econ.ZoneOpen(data, hill.zone) then
+		if hill.kind == "Route" then
+			remotes.Notice:FireClient(plr, ("The %s needs %s 👅 (you have %s)"):format(hill.toName or "next island",
+				Econ.Short(need(hill.toZone)), Econ.Short(math.floor(data.Tongue or 0))))
+		end
+		return { ok = false, reason = "locked" }
+	end
+	if flatDist(root.Position, g.base) > Climb.SERVER_RADIUS or math.abs(root.Position.Y - g.base.Y) > 14 then
+		return { ok = false, reason = "far" }
+	end
+	return nil
+end
+
 ---------------------------------------------------------------- the remote
 local function onGrapple(plr, action, k, stamp)
 	if type(action) ~= "string" or type(k) ~= "number" or k ~= math.floor(k) then return { ok = false } end
@@ -101,6 +136,11 @@ local function onGrapple(plr, action, k, stamp)
 	if action == "cancel" then
 		sessions[plr] = nil
 		return { ok = true }
+	elseif action == "hookout" then
+		-- 2026-12-22: hold the Grappling Hook out (k = 1) or put it away (k = 0); only owners can hold it out
+		local out = k == 1 and ownsHook(plr)
+		plr:SetAttribute("HookOut", if out then true else nil)
+		return { ok = out or k ~= 1, owned = ownsHook(plr) }
 	end
 	local char, root, hum = rootOf(plr)
 	if not char then return { ok = false, reason = "dead" } end
@@ -109,21 +149,8 @@ local function onGrapple(plr, action, k, stamp)
 	if not g then return { ok = false, reason = "far" } end
 
 	if action == "begin" then
-		if climbing[plr] then return { ok = false, reason = "busy" } end
-		if os.clock() < (cooldown[plr] or 0) then return { ok = false, reason = "cooldown", wait = cooldown[plr] - os.clock() } end
-		if Climb.Allowed(plr, hill) ~= k - 1 then return { ok = false, reason = "tier" } end
-		if hum.WalkSpeed <= 0 or hum:GetAttribute("GymFrozen") then return { ok = false, reason = "busy" } end -- tugging / training
-		local data = DataService.Get(plr)
-		if data and not Econ.ZoneOpen(data, hill.zone) then
-			if hill.kind == "Route" then
-				remotes.Notice:FireClient(plr, ("The %s needs %s 👅 (you have %s)"):format(hill.toName or "next island",
-					Econ.Short(need(hill.toZone)), Econ.Short(math.floor(data.Tongue or 0))))
-			end
-			return { ok = false, reason = "locked" }
-		end
-		if flatDist(root.Position, g.base) > Climb.SERVER_RADIUS or math.abs(root.Position.Y - g.base.Y) > 14 then
-			return { ok = false, reason = "far" }
-		end
+		local no = refuse(plr, hill, g, k, root, hum)
+		if no then return no end
 		if not fresh(plr, stamp, now) then stamp = now end -- a stale start just starts the ring later (harder, not easier)
 		sessions[plr] = { k = k, begin = stamp, hill = hill }
 		return { ok = true, begin = stamp }
@@ -165,6 +192,23 @@ local function onGrapple(plr, action, k, stamp)
 			res.cooldown = Climb.MISS_COOLDOWN
 		end
 		return res
+	elseif action == "hook" then
+		-- 2026-12-22 the Grappling Hook: no ring, straight to the top grapple's landing (same checks as a normal grapple)
+		if not ownsHook(plr) then return { ok = false, reason = "nohook" } end
+		if not plr:GetAttribute("HookOut") then return { ok = false, reason = "nohookout" } end
+		local no = refuse(plr, hill, g, k, root, hum)
+		if no then return no end
+		sessions[plr] = nil
+		local top = hill.grapples[hill.top]
+		local dist = (top.anchor.Position - root.Position).Magnitude
+		setClimb(plr, hill, hill.top)
+		plr:SetAttribute("Grappling", true)
+		climbing[plr] = { k = hill.top, untilT = os.clock() + Climb.HookAnimTime(dist) + Climb.LAND_GRACE, g = top, hill = hill }
+		cooldown[plr] = os.clock() + Climb.Hook.COOLDOWN
+		for _, p in Players:GetPlayers() do
+			if p ~= plr then remotes.GrappleFx:FireClient(p, plr, top.anchor.Position, true, top.anchor.Position, false, true) end
+		end
+		return { ok = true, hook = true, top = hill.top, dist = dist }
 	end
 	return { ok = false }
 end
@@ -189,6 +233,10 @@ end
 local function check()
 	local now = os.clock()
 	for _, plr in Players:GetPlayers() do
+		-- 2026-12-22: the client's HOOK button reads HookOwned (a purchase in game or a join re-check shows up here)
+		local owns = ownsHook(plr) or nil
+		if plr:GetAttribute("HookOwned") ~= owns then plr:SetAttribute("HookOwned", owns) end
+		if not owns and plr:GetAttribute("HookOut") then plr:SetAttribute("HookOut", nil) end
 		local char, root, hum = rootOf(plr)
 		local c = climbing[plr]
 		if c then

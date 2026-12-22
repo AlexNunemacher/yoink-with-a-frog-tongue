@@ -18,7 +18,7 @@ local ShopConfig = {}
 -- 2026-12-15 (belly removed): Big Belly is no longer sold (not in PassOrder); x2 Luck took its card (Pass_6). The pass
 -- stays in ShopConfig.Passes so owners are still found: it now gives them +3 pond slots (EconomyConfig.PondSlots).
 -- Owner: take the pass off sale / archive it on the Creator Dashboard (Id 2114399347).
-ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "x2Luck", "x2Training" }
+ShopConfig.PassOrder = { "x2Coins", "x2Tongue", "AutoYoink", "VIPPond", "RainbowTongue", "x2Luck", "x2Training", "GrapplingHook" }
 -- v163b (owner: "balance the robux to max monetization"): prices moved to the genre range (2x passes 249, auto / VIP 349;
 -- Pet Sim 99 VIP ~400, Steal a Brainrot 2x Money 299). Live prices changed on Roblox the same day.
 -- x2Luck is new: Id 0 until it is created on Roblox (Studio gives it free as a test, a live game shows "Coming soon!").
@@ -34,6 +34,13 @@ ShopConfig.Passes = {
 	-- Lollipop Gym now gives double TONGUE (EconomyConfig.LickTongue). DataService moves old x2Strength perks over.
 	x2Training = { Name = "x2 Tongue Training", Robux = 199, Id = 2114441328, Blurb = "Every lollipop lick gives double tongue." },
 	x2Luck = { Name = "x2 Luck", Robux = 399, Id = 2121278428, Blurb = "Rare critters and mutations x2 as likely, forever." },
+	-- 2026-12-22 (owner: "a grappling hook gamepass at 500 robux that allows you to skip all grappling in the game"): hold
+	-- the hook out (HOOK button by GRAPPLE) and GRAPPLE goes straight to the top of that climb, no timing ring
+	-- (ClimbConfig.Hook, GrappleService "hook"). The 8th pass card (Pass_8). Icon: Marketing/Store Icons/Grappling Hook.png.
+	-- Pass id 2132461276 (created by the lead 2026-12-22, 500 Robux). The join check (UserOwnsGamePassAsync) and the
+	-- in-game purchase (PromptGamePassPurchaseFinished) give it; GrappleService reads data.Gamepasses.GrapplingHook.
+	GrapplingHook = { Name = "Grappling Hook", Robux = 500, Id = 2132461276, Blurb = "Hold out the hook and GRAPPLE: zip straight to the top, no timing!",
+		Icon = "rbxassetid://97357819878104" }, -- the store icon, uploaded 2026-12-22
 }
 ShopConfig.VIP_SLOTS = 10
 ShopConfig.BIG_BELLY = 3 -- 2026-12-15: Big Belly owners get +3 POND SLOTS now (the belly is gone)

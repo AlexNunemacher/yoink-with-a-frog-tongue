@@ -660,4 +660,32 @@ function ClimbConfig.EyeOf(root: BasePart): Vector3
 	return if head and head:IsA("BasePart") then head.Position else root.Position + Vector3.new(0, 1.5, 0)
 end
 
+-- 2026-12-22 the Grappling Hook pass (owner: "a grappling hook gamepass at 500 robux that allows you to skip all grappling
+-- in the game, by holding it out and grappling it will skip to the highest point of that grapple, like the top of an
+-- island"). With the hook out, GRAPPLE at any grapple base has no ring: the hook flies to the TOP grapple of that hill /
+-- route and pulls the frog straight up to its landing (the summit, or the far island's last islet). GrappleService
+-- judges it (owns the pass, at the base, island open) exactly like a normal grapple. Pass: ShopConfig.Passes.GrapplingHook.
+-- The server sets the player attribute HookOwned (true / nil) for the client's HOOK button.
+ClimbConfig.Hook = {
+	PASS = "GrapplingHook",
+	DEV_ATTR = "DevOwnHook", -- Studio only: ServerStorage attribute DevOwnHook = true -> everyone owns the hook (tests)
+	THROW = 0.35, -- the hook flies up to the top
+	SPEED = 60, -- studs a second the frog is pulled up
+	MIN_FLY = 0.7, -- seconds of the pull, at least / at most
+	MAX_FLY = 2.4,
+	ARC = 0.18, -- the pull's arc bulges out this much of its length
+	COOLDOWN = 1.0, -- seconds after a hook grapple before the next
+	HAND_SIZE = 2.2, -- studs tall, the hook in the frog's hand
+}
+-- seconds of the pull for a hook grapple of `dist` studs
+function ClimbConfig.HookFlyTime(dist: number): number
+	local H = ClimbConfig.Hook
+	return math.clamp(dist / H.SPEED, H.MIN_FLY, H.MAX_FLY)
+end
+-- the whole hook animation (client) for `dist` studs; the server checks the landing after this + LAND_GRACE
+function ClimbConfig.HookAnimTime(dist: number): number
+	local a = ClimbConfig.Anim
+	return a.LookUp + ClimbConfig.Hook.THROW + a.Latch + ClimbConfig.HookFlyTime(dist) + a.Grab + a.PullUp + a.Hop
+end
+
 return ClimbConfig

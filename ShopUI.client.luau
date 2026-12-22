@@ -518,6 +518,20 @@ do
 	local p6 = passRow:FindFirstChild("Pass_6")
 	local ic = p6 and p6:FindFirstChild("Icone")
 	if ic and ICON.Lucky and Shop.PassOrder[6] == "x2Luck" then ic.Image = ICON.Lucky end
+	-- 2026-12-22: the 8th card (Grappling Hook) goes in the empty slot beside Pass_7, cloned from it; a pass with its
+	-- own Icon (ShopConfig) shows that picture
+	local p7 = passRow:FindFirstChild("Pass_7")
+	if #Shop.PassOrder >= 8 and p7 and not passRow:FindFirstChild("Pass_8") then
+		local p8 = p7:Clone()
+		p8.Name = "Pass_8"
+		p8.Position = UDim2.fromOffset(370, p7.Position.Y.Offset)
+		p8.Parent = passRow
+	end
+	for i, key in Shop.PassOrder do
+		local card = passRow:FindFirstChild("Pass_" .. i)
+		local icon = card and card:FindFirstChild("Icone")
+		if icon and Shop.Passes[key].Icon then icon.Image = Shop.Passes[key].Icon end
+	end
 	for i = #Shop.PassOrder + 1, 8 do
 		local card = passRow:FindFirstChild("Pass_" .. i)
 		if card then card.Visible = false end

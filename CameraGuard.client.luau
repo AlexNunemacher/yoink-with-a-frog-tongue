@@ -5,6 +5,10 @@
 -- camera passed straight through hill walls. After the default camera runs, this casts from the focus to the camera
 -- and pulls the camera in front of the first collidable hill block (or any solid, visible collidable part).
 -- Only for the normal player camera (CameraType Custom); scripted scenes (catch, hatch, gym) are left alone.
+-- 2026-12-22 (owner: "When grappling to next island make sure to not put the camera in the characters head when you
+-- land"): a part hit within INSIDE studs of the focus is one the frog's head is inside (the islet lips' flat Ledge_Top
+-- meshes have a collision shape that reaches ~4 studs up over the landing), so pulling in front of it only put the
+-- camera in the head. Such hits are skipped; the cast goes on through them.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -12,6 +16,7 @@ local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local PAD = 0.8 -- studs kept between the camera and the wall
 local MAX_TRIES = 4
+local INSIDE = 1.2 -- 2026-12-22: hits this close to the focus are parts the head is inside: ignored
 
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
@@ -54,7 +59,7 @@ local function step()
 		params.FilterDescendantsInstances = exclude
 		local hit = workspace:Raycast(start, dir * remaining, params)
 		if not hit then return end
-		if isBlocker(hit.Instance) then
+		if isBlocker(hit.Instance) and (hit.Position - origin).Magnitude >= INSIDE then
 			local d = math.max((hit.Position - origin).Magnitude - PAD, 0.5)
 			if d < dist then
 				cam.CFrame = cam.CFrame + dir * (d - dist)
