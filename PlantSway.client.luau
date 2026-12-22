@@ -21,7 +21,22 @@ local TUFT = 6
 local entries = {} -- { pivot = CFrame, parts = { BasePart }, rest = { CFrame }, amp = radians, phase, speed }
 local seen = {}
 
-local function add(parts, pivot: CFrame, ampDeg: number, speed: number)
+-- 2026-12-22: with streaming, a plant's pieces can arrive after it was registered (tall flowers, tulips stood still):
+-- later scans add the new pieces to the entry made earlier
+local grown = {} -- [model] = { entry, collect }
+local function refresh(m)
+	local g = grown[m]
+	if not g then return end
+	local e = g[1]
+	for _, p in g[2]() do
+		if not table.find(e.parts, p) then
+			table.insert(e.parts, p)
+			table.insert(e.rest, e.pivot:ToObjectSpace(p.CFrame))
+		end
+	end
+end
+
+local function add(parts, pivot: CFrame, ampDeg: number, speed: number, m: Model?, collect)
 	if #parts == 0 then return end
 	local rest = {}
 	for i, p in parts do rest[i] = pivot:ToObjectSpace(p.CFrame) end
@@ -31,20 +46,25 @@ local function add(parts, pivot: CFrame, ampDeg: number, speed: number)
 		-- neighbours sway in a wave, not all at once
 		phase = pos.X * 0.045 + pos.Z * 0.03,
 	})
+	if m then grown[m] = { entries[#entries], collect } end
 end
 
 local function register(m: Instance)
-	if seen[m] then return end
+	if seen[m] then refresh(m) return end
 	-- v162l: the Blender garden bushes (hedges on the cliffs, BushSway = true): their leaves sway from the base
 	if m:IsA("Model") and m:GetAttribute("BushSway") then
-		local parts = {}
-		for _, p in m:GetChildren() do
-			if p:IsA("BasePart") and (p.Name:find("Leaf") or p.Name:find("Berry")) then table.insert(parts, p) end
+		local function collect()
+			local parts = {}
+			for _, p in m:GetChildren() do
+				if p:IsA("BasePart") and (p.Name:find("Leaf") or p.Name:find("Berry")) then table.insert(parts, p) end
+			end
+			return parts
 		end
+		local parts = collect()
 		if #parts == 0 then return end -- not streamed in yet: try again on the next scan
 		seen[m] = true
 		local cf, size = m:GetBoundingBox()
-		add(parts, CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0)), 2.2, 1.1)
+		add(parts, CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0)), 2.2, 1.1, m, collect)
 		return
 	end
 	-- v162s: the Blender canopy trees in the Garden: the leaf blocks rock around the top of the trunk
@@ -85,13 +105,18 @@ local function register(m: Instance)
 		end
 		amp = PLANTS[m.Name]
 		if amp then
-			seen[m] = true
-			local parts = {}
-			for _, p in m:GetDescendants() do
-				if p:IsA("BasePart") and not (p.Parent and p.Parent:GetAttribute("BushSway")) then table.insert(parts, p) end -- v162l: a Blender bush inside sways on its own
+			local function collect()
+				local parts = {}
+				for _, p in m:GetDescendants() do
+					if p:IsA("BasePart") and not (p.Parent and p.Parent:GetAttribute("BushSway")) then table.insert(parts, p) end -- v162l: a Blender bush inside sways on its own
+				end
+				return parts
 			end
+			local parts = collect()
+			if #parts == 0 then return end -- not streamed in yet: try again on the next scan
+			seen[m] = true
 			local cf, size = m:GetBoundingBox()
-			add(parts, CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0)), amp, 1.3)
+			add(parts, CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0)), amp, 1.3, m, collect)
 		end
 	elseif m:IsA("MeshPart") and m.Parent and (m.Parent.Name == "KitTufts" or (m.Parent.Name == "GroundKit" and m.Name == "Blade")) then
 		seen[m] = true
@@ -113,7 +138,11 @@ task.spawn(function()
 		map.DescendantAdded:Connect(function(d)
 			if d:IsA("BasePart") and d.Parent and d.Parent:IsA("Model") then
 				local m = d.Parent
-				task.delay(0.5, function() if m.Parent then register(m) end end)
+				task.delay(0.5, function()
+					if not m.Parent then return end
+					register(m)
+					if m.Parent:IsA("Model") then register(m.Parent) end -- a "NewLook" inside the plant
+				end)
 			end
 		end)
 	end
