@@ -691,4 +691,20 @@ function CritterModels.Build(kind: string, cf: CFrame, opts: { glow: boolean?, s
 	return m
 end
 
+-- 2026-12-22: a kind's longest side at scale 1 (studs), worked out once per kind (PondService fits big ones in the pond)
+local extents = {}
+function CritterModels.BaseExtent(kind: string): number
+	local e = extents[kind]
+	if e then return e end
+	local ok, m = pcall(CritterModels.Build, kind, CFrame.new(0, -10000, 0))
+	if ok and m then
+		local size = m:GetExtentsSize()
+		e = math.max(size.X, size.Y, size.Z)
+		m:Destroy()
+	end
+	e = e or 4
+	extents[kind] = e
+	return e
+end
+
 return CritterModels

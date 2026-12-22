@@ -2,6 +2,7 @@
 	PondClient (StarterPlayer.StarterPlayerScripts, LocalScript)
 	Phase 5 client side of the Living Pond (server: PondService).
 	  - Critters in every pond swim in circles and bob (local animation only: the server just places them).
+	    2026-12-22: one cheap loop that also runs their limb animation (ToadCritters.Animate), off-screen ponds stay still.
 	  - Bucky's sign prompts only show on YOUR pond.
 	  - Sounds for placing critters / upgrades (Remotes.PondFx) and a "+X" coin pop over your pond while you're near it.
 	  - 2026-12-15: the PLACE BEST button by your pond (the belly + walk-in deposit are gone), see the bottom.
@@ -19,6 +20,9 @@ local player = Players.LocalPlayer
 local ponds = workspace:WaitForChild("Map"):WaitForChild("PlayerPonds")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 
+local ToadCritters = require(ReplicatedStorage:WaitForChild("ToadCritters"))
+local toadFolder = ReplicatedStorage:WaitForChild("ToadCritterModels")
+
 local SWIM_SPEED = 2.5 -- studs per second
 local ANIMATE_WITHIN = 220 -- studs from the camera
 
@@ -28,28 +32,125 @@ local function center(pond)
 end
 
 ---------------------------------------------------------------- swimming
-RunService.RenderStepped:Connect(function()
+-- 2026-12-22 (owner: "find ways to reduce lag in the ponds for the big animals"). Each frame used to move EVERY part of
+-- every pond critter within 220 studs twice: PivotTo here, then ToadCritters.Animate (DuckAnimator) again for the legs
+-- and tail. Now, for the Toadstyle critters (all of them), this loop moves only the Root and the few parts no joint
+-- moves (one BulkMoveTo), then runs ToadCritters.Animate itself, which places every jointed part from the Root in one
+-- more BulkMoveTo (DuckAnimator leaves pond critters to this script). And:
+--   * a pond that is off the screen (behind you / to the side) does not move at all
+--   * other ponds farther than 60 studs move every 2nd frame (staggered per pond)
+--   * limbs (ToadCritters.Animate, ~0.2 ms per critter: the costly part): your own pond within 60 studs every frame
+--     (the same look up close); other ponds within 60 and your own within 120 every 2nd frame; other ponds within 120
+--     every 4th frame; farther: none. In between, the critter glides as one piece in its last pose (one BulkMoveTo).
+-- The old way (PivotTo) still runs for any critter that is not a Toadstyle model.
+-- Measured 2026-12-22 (8 ponds x 12 big critters, 3616 parts, standing in the hub): old ~11.9 ms per frame, new: see
+-- the attribute PondSwimMs on this script.
+-- model -> { parts = {Root, loose...}, offs, cfs, all = { parts = every part, offs, cfs }, dirty, tick }
+local rigid = setmetatable({}, { __mode = "k" })
+local function rigidOf(m: Model, root: BasePart)
+	local r = rigid[m]
+	if r and r.count == #m:GetChildren() then return r end
+	local tpl = toadFolder:FindFirstChild(m:GetAttribute("Toad") or m.Name)
+	r = { parts = { root }, offs = { CFrame.identity }, cfs = {}, count = #m:GetChildren(), dirty = true, tick = 0,
+		all = { parts = { root }, offs = { CFrame.identity }, cfs = {} } }
+	for _, p in m:GetDescendants() do
+		if p == root or not p:IsA("BasePart") then continue end
+		table.insert(r.all.parts, p)
+		-- jointed parts (ToadCritters.Animate places them): Joint + a template twin or a mutation add-on's MutRest
+		local jointed = p:GetAttribute("Joint") ~= nil and (p:GetAttribute("MutRest") ~= nil or (tpl ~= nil and tpl:FindFirstChild(p.Name) ~= nil))
+		if not jointed then
+			table.insert(r.parts, p)
+			table.insert(r.offs, root.CFrame:ToObjectSpace(p.CFrame))
+		end
+	end
+	rigid[m] = r
+	return r
+end
+-- move a critter to `base` (its Root's CFrame). limbs = run ToadCritters.Animate this frame; otherwise every part keeps
+-- the pose the last Animate gave it and the whole critter glides as one piece (cheap)
+local function place(m: Model, root: BasePart, base: CFrame, limbs: boolean, t: number)
+	local r = rigidOf(m, root)
+	local set = r
+	if not limbs then
+		set = r.all
+		if r.dirty then -- the pose changed since the last glide: read it once, relative to the Root
+			local inv = root.CFrame:Inverse()
+			for k, p in set.parts do set.offs[k] = inv * p.CFrame end
+			r.dirty = false
+		end
+	end
+	for k, off in set.offs do set.cfs[k] = base * off end
+	workspace:BulkMoveTo(set.parts, set.cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	if limbs then
+		ToadCritters.Animate(m, t)
+		r.dirty = true
+	end
+end
+
+local frame = 0
+local perf = { ms = 0, n = 0 } -- dev: average ms per frame of this loop (attribute PondSwimMs on the script)
+local renderSignal = RunService.PreRender or RunService.RenderStepped
+renderSignal:Connect(function()
 	local cam = workspace.CurrentCamera
 	if not cam then return end
-	local t = os.clock()
-	for _, pond in ponds:GetChildren() do
+	local t0 = os.clock()
+	local t = t0
+	frame += 1
+	local camCF = cam.CFrame
+	local camPos = camCF.Position
+	-- half of the wider field of view (horizontal on a wide screen), for the on-screen test
+	local v = cam.ViewportSize
+	local halfV = math.rad(cam.FieldOfView) / 2 -- vertical
+	local halfH = math.max(halfV, math.atan(math.tan(halfV) * v.X / math.max(v.Y, 1)))
+	local mine = player:GetAttribute("Pond")
+	for i, pond in ponds:GetChildren() do
 		local folder = pond:FindFirstChild("PondCritters")
-		local c = folder and #folder:GetChildren() > 0 and center(pond)
-		if c and (c - cam.CFrame.Position).Magnitude < ANIMATE_WITHIN then
-			for _, m in folder:GetChildren() do
-				local r = m:GetAttribute("Radius")
-				if r then r *= pond:GetAttribute("LookScale") or 1 end -- bigger pond, wider swim (PondLooks)
-				if r and m.PrimaryPart then
-					local dir = m:GetAttribute("Dir") or 1
-					local a0 = m:GetAttribute("Angle") or 0
-					local a = a0 + dir * t * SWIM_SPEED * (m:GetAttribute("Swim") or 1) / r -- v161: big ones turn slowly
-					local y = (m:GetAttribute("BaseY") or c.Y) + math.sin(t * 2.2 + a0 * 3) * 0.15
-					local pos = Vector3.new(c.X + math.cos(a) * r, y, c.Z + math.sin(a) * r)
-					local forward = Vector3.new(-math.sin(a), 0, math.cos(a)) * dir
-					m:PivotTo(CFrame.lookAt(pos, pos + forward) * CFrame.Angles(0, 0, math.sin(t * 3 + a0) * 0.06))
-				end
+		local c = folder and center(pond)
+		if not c then continue end
+		local kids = folder:GetChildren()
+		if #kids == 0 then continue end
+		local look = pond:GetAttribute("LookScale") or 1
+		local toC = c - camPos
+		local dist = toC.Magnitude
+		if dist > ANIMATE_WITHIN then continue end
+		-- off the screen? the pond plus its biggest critter is a ball of ~60 studs radius
+		local reach = 60 * look
+		if dist > reach then
+			local ang = math.acos(math.clamp(toC.Unit:Dot(camCF.LookVector), -1, 1))
+			if ang - math.asin(math.min(reach / dist, 1)) > halfH then continue end
+		end
+		local own = mine ~= nil and pond.Name == "Pond_" .. mine
+		-- every: move this pond every Nth frame. limbEvery: of those moves, every Nth one also runs the limbs (0 = never)
+		local every = if own or dist < 60 then 1 else 2
+		if every > 1 and (frame + i) % every ~= 0 then continue end
+		local limbEvery = if dist < 60 then (if own then 1 else 2) elseif dist < 120 then 2 else 0
+		for j, m in kids do
+			local r = m:GetAttribute("Radius")
+			local root = m.PrimaryPart
+			if not (r and root) then continue end
+			r *= look -- bigger pond, wider swim (PondLooks)
+			local dir = m:GetAttribute("Dir") or 1
+			local a0 = m:GetAttribute("Angle") or 0
+			local a = a0 + dir * t * SWIM_SPEED * (m:GetAttribute("Swim") or 1) / r -- v161: big ones turn slowly
+			local y = (m:GetAttribute("BaseY") or c.Y) + math.sin(t * 2.2 + a0 * 3) * 0.15
+			local pos = Vector3.new(c.X + math.cos(a) * r, y, c.Z + math.sin(a) * r)
+			local forward = Vector3.new(-math.sin(a), 0, math.cos(a)) * dir
+			local pivot = CFrame.lookAt(pos, pos + forward) * CFrame.Angles(0, 0, math.sin(t * 3 + a0) * 0.06)
+			if m:GetAttribute("Toad") then
+				local rg = rigidOf(m, root)
+				rg.tick += 1
+				local limbs = limbEvery == 1 or (limbEvery > 1 and (rg.tick + j) % limbEvery == 0) -- spread over the frames
+				place(m, root, pivot * root.PivotOffset:Inverse(), limbs, t) -- the Root's own CFrame for that pivot
+			else
+				m:PivotTo(pivot)
 			end
 		end
+	end
+	perf.ms += (os.clock() - t0) * 1000
+	perf.n += 1
+	if perf.n >= 120 then
+		script:SetAttribute("PondSwimMs", math.floor(perf.ms / perf.n * 1000) / 1000)
+		perf.ms, perf.n = 0, 0
 	end
 end)
 

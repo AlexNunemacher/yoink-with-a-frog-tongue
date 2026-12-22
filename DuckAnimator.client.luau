@@ -170,6 +170,9 @@ RunService.Heartbeat:Connect(function()
 	for m in ducks do
 		if not m.Parent then ducks[m] = nil; continue end
 		if m:GetAttribute("Toad") then
+			-- 2026-12-22: critters swimming in a pond are moved AND animated by PondClient (one pass, cheaper)
+			local par = m.Parent
+			if par and par.Name == "PondCritters" then continue end
 			local root = m.PrimaryPart
 			if not root then continue end
 			local away = math.min((root.Position - camPos).Magnitude, (root.Position - rootPos).Magnitude)

@@ -341,15 +341,25 @@ local function rebuildCritters(pond, data)
 	local rng = Random.new()
 	for id, c in want do
 		local sc = YoinkCfg.CritterScale(c.Size) * rng:NextNumber(0.94, 1.06)
-		-- v161: sizes match the hatch now (Huge 10x ... Titanic 45x). Big ones swim slow, tight circles near the middle
+		-- v161: sizes match the hatch. 2026-12-22 (owner: "don't let them be tooo big"): in the pond the biggest ones
+		-- are squeezed to fit it (YoinkConfig.PondScale: a Titanic is 39-48 studs long, was ~215, a T-Rex ~400)
+		local okE, extent = pcall(CritterModels.BaseExtent, c.Name)
+		sc = YoinkCfg.PondScale(sc, if okE then extent else 4, pond:GetAttribute("LookScale"))
+		-- big ones swim slow, tight circles near the middle
 		local r = if sc >= 4 then rng:NextNumber(1.5, 3.5) else rng:NextNumber(4, 13)
 		local a = rng:NextNumber(0, math.pi * 2)
 		local cf = CFrame.new(c0.X + math.cos(a) * r, y, c0.Z + math.sin(a) * r)
 		local m = CritterModels.Build(c.Name, cf, { scale = sc, mutation = c.Mutation })
 		m:SetAttribute("Swim", if sc > 1 then 1 / math.sqrt(sc) else 1)
-		if sc > 2 then
-			-- a giant in the pond must not catch the mouse / tongue aim meant for things behind it
-			for _, p in m:GetDescendants() do if p:IsA("BasePart") then p.CanQuery = false end end
+		-- 2026-12-22 (pond lag): pond critters never collide, touch or cast shadows (a mutation's add-ons included);
+		-- a giant one must not catch the mouse / tongue aim meant for things behind it either
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.CanCollide = false
+				p.CanTouch = false
+				p.CastShadow = false
+				if sc > 2 then p.CanQuery = false end
+			end
 		end
 		m:SetAttribute("Id", id)
 		-- name tag (CritterTags, client): name, size, rarity, mutation, coins/s

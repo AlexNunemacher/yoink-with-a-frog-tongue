@@ -373,10 +373,29 @@ end
 -- pond"): you can SEE the size now, Tiny 0.7x ... Titanic 4x (was 0.9x ... 1.35x).
 -- v161 (owner: "make the animals in the pond apply the size that is given when they come out of the egg"): the
 -- critter in your pond is as many times bigger as its egg grew in the hatch (CatchCinema uses this same table)
-YoinkConfig.SizeScale = { Tiny = 0.6, Small = 0.8, Normal = 1, Big = 2.2, Large = 4.6, Huge = 10, Giant = 15,
-	Massive = 22, Colossal = 32, Titanic = 45 }
+-- 2026-12-22 (owner: "Reduce the size by 0.75 for the top 5 sizes of animals, scale it down slightly for the rest,
+-- don't let them be tooo big"): Huge ... Titanic x0.75 (were 10 / 15 / 22 / 32 / 45), Big and Large x0.9 (were 2.2 /
+-- 4.6). Coins (Mult) and odds are unchanged. In the pond the biggest ones are squeezed further (PondScale below).
+YoinkConfig.SizeScale = { Tiny = 0.6, Small = 0.8, Normal = 1, Big = 2, Large = 4.1, Huge = 7.5, Giant = 11.25,
+	Massive = 16.5, Colossal = 24, Titanic = 33.75 }
 function YoinkConfig.CritterScale(sizeName: string?): number
 	return YoinkConfig.SizeScale[sizeName or "Normal"] or 1
+end
+-- 2026-12-22: the size a critter gets IN THE POND. `extent` = its longest side at scale 1 (studs). Up to POND_FIT_START
+-- studs it is the plain size; above that the growth is softened (power POND_FIT_POWER), so every size step still looks
+-- bigger than the one below, and nothing is longer than POND_FIT_MAX studs (x the pond's LookScale, bigger ponds fit
+-- bigger critters). A median critter (4.8 studs): Large 16, Huge 21, Giant 25, Massive 29, Colossal 34, Titanic 39 studs
+-- long (the pond with its rim is about 60 across, the water ~40). Before: Titanic was ~215 studs (T-Rex ~400).
+YoinkConfig.POND_FIT_START = 14
+YoinkConfig.POND_FIT_POWER = 0.42
+YoinkConfig.POND_FIT_MAX = 48 -- the biggest kinds (T-Rex 8.8 studs): Massive 37, Colossal 44, Titanic 48
+function YoinkConfig.PondScale(scale: number, extent: number, lookScale: number?): number
+	local k = lookScale or 1
+	local start, max = YoinkConfig.POND_FIT_START * k, YoinkConfig.POND_FIT_MAX * k
+	local long = math.max(extent, 0.1) * scale
+	if long <= start then return scale end
+	local fit = math.min(start * (long / start) ^ YoinkConfig.POND_FIT_POWER, max)
+	return scale * fit / long
 end
 
 -- 2026-12-16 (owner: "Remove decor from the game completely"): the pond decorations, their buffs, Blooms and
