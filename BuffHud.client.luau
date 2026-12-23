@@ -51,6 +51,7 @@ local PHONE = Responsive.IsPhone()
 local PHONE_PILLS = 2 -- how many show before "+N"
 local PHONE_SCALE = 0.7 -- 12 px words
 local unfolded = false
+local fit, fitFor, room = 1, "", 0 -- 2026-12-23 (Bugs 124): PC pills shrink until they end above the counters (room = that line)
 
 -- key -> { order, emoji, color }
 local KINDS = {
@@ -205,7 +206,7 @@ task.spawn(function() snap = ClientData.Get() end)
 
 while true do
 	local v = camera.ViewportSize
-	listScale.Scale = if PHONE then PHONE_SCALE else math.clamp(math.min(v.X / 1280, v.Y / 720), 0.55, 1)
+	listScale.Scale = if PHONE then PHONE_SCALE else math.clamp(math.min(v.X / 1280, v.Y / 720), 0.55, 1) * fit
 	-- sit right under the left menu buttons (HudLeft), above the tongue/coins counters
 	local left = pg:FindFirstChild("HudLeft")
 	local panel = left and left:FindFirstChild("Panneau")
@@ -221,6 +222,7 @@ while true do
 				if row and row:IsA("GuiObject") and row.Visible then bottom = math.min(bottom, row.AbsolutePosition.Y - 6) end
 			end
 		end
+		room = bottom
 		list.Size = UDim2.fromOffset(250, math.max(30, (bottom - top) / math.max(listScale.Scale, 0.01)))
 		-- 2026-12-22 (owner: "fix this cramped display"): on a phone the pills covered the chip under the menu; they go in the
 		-- free space under the Coins row, between the menu and YOINK
@@ -260,5 +262,19 @@ while true do
 		-- count (USE LUCKY shows it) are gone from here
 	end
 	fold()
+	if not PHONE then
+		local n, low = 0, 0
+		for _, p in pills do
+			n += 1
+			low = math.max(low, p.frame.AbsolutePosition.Y + p.frame.AbsoluteSize.Y)
+		end
+		local key = n .. " " .. tostring(v) .. " " .. math.floor(room)
+		local top = list.AbsolutePosition.Y
+		if key ~= fitFor then
+			fitFor, fit = key, 1 -- something changed: full size again, measured at the next look
+		elseif low > room and room > top and fit > 0.6 then
+			fit = math.max(0.6, fit * math.clamp((room - top) / (low - top), 0.8, 0.97))
+		end
+	end
 	task.wait(0.25)
 end

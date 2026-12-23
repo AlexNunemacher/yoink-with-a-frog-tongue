@@ -387,6 +387,15 @@ local function dropdown(icon, name, price, onBuy)
 		fit.Parent = f
 		home = UDim2.fromOffset((area.Min.X + area.Max.X) / 2 / us, area.Min.Y / us)
 		away = UDim2.fromOffset(home.X.Offset, -260)
+		-- 2026-12-23: on a small phone the card lay on GRAPPLE and took its taps; it waits while GRAPPLE shows
+		task.defer(function() -- (deferred: the card gets its parent below)
+			local gg = pg:FindFirstChild("GrappleUI")
+			local grapple = gg and gg:FindFirstChild("GrappleButton")
+			while grapple and f.Parent do
+				f.Visible = not grapple.Visible
+				task.wait(0.1)
+			end
+		end)
 	end
 	local function shut()
 		if not f.Parent then return end

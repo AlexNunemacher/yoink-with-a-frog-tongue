@@ -265,6 +265,30 @@ hookButton:FindFirstChildOfClass("UIScale").Scale = HOOK_SCALE
 if require(ReplicatedStorage:WaitForChild("UIResponsive")).IsPhone() then
 	button.Position = UDim2.new(0.5, 0, 1, -126)
 	hookButton.Position = UDim2.new(0.5, -128, 1, -109)
+	-- 2026-12-23 (Bugs 125): USE LUCKY moves up beside Jump on some phones; GRAPPLE and HOOK then sit just above it
+	task.spawn(function()
+		local lift = 0
+		while true do
+			task.wait(0.2)
+			if not button.Visible then continue end
+			local holder = pg:FindFirstChild("LuckyYoink")
+			local lucky = holder and holder:FindFirstChild("UseLucky")
+			local want = 0
+			if lucky and lucky.Visible and lucky.AbsoluteSize.X > 0 then
+				local lp, ls = lucky.AbsolutePosition, lucky.AbsoluteSize
+				for _, b in { button, hookButton } do
+					local p, s = b.AbsolutePosition, b.AbsoluteSize
+					local low = p.Y + s.Y + lift -- its bottom without the lift
+					if p.X < lp.X + ls.X + 6 and lp.X < p.X + s.X + 6 and low > lp.Y - 6 then want = math.max(want, low - lp.Y + 6) end
+				end
+			end
+			if math.abs(want - lift) > 0.5 then
+				lift = want
+				button.Position = UDim2.new(0.5, 0, 1, -126 - lift)
+				hookButton.Position = UDim2.new(0.5, -128, 1, -109 - lift)
+			end
+		end
+	end)
 	-- the "Grapple to the ..." sign hangs right behind the counters and POND while you stand at it: off while GRAPPLE shows
 	button:GetPropertyChangedSignal("Visible"):Connect(function()
 		local map = workspace:FindFirstChild("Map")
@@ -1717,6 +1741,7 @@ RunService.Heartbeat:Connect(function()
 			ringStroke.Color = if good then GREEN else WHITE
 			cibleStroke.Color = if good then GREEN else GOLD
 		end
+		ringLabel.Text = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then "TAP WHEN IT'S GREEN!" else "CLICK WHEN IT'S GREEN!"
 		local screen, onScreen = camera:WorldToViewportPoint(c.g.anchor.Position)
 		local vs = camera.ViewportSize
 		-- (math.max: a tiny / minimised window must not make clamp's max < min)

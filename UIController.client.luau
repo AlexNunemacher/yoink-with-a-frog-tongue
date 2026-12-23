@@ -400,6 +400,18 @@ if mobile then
 	mobile.Enabled = UserInputService.TouchEnabled
 	local chain = mobile:FindFirstChild("Chain", true)
 	if chain then chain.Visible = false end
+	-- 2026-12-23: tablets have a bigger Jump button; YOINK overlapped it by 15 px, so it moves left until it is clear
+	task.spawn(function()
+		local box = mobile:FindFirstChild("Boutons")
+		local yoink = box and box:FindFirstChild("Yoink")
+		while yoink and mobile.Enabled do
+			for _, z in Responsive.Reserved() do
+				local over = yoink.AbsolutePosition.X + yoink.AbsoluteSize.X - z.Rect.Min.X
+				if z.Name == "Jump" and over > 0 and yoink.AbsolutePosition.X > 200 then box.Position -= UDim2.fromOffset(math.ceil(over), 0) end
+			end
+			task.wait(1)
+		end
+	end)
 end
 
 -- boosts / pickups rows only show when something is active (none until Phase 6 items)

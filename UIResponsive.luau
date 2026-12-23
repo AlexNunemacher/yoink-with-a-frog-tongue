@@ -84,6 +84,10 @@ end
 -- 2026-12-22 (owner: "the left side has overlapping things"): KeyboardEnabled is also true in the Device Simulator and on a
 -- phone with a keyboard, so those got the PC layout on a phone screen. What the player started with (PreferredInput) and a
 -- phone-sized screen decide there. Read once: pressing WASD in the simulator must not switch the layout halfway.
+do -- 2026-12-23: the camera reads 1 x 1 while the game loads, so a tablet was taken for a phone; wait for the real size
+	local t0 = os.clock()
+	while M.Viewport().Y <= 200 and os.clock() - t0 < 5 do task.wait() end
+end
 local startedOnTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 function M.IsTouch(): boolean
 	if RunService:IsStudio() and game:GetService("ReplicatedStorage"):GetAttribute("DevForceTouch") == true then return true end

@@ -258,6 +258,13 @@ local target: Instance? = nil -- a Yoinkable model
 local tugging = false
 local lastFire = 0
 local touchOnly = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+do -- 2026-12-23: a tablet with a mouse / trackpad aimed at the pointer even while you tap; what you play with decides now
+	local function update()
+		touchOnly = UserInputService.PreferredInput == Enum.PreferredInput.Touch or (UserInputService.TouchEnabled and not UserInputService.MouseEnabled)
+	end
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(update)
+	update()
+end
 local combo, lastBugAt = 0, 0
 
 local function basePos(m: Instance): Vector3
