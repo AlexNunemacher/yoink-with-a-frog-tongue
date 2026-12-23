@@ -30,6 +30,13 @@ local function headline(text: string)
 	t.AnchorPoint = Vector2.new(0.5, 0.5)
 	t.Position = UDim2.fromScale(0.5, 0.3)
 	t.Size = UDim2.fromOffset(700, 90)
+	-- 2026-12-22: phones: 90 px letters filled the screen; there the words go in the banners' free strip, 44 px tall
+	local area = require(ReplicatedStorage:WaitForChild("UIResponsive")).BannerArea()
+	if area then
+		local o = gui.AbsolutePosition
+		t.Position = UDim2.fromOffset((area.Min.X + area.Max.X) / 2 - o.X, area.Min.Y + 26 - o.Y)
+		t.Size = UDim2.fromOffset(area.Width, 44)
+	end
 	t.Font = Enum.Font.FredokaOne
 	t.TextScaled = true
 	t.Text = text
@@ -37,7 +44,7 @@ local function headline(text: string)
 	t.ZIndex = 5
 	local st = Instance.new("UIStroke")
 	st.Color = Color3.fromRGB(110, 50, 0)
-	st.Thickness = 5
+	st.Thickness = if area then 3 else 5
 	st.Parent = t
 	local g = Instance.new("UIGradient")
 	g.Color = ColorSequence.new(Color3.fromRGB(255, 255, 200), Color3.fromRGB(255, 180, 30))

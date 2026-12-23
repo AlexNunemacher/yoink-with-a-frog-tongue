@@ -16,7 +16,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local SoundService = game:GetService("SoundService")
 local TextChatService = game:GetService("TextChatService")
@@ -46,7 +45,7 @@ local function lowGraphics(): boolean
 	if ok and q ~= Enum.SavedQualitySetting.Automatic and q.Value <= 3 then return true end
 	return false
 end
-local TOUCH = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local TOUCH = require(ReplicatedStorage:WaitForChild("UIResponsive")).IsTouch()
 local function rateScale(): number
 	return (if lowGraphics() then 0.4 else 1) * (if TOUCH then 0.6 else 1)
 end
@@ -277,6 +276,13 @@ local function showBanner(kind: string)
 	root.Position = UDim2.new(0.5, 0, 0, 24) -- under the top bar now (was 70 from the screen top): the WEATHER! tag pokes 18 above
 	root.Size = UDim2.fromOffset(BW, BH)
 	root.Parent = bannerGui
+	-- 2026-12-22: phones: under the top rows, between the menu and YOINK (UIResponsive.BannerArea)
+	local full = 1
+	local area = require(ReplicatedStorage:WaitForChild("UIResponsive")).BannerArea()
+	if area then
+		full = math.min(1, area.Width / (BW * bscale.Scale))
+		root.Position = UDim2.fromOffset((area.Min.X + area.Max.X) / 2 / bscale.Scale, area.Min.Y / bscale.Scale + 18 * full)
+	end
 	local pop = Instance.new("UIScale")
 	pop.Scale = 0.55
 	pop.Parent = root
@@ -307,7 +313,7 @@ local function showBanner(kind: string)
 		Gradient = ColorSequence.new(e.Color:Lerp(RGB(255, 255, 255), 0.35), e.Color), Rotation = 90, ZIndex = 10 })
 	tag.Rotation = 4
 	UI.ShadowText(tag, "WEATHER!", { Size = UDim2.fromScale(1, 1), TextSize = 24, Stroke = e.Dark, Thickness = 3, ZIndex = 12 })
-	TweenService:Create(pop, TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(pop, TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = full }):Play()
 	sfx("Unlock")
 	task.delay(STAY, function()
 		if not root.Parent then return end

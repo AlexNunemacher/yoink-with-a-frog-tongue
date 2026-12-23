@@ -13,7 +13,7 @@
 	The parts are made once per tongue and reused every frame (YoinkClient also keeps a few tongues to reuse).
 	2026-12-15 (owner: "add a different animation for capturing the critter, where the frog will shoot its tongue at the
 	critter, it'll wrap around the critter ... add or make a new variation of the tongue model in Blender and use that
-	tongue for everything now"): THE tongue of the game: yoink shots, other players' tongues, Magnet Moth / Belly Flop
+	tongue for everything now"): THE tongue of the game: yoink shots, other players' tongues, Magnet Moth
 	flicks and the tug coil (YoinkClient), licking the egg (CatchCinema) and the lollipop (TrainingUI).
 	It is built from ReplicatedStorage.TongueKit (Blender meshes, asset 133614501298158) when that folder is there:
 	  TongueSegment (chained every SegmentLength studs along the curve), TongueTip, TongueWrap (the coil, sized to the

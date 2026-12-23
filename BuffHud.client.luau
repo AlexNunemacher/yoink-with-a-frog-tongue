@@ -8,6 +8,9 @@
 	  2026-12-16: the worn skins' buffs (SkinBuffs): SKINS +x% LUCK (frog + tongue), SKIN +x% COINS/S (frog),
 	  SKIN +x% GYM, +y% RING (tongue). They change as soon as you equip another skin.
 	A pill pops (grows, then settles) when a buff starts or gets bigger.
+	  2026-12-22 (owner: "the left side has overlapping things"): phones show ONE row right under Coins: the first two
+	  boosts and a "+N" pill; a tap on it unfolds them all (LESS folds them again). The weather and Lucky Yoink pills are
+	  left out there: the weather button and USE LUCKY already show them.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -47,6 +50,10 @@ layout.Wraps = true -- a row fills up -> the next pill starts a new row (never f
 layout.Parent = list
 local listScale = Instance.new("UIScale")
 listScale.Parent = list
+local PHONE = Responsive.IsPhone()
+local PHONE_PILLS = 2 -- how many show before "+N"
+local PHONE_SCALE = 0.7 -- 12 px words
+local unfolded = false
 
 -- key -> { order, emoji, color }
 local KINDS = {
@@ -132,6 +139,53 @@ local function pill(key: string)
 	return p
 end
 
+-- phones: the "+N" pill at the end of the row
+local more: TextButton? = nil
+if PHONE then
+	list.AutomaticSize = Enum.AutomaticSize.Y
+	local b = Instance.new("TextButton")
+	b.Name = "Plus"
+	b.LayoutOrder = 99
+	b.AutomaticSize = Enum.AutomaticSize.X
+	b.Size = UDim2.fromOffset(0, 26)
+	b.AutoButtonColor = false
+	b.BackgroundColor3 = Color3.fromRGB(24, 26, 40)
+	b.BackgroundTransparency = 0.2
+	b.FontFace = FONT
+	b.TextSize = 17
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.Visible = false
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = b
+	local s = Instance.new("UIStroke")
+	s.Color = Color3.new(1, 1, 1)
+	s.Thickness = 3
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = b
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+	pad.Parent = b
+	b.Parent = list
+	more = b
+end
+local function fold()
+	if not more then return end
+	local on = {}
+	for _, p in pills do table.insert(on, p.frame) end
+	table.sort(on, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+	for i, f in on do f.Visible = unfolded or i <= PHONE_PILLS end
+	more.Visible = #on > PHONE_PILLS
+	more.Text = if unfolded then "LESS" else "+" .. (#on - PHONE_PILLS)
+	if #on == 0 then list.Visible = false end
+end
+if more then
+	Responsive.Tap(more, function()
+		unfolded = not unfolded
+		fold()
+	end)
+end
+
 local function set(key: string, text: string?, value: number?)
 	if not text then
 		if pills[key] then pills[key].frame:Destroy(); pills[key] = nil end
@@ -163,7 +217,7 @@ task.spawn(function() snap = ClientData.Get() end)
 
 while true do
 	local v = camera.ViewportSize
-	listScale.Scale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.55, 1)
+	listScale.Scale = if PHONE then PHONE_SCALE else math.clamp(math.min(v.X / 1280, v.Y / 720), 0.55, 1)
 	-- sit right under the left menu buttons (HudLeft), above the tongue/coins counters
 	local left = pg:FindFirstChild("HudLeft")
 	local panel = left and left:FindFirstChild("Panneau")
@@ -181,17 +235,21 @@ while true do
 		end
 		list.Size = UDim2.fromOffset(250, math.max(30, (bottom - top) / math.max(listScale.Scale, 0.01)))
 		-- 2026-12-22 (owner: "fix this cramped display"): on a phone the pills covered the chip under the menu; they go in the
-		-- free space under the Coins row, right of the menu
+		-- free space under the Coins row, between the menu and YOINK
 		local coins = hud and hud:FindFirstChild("Coins")
-		if Responsive.IsPhone() and coins and coins:IsA("GuiObject") then
-			list.Position = UDim2.fromOffset(panel.AbsolutePosition.X + panel.AbsoluteSize.X + 12, coins.AbsolutePosition.Y + coins.AbsoluteSize.Y + 8)
-			list.Size = UDim2.fromOffset(360, 100)
+		if PHONE and coins and coins:IsA("GuiObject") then
+			local x = panel.AbsolutePosition.X + panel.AbsoluteSize.X + 12
+			local mobile = pg:FindFirstChild("HudMobile")
+			local yoink = mobile and mobile:FindFirstChild("Yoink", true)
+			local right = if yoink and yoink:IsA("GuiObject") and yoink.AbsoluteSize.X > 0 then yoink.AbsolutePosition.X - 10 else x + 280
+			list.Position = UDim2.fromOffset(x, coins.AbsolutePosition.Y + coins.AbsoluteSize.Y + 6)
+			list.Size = UDim2.fromOffset((right - x) / PHONE_SCALE, 0) -- (as tall as its rows)
 		end
 	end
 	-- v161c (owner: "remove the buffs by default but add a setting to turn them on"): Settings > Show Buffs
 	-- 2026-12-22 (owner: "Have the boosts shown default to being turned on"): ON unless the player turned it off
 	list.Visible = snap ~= nil and snap.Settings ~= nil and snap.Settings.AfficherBonus ~= false
-		and (not Responsive.IsPhone() or (snap.Tutorial or 0) >= 8) -- phones: not over Grandpa's words
+		and (not PHONE or (snap.Tutorial or 0) >= 8) -- phones: not over Grandpa's words
 	local now = workspace:GetServerTimeNow()
 	local function timed(key, attrUntil, label)
 		local left = (attrUntil or 0) - now
@@ -202,7 +260,7 @@ while true do
 	local wk = workspace:GetAttribute("Weather")
 	for _, k in Weather.ORDER do
 		-- 2026-12-16: the same effect words as the HUD weather button (WeatherConfig.EffectText), only while it runs
-		timed("w" .. k, if wk == k then workspace:GetAttribute("WeatherUntil") else nil, Weather.EffectText(k))
+		timed("w" .. k, if wk == k and not PHONE then workspace:GetAttribute("WeatherUntil") else nil, Weather.EffectText(k))
 	end
 	timed("speed", player:GetAttribute("SpeedUntil"), "SPEED")
 	timed("magnet", player:GetAttribute("MagnetUntil"), "AUTO-TUG")
@@ -212,7 +270,7 @@ while true do
 		local sl = Econ.TongueAmountLuck(snap.Tongue)
 		set("tongue", if sl > 1.005 then ("x%.2f LUCK"):format(sl) else nil, math.floor(sl * 100))
 		set("honey", if (items.StickyHoney or 0) > 0 then "STICKY x" .. items.StickyHoney else nil, items.StickyHoney)
-		set("lucky", if (items.LuckyYoinks or 0) > 0 then "LUCKY YOINK x" .. items.LuckyYoinks else nil, items.LuckyYoinks)
+		set("lucky", if (items.LuckyYoinks or 0) > 0 and not PHONE then "LUCKY YOINK x" .. items.LuckyYoinks else nil, items.LuckyYoinks)
 		-- 2026-12-16: the worn skins
 		local skL, skC, skG, skR = SkinBuffs.Luck(snap) - 1, SkinBuffs.Coins(snap) - 1, SkinBuffs.Gym(snap) - 1, SkinBuffs.Ring(snap)
 		set("skinLuck", if skL > 0.001 then "SKINS " .. pct(skL) .. " LUCK" else nil, skL)
@@ -220,5 +278,6 @@ while true do
 		set("skinGym", if skG > 0.001 or skR > 0.001 then "SKIN " .. (if skG > 0.001 then pct(skG) .. " GYM" else "")
 			.. (if skG > 0.001 and skR > 0.001 then ", " else "") .. (if skR > 0.001 then pct(skR) .. " RING" else "") else nil, skG + skR)
 	end
+	fold()
 	task.wait(0.25)
 end

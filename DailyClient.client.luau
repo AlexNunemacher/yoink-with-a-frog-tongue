@@ -92,8 +92,9 @@ local _ = headTitle
 -- 2026-12-17 (playtest "come back tomorrow"): a gold "TOMORROW: <pad>" line over the pads, and tomorrow's pad
 -- says TOMORROW on its button, so there is always a thing to come back for
 local tomorrowLine = corps:FindFirstChild("Demain") or UI.Text(corps, "", {
-	Name = "Demain", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 1), Size = UDim2.fromOffset(W, 22),
-	Max = 20, Rich = true })
+	-- 2026-12-22: right of the timer pill (centred, it was hidden behind it)
+	Name = "Demain", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PAD, 0, 1), Size = UDim2.fromOffset(262, 22),
+	AlignX = Enum.TextXAlignment.Right, Max = 20, Rich = true })
 
 local row = corps:FindFirstChild("Temps") or Instance.new("Frame")
 row.Name = "Temps"

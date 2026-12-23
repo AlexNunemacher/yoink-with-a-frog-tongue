@@ -197,13 +197,15 @@ do
 	preview.Parent = actions
 	selLabel.AnchorPoint = Vector2.new(0, 0.5)
 	selLabel.Position = UDim2.fromOffset(64, 30)
-	selLabel.Size = UDim2.fromOffset(128, 34)
+	local LABEL_W = if Responsive.IsPhone() then 206 else 128 -- 2026-12-22: up to the buttons on a phone (the name was ~7 px)
+	selLabel.Size = UDim2.fromOffset(LABEL_W, 34)
 	selLabel.TextScaled = true
 	selLabel.TextXAlignment = Enum.TextXAlignment.Left
 	actions.Info.AnchorPoint = Vector2.new(0, 0.5)
 	actions.Info.Position = UDim2.fromOffset(64, 62)
-	actions.Info.Size = UDim2.fromOffset(128, 20)
-	local BTN_W = { [actions.Placer] = 100, [toInvBtn] = 118, [actions.Vendre] = 76, [holdBtn] = 52, [actions.Favori] = 52 }
+	actions.Info.Size = UDim2.fromOffset(LABEL_W, 20)
+	local BIG = if Responsive.IsPhone() then 68 else 0 -- 2026-12-22: ~40 px on a phone (they were 31 x 33 px)
+	local BTN_W = { [actions.Placer] = 100, [toInvBtn] = 118, [actions.Vendre] = 76, [holdBtn] = math.max(52, BIG), [actions.Favori] = math.max(52, BIG) }
 	local ACTIONS = {
 		Pond = { toInvBtn, actions.Vendre, holdBtn, actions.Favori },
 		Inventory = { actions.Placer, actions.Vendre, holdBtn, actions.Favori },
@@ -215,7 +217,7 @@ do
 		for i = #list, 1, -1 do
 			local b = list[i]
 			local w = BTN_W[b]
-			b.Size = UDim2.fromOffset(w, 56)
+			b.Size = UDim2.fromOffset(w, math.max(56, BIG))
 			b.Position = UDim2.fromOffset(x - w / 2, 42)
 			x -= w + 6
 		end
@@ -413,7 +415,10 @@ do
 			local tag = card:FindFirstChild("Etiquette")
 			if tag then
 				local sizeWord = if c.Size and c.Size ~= "Normal" then c.Size else nil
-				local word = if c.Mutation and sizeWord then c.Mutation .. " · " .. sizeWord else c.Mutation or sizeWord
+				-- 2026-12-22: phones: two lines ("RAINBOW · HUGE" on one line was 7 px)
+				local two = Responsive.IsPhone() and c.Mutation and sizeWord
+				local word = if c.Mutation and sizeWord then c.Mutation .. (if two then "\n" else " · ") .. sizeWord else c.Mutation or sizeWord
+				if two then tag.Size = UDim2.fromOffset(tag.Size.X.Offset, 32) end
 				tag.AutomaticSize = Enum.AutomaticSize.X
 				tag.Visible = word ~= nil
 				tag.Text = word and string.upper(word) or ""
@@ -473,13 +478,15 @@ do
 			end
 			if card:FindFirstChild("Coche") then card.Coche.Visible = inPond end
 			if card:FindFirstChild("Cadenas") then card.Cadenas.Visible = c.Favorite == true end
-			local mark = (if where == "Inventory" then "📦" else "") .. (if snap.Held == c.Id then "✋" else "")
+			-- 2026-12-22: phones: no box (the tab already says Inventory; it covered the start of long names), the hand sits higher
+			local phone = Responsive.IsPhone()
+			local mark = (if where == "Inventory" and not phone then "📦" else "") .. (if snap.Held == c.Id then "✋" else "")
 			if mark ~= "" then
 				local m = Instance.new("TextLabel")
 				m.Name = "Marque"
 				m.BackgroundTransparency = 1
 				m.Size = UDim2.fromOffset(40, 26)
-				m.Position = UDim2.new(0, 4, 1, -52)
+				m.Position = UDim2.new(0, 4, 1, if phone then -78 else -52)
 				m.TextScaled = true
 				m.Text = mark
 				m.ZIndex = 10
@@ -546,12 +553,13 @@ do
 		flash(msg)
 		return ok
 	end
-	actions.Placer.Activated:Connect(function() act("ToPond") end)
-	toInvBtn.Activated:Connect(function() act("ToInventory") end)
-	holdBtn.Activated:Connect(function() act("Hold") end)
-	actions.Vendre.Activated:Connect(function() if act("Sell") then selected = nil end end)
-	actions.Favori.Activated:Connect(function() act("Favorite") end)
-	if sellAll then sellAll.Activated:Connect(function() act("SellAll") end) end
+	-- (Tap = Activated + a 44 px tap zone on touch, 2026-12-22)
+	Responsive.Tap(actions.Placer, function() act("ToPond") end)
+	Responsive.Tap(toInvBtn, function() act("ToInventory") end)
+	Responsive.Tap(holdBtn, function() act("Hold") end)
+	Responsive.Tap(actions.Vendre, function() if act("Sell") then selected = nil end end)
+	Responsive.Tap(actions.Favori, function() act("Favorite") end)
+	if sellAll then Responsive.Tap(sellAll, function() act("SellAll") end) end
 	-- EQUIP BEST (green, left of Sell All): fills the pond with your top earners from pond + inventory (near your pond)
 	if sellAll then
 		paintBtn(sellAll, "orange") -- no red buttons in this menu
@@ -1089,6 +1097,9 @@ do
 		t.BackgroundTransparency = 1
 		t.Size = UDim2.new(0.5, -8, 0, 14)
 		t.Position = if left then UDim2.fromOffset(8, 6) else UDim2.new(0.5, 0, 0, 6)
+		if left and Responsive.IsPhone() then -- 2026-12-22: at 9 px half a card is too narrow ("Unco", "Legen"); under the SELECTED tag
+			t.Size, t.Position = UDim2.new(1, -12, 0, 16), UDim2.fromOffset(6, 12)
+		end
 		t.FontFace = TAG_FONT
 		t.TextScaled = true
 		t.TextXAlignment = if left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right

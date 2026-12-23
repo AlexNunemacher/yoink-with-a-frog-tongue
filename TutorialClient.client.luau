@@ -286,7 +286,7 @@ local function overlapsBelow(): number
 	local hx, hw = holder.AbsolutePosition.X, holder.AbsoluteSize.X
 	local y = 0
 	for _, path in { { "HudStats", "Hud", "Tongue" }, { "HudStats", "Hud", "Coins" }, { "HudEvent", "Evenement" },
-		{ "HudLeft", "Panneau" }, { "HudRight", "Panneau" }, { "Popups", "TeleportPond" } } do
+		{ "HudLeft", "Panneau" }, { "HudRight", "Panneau" }, { "Popups", "TeleportPond" }, { "BuffHud", "Liste" } } do
 		local o: Instance? = pg
 		for _, n in path do o = o and o:FindFirstChild(n) end
 		local g = pg:FindFirstChild(path[1])
@@ -316,12 +316,21 @@ local function layout()
 		holder.Position = UDim2.new(0, 10, 1, -14 + 70 * scale.Scale) -- the holder has 70 px of key-hint room under the bubble
 		return
 	end
+	-- 2026-12-22: phones: centred, but always between the menu and YOINK (its right end lay over YOINK), smaller if it must
+	local dx = 0
+	local area = Responsive.BannerArea(true)
+	if area then
+		scale.Scale = math.clamp(area.Width / (W + 10), 0.55, scale.Scale)
+		local half = (W + 10) * scale.Scale / 2
+		local mid = bubbleGui.AbsoluteSize.X / 2
+		dx = math.round(math.max(math.min(mid, area.Max.X - half), area.Min.X + half) - mid)
+	end
 	holder.AnchorPoint = Vector2.new(0.5, 0)
-	holder.Position = UDim2.new(0.5, 0, 0, 8)
+	holder.Position = UDim2.new(0.5, dx, 0, 8)
 	local below = overlapsBelow()
 	if below > 0 then
 		local top = holder.AbsolutePosition.Y
-		if below > top - 4 then holder.Position = UDim2.new(0.5, 0, 0, 8 + (below - top) + 6) end
+		if below > top - 4 then holder.Position = UDim2.new(0.5, dx, 0, 8 + (below - top) + 6) end
 	end
 end
 camera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)

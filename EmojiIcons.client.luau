@@ -132,9 +132,10 @@ local KEY = "EmojiIconsText" -- the text we wrote last (so our own change doesn'
 local function uiScaleOf(g: Instance): number
 	local k = 1
 	local a = g.Parent
-	while a and not a:IsA("LayerCollector") do
+	while a do
 		local s = a:FindFirstChildOfClass("UIScale")
 		if s then k *= s.Scale end
+		if a:IsA("LayerCollector") then break end -- 2026-12-22: its own scale counts too (Travel on a phone: icons lay on the numbers)
 		a = a.Parent
 	end
 	local own = g:FindFirstChildOfClass("UIScale")

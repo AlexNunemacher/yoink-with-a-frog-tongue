@@ -20,6 +20,9 @@ local t0 = os.clock()
 local gui = Instance.new("ScreenGui")
 gui.Name = "LoadingScreen"
 gui.IgnoreGuiInset = true
+-- 2026-12-22: the picture fills the whole glass, also beside a phone's notch (it left strips of the game there)
+gui.ScreenInsets = Enum.ScreenInsets.None
+gui.ClipToDeviceSafeArea = false
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 1000
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling

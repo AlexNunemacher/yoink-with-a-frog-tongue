@@ -302,7 +302,8 @@ local function softFlash(S, color: Color3, strength: number)
 	if #flashTimes >= 2 then return end
 	table.insert(flashTimes, now)
 	local f = S.host.frame(S.host.gui, { BackgroundColor3 = color:Lerp(WHITE, 0.45), ZIndex = 3,
-		BackgroundTransparency = 1 - 0.65 * math.clamp(strength, 0, 1), Size = UDim2.fromScale(1, 1) })
+		BackgroundTransparency = 1 - 0.65 * math.clamp(strength, 0, 1) })
+	require(ReplicatedStorage:WaitForChild("UIResponsive")).CoverScreen(f)
 	TweenService:Create(f, TweenInfo.new(0.45, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
 	task.delay(0.5, f.Destroy, f)
 end

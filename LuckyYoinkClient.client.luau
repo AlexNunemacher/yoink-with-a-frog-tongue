@@ -22,6 +22,7 @@ local player = Players.LocalPlayer
 local pg = player:WaitForChild("PlayerGui")
 
 local Hud = require(ReplicatedStorage:WaitForChild("HudButtons"))
+local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
 -- 2026-12-16: CoreUISafeInsets (clear of the top bar / notch); the corner clovers still fill the screen
 local gui = UI.ScreenGui("LuckyYoink", 6, { Parent = pg, Menu = false, ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets })
 
@@ -42,9 +43,9 @@ local count = UI.Text(tag, "x0", { Name = "Nombre", Size = UDim2.fromScale(1, 1)
 local fx = Instance.new("Frame")
 fx.Name = "Clovers"
 fx.BackgroundTransparency = 1
-fx.Size = UDim2.fromScale(1, 1)
 fx.ZIndex = 1
 fx.Parent = gui
+Responsive.CoverScreen(fx) -- 2026-12-22: also behind the top bar and beside a notch
 local corners = {}
 for i, c in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
 	-- a green glow that fades from the corner into the screen (diagonal gradient); its strength = the frame's
@@ -105,10 +106,17 @@ local function burst()
 	local w = UI.Text(fx, "LUCKY YOINK ON!", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3),
 		Size = UDim2.fromOffset(620, 70), TextSize = 54, ZIndex = 5 })
 	w.TextColor3 = Color3.fromRGB(150, 255, 120)
+	local full = 1
+	local area = Responsive.BannerArea()
+	if area then -- 2026-12-22: phones: in the banners' free strip, not over the counters and POND
+		full = math.min(0.6, area.Width / 560)
+		local o = fx.AbsolutePosition
+		w.Position = UDim2.fromOffset((area.Min.X + area.Max.X) / 2 - o.X, area.Min.Y + 24 - o.Y)
+	end
 	local sc = Instance.new("UIScale")
 	sc.Scale = 0.3
 	sc.Parent = w
-	TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(sc, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = full }):Play()
 	task.delay(1.6, function()
 		TweenService:Create(w, TweenInfo.new(0.4), { TextTransparency = 1 }):Play()
 		local st = w:FindFirstChildOfClass("UIStroke")
@@ -181,7 +189,6 @@ end)
 -- centred on it (was: right of the whole 5-slot bar frame, far from the one Tongue slot)
 -- 2026-12-16 (UI audit): on touch at least 46 px tall (80 x scale), and lifted clear of Roblox's Jump button / the
 -- thumbstick if it would reach them (UIResponsive.KeepClear, after it is placed)
-local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
 task.spawn(function()
 	while true do
 		local bs = Hud.HudScale(LUCKY_SIZE)

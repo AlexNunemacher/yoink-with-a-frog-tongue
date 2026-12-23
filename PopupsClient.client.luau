@@ -213,17 +213,17 @@ local function chipIcon(text: string, kind: string): string
 	return KINDS[kind].icon
 end
 local TEXT_SIZE, MAX_TEXT_W = 26, 600
-local function measure(text: string): Vector2
+local function measure(text: string, maxW: number): Vector2
 	local ok, v = pcall(function()
 		local p = Instance.new("GetTextBoundsParams")
 		p.Text = text
 		p.Font = FONT
 		p.Size = TEXT_SIZE
-		p.Width = MAX_TEXT_W
+		p.Width = maxW
 		return TextService:GetTextBoundsAsync(p)
 	end)
 	if ok and v then return v end
-	return Vector2.new(math.min(MAX_TEXT_W, #text * 15), TEXT_SIZE + 6)
+	return Vector2.new(math.min(maxW, #text * 15), TEXT_SIZE + 6)
 end
 -- draws one banner and returns how long it is on screen (Notify waits that long before the next message)
 local function banner(text: string, color: Color3?, waiting: number?): number
@@ -235,7 +235,10 @@ local function banner(text: string, color: Color3?, waiting: number?): number
 	local look = KINDS[kind]
 	local words = stripEmoji(text)
 	if words == "" then words = text end
-	local tb = measure(words)
+	-- 2026-12-22 (owner: "check all ui on mobile"): phones: banners sit under the top rows, clear of the counters, POND and YOINK
+	local area, us = Responsive.BannerArea(), uiScale.Scale
+	if area then bannerList.Position = UDim2.fromOffset((area.Min.X + area.Max.X) / 2 / us, area.Min.Y / us) end
+	local tb = measure(words, if area then math.min(MAX_TEXT_W, area.Width / us - 100) else MAX_TEXT_W)
 	local w, h = math.ceil(tb.X) + 4, math.ceil(tb.Y) + 2
 	local f = Instance.new("Frame")
 	f.Name = "Banniere"
@@ -375,9 +378,19 @@ local function dropdown(icon, name, price, onBuy)
 	local f, head = window(400, 206, "UNLOCKED!", "🔓")
 	dropOpen = f
 	f.AnchorPoint = Vector2.new(0.5, 0)
+	-- 2026-12-22: phones: in the same free strip as the banners (it lay over the counters and POND)
+	local home, away = UDim2.new(0.5, 0, 0, 12), UDim2.new(0.5, 0, 0, -260)
+	local area, us = Responsive.BannerArea(), uiScale.Scale
+	if area then
+		local fit = Instance.new("UIScale")
+		fit.Scale = math.clamp(math.min(area.Width / (408 * us), area.Height / (206 * us)), 0.85, 1)
+		fit.Parent = f
+		home = UDim2.fromOffset((area.Min.X + area.Max.X) / 2 / us, area.Min.Y / us)
+		away = UDim2.fromOffset(home.X.Offset, -260)
+	end
 	local function shut()
 		if not f.Parent then return end
-		TweenService:Create(f, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 0, -260) }):Play()
+		TweenService:Create(f, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = away }):Play()
 		task.delay(0.26, f.Destroy, f)
 		if dropOpen == f then dropOpen = nil end
 	end
@@ -409,9 +422,9 @@ local function dropdown(icon, name, price, onBuy)
 	fillBar.BackgroundColor3 = PURPLE
 	corner(fillBar, 4)
 	fillBar.Parent = bar
-	f.Position = UDim2.new(0.5, 0, 0, -260)
+	f.Position = away
 	f.Parent = gui
-	TweenService:Create(f, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 12) }):Play()
+	TweenService:Create(f, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = home }):Play()
 	TweenService:Create(fillBar, TweenInfo.new(7, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) }):Play()
 	sound(POP, 0.7)
 	task.delay(7, shut)
@@ -525,7 +538,8 @@ local function placeHome()
 	local gap = 10
 	if ev.AnchorPoint.Y < 0.5 then
 		-- phones: same row, to the left of the weather button, and just as tall (at least 44 px to tap)
-		home:SetAttribute("BaseScale", touchFloor(es.Y / 64 / s * POND_BIGGER, s))
+		-- (POND_BIGGER was asked for on PC; on a phone it made POND 148 x 56, a third taller than its neighbours)
+		home:SetAttribute("BaseScale", touchFloor(es.Y / 64 / s, s))
 		home.AnchorPoint = Vector2.new(1, 0.5)
 		home.Position = UDim2.new(1, -(gp.X + gs.X - ep.X + gap) / s, 0, (ep.Y + es.Y / 2 - gp.Y) / s)
 	else

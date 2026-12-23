@@ -444,12 +444,12 @@ catcher.Parent = gui
 -- a quick fade for the rock slide's cut back to the start island
 local fadeFrame = Instance.new("Frame")
 fadeFrame.Name = "Fade"
-fadeFrame.Size = UDim2.fromScale(1, 1)
 fadeFrame.BackgroundColor3 = Color3.fromRGB(245, 238, 225)
 fadeFrame.BackgroundTransparency = 1
 fadeFrame.BorderSizePixel = 0
 fadeFrame.ZIndex = 20
 fadeFrame.Parent = gui
+require(ReplicatedStorage:WaitForChild("UIResponsive")).CoverScreen(fadeFrame)
 local function fade(to: number, t: number?)
 	if (t or 0) <= 0 then fadeFrame.BackgroundTransparency = 1 - to return end
 	TweenService:Create(fadeFrame, TweenInfo.new(t), { BackgroundTransparency = 1 - to }):Play()

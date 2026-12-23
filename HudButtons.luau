@@ -21,7 +21,6 @@
 ]=]
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 
 local UI = require(ReplicatedStorage:WaitForChild("StudUI"))
 local Motion = require(ReplicatedStorage:WaitForChild("StudMotion"))
@@ -35,8 +34,7 @@ H.RELEASE = TweenInfo.new(0.34, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 H.HOVER_SCALE = 1.06
 H.PRESS_SCALE = 0.92
 H.TILT = 6 -- extra icon tilt on hover (degrees)
-H.TOUCH = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
-	or (game:GetService("RunService"):IsStudio() and game:GetService("ReplicatedStorage"):GetAttribute("DevForceTouch") == true) -- Studio touch test
+H.TOUCH = require(ReplicatedStorage:WaitForChild("UIResponsive")).IsTouch()
 H.TOUCH_BOOST = 1.3
 
 local BADGE_NAMES = { Nouveau = true, SetBadge = true, QuestBadge = true }

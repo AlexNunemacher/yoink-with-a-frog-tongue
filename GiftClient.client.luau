@@ -110,7 +110,8 @@ local function openPicker()
 	picker.Visible = true
 end
 
-giftBtn.Activated:Connect(function()
+-- Tap = Activated + a 44 px tap zone on touch (2026-12-22: the button is 33 px tall on a phone)
+require(ReplicatedStorage:WaitForChild("UIResponsive")).Tap(giftBtn, function()
 	if picker.Visible then picker.Visible = false; return end
 	if target then setTarget(nil) return end
 	openPicker()

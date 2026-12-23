@@ -279,15 +279,24 @@ do
 	-- Still centred, its bottom edge in the same place (it grows upward, clear of the hotbar and USE LUCKY).
 	-- 2026-12-22 (owner: "slightly bigger"): 345 x 99, text 39.
 	local btn = UI.Button(gui, { Name = "PlaceBest", Theme = "green", Size = Vector2.new(345, 99), AnchorPoint = Vector2.new(0.5, 1),
-		-- 2026-12-22: 48 px left on phones, its right end lay over YOINK there
-		Position = UDim2.new(0.5, if require(ReplicatedStorage:WaitForChild("UIResponsive")).IsPhone() then -48 else 0, 1, -106), Text = "PLACE BEST", TextSize = 39 })
+		Position = UDim2.new(0.5, 0, 1, -106), Text = "PLACE BEST", TextSize = 39 })
 	btn.Visible = false
-	local scale = Instance.new("UIScale")
-	scale.Parent = btn
+	-- 2026-12-22 (owner: "the place best button is too big on mobile"): it was the full 345 x 99 there, because its screen
+	-- scale sat in a second UIScale (StudUI's own ButtonScale wins). Phones: 48 px tall, just above the hotbar row. PC: as before.
+	local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
+	local scale = btn:FindFirstChild("ButtonScale")
 	local baseScale = 1
-	local camera = workspace.CurrentCamera
-	local UIS = game:GetService("UserInputService")
-	local touch = UIS.TouchEnabled and not UIS.KeyboardEnabled
+	local function fitPhone()
+		if not Responsive.IsPhone() then return end
+		baseScale = 48 / 99
+		local top = math.huge
+		for guiName, name in { Hotbar = "Case_1", LuckyYoink = "UseLucky" } do
+			local g = pg:FindFirstChild(guiName)
+			local o = g and g:FindFirstChild(name, true)
+			if o and o:IsA("GuiObject") and o.Visible and o.AbsoluteSize.Y > 0 then top = math.min(top, o.AbsolutePosition.Y) end
+		end
+		if top < math.huge then btn.Position = UDim2.new(0.5, 0, 0, math.round(top - 8 - gui.AbsolutePosition.Y)) end
+	end
 	-- would Equip Best put at least one Inventory critter in the pond? (same rule as PondService: top N by coins/s)
 	local function improves(snap): boolean
 		local inv = snap and snap.Inventory or {}
@@ -316,16 +325,13 @@ do
 		if not btn.Visible then return end
 		local snap = ClientData.Get()
 		local pulse = if snap and snap.Tutorial == 3 then 1 + 0.06 * math.sin((os.clock() - t0) * 6) else 1
-		local v = camera.ViewportSize
-		baseScale = math.clamp(math.min(v.X / 1280, v.Y / 720), 0.6, 1)
-		-- 2026-12-16 (mobile audit): never smaller than 0.72 on touch (2026-12-20: the button is 86 tall, so 62 px+)
-		if touch then baseScale = math.max(baseScale, 0.72) end
 		if not busy then scale.Scale = baseScale * pulse end
 	end)
 	task.spawn(function()
 		while true do
 			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			local snap = ClientData.Get()
+			fitPhone()
 			btn.Visible = root ~= nil and not Notify.Held() and Move.NearPond(root.Position, myPond()) and improves(snap)
 			task.wait(0.3)
 		end

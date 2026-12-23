@@ -115,7 +115,7 @@ EconomyConfig.Evolutions = {
 	{ Name = "Tadpole", Tongue = 0, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1, Unlocks = { "Yoink" } },
 	{ Name = "Frog", Tongue = 250, Coins = 0, TongueMult = 1, CoinMult = 1, LuckMult = 1.1, Unlocks = { "Super Hop" } }, -- free, at the Garden gate
 	-- session 35 (15-hour game): Bullfrog 6K/250K -> 18K/1M, King 400K/100M -> 1.2M/300M, Cosmic 10M/5B -> 25M/25B
-	{ Name = "Bullfrog", Tongue = 15_000, Coins = 550_000, TongueMult = 1.5, CoinMult = 1.5, LuckMult = 1.3, Unlocks = { "Double Jump", "Belly Flop" } },
+	{ Name = "Bullfrog", Tongue = 15_000, Coins = 550_000, TongueMult = 1.5, CoinMult = 1.5, LuckMult = 1.3, Unlocks = { "Double Jump" } },
 	{ Name = "King Frog", Tongue = 110_000, Coins = 12_000_000, TongueMult = 2.5, CoinMult = 2.25, LuckMult = 1.75, Unlocks = { "Lily Dash" } },
 	{ Name = "Cosmic Frog", Tongue = 4_700_000, Coins = 1_300_000_000, TongueMult = 4, CoinMult = 3.5, LuckMult = 2.5, Unlocks = { "Super Yoink" } },
 	-- v159: two more for the new islands (no new ability: bigger multipliers)

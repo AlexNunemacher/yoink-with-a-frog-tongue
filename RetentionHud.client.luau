@@ -52,7 +52,6 @@ local ICON = {
 -- Position all use the same coordinates (0 = just under the top bar)
 local gui = UI.ScreenGui("RetentionHud", 5, { Parent = pg, Menu = false, ScreenInsets = Enum.ScreenInsets.None })
 gui.IgnoreGuiInset = false
-gui.ClipToDeviceSafeArea = false -- (the golden glow reaches the real screen corners, also behind a notch)
 gui.Enabled = false
 
 local pile = Instance.new("Frame")
@@ -256,10 +255,11 @@ end
 local glow = Instance.new("Frame")
 glow.Name = "OrGlow"
 glow.BackgroundTransparency = 1
-glow.Size = UDim2.fromScale(1, 1)
 glow.ZIndex = 0
 glow.Visible = false
 glow.Parent = gui
+-- 2026-12-22 (owner: "the framing for the golden hour is too low"): the whole glass, top bar and notch sides included
+Responsive.CoverScreen(glow)
 for i, c in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
 	local g = Instance.new("Frame")
 	g.Name = "Coin" .. i
@@ -276,14 +276,6 @@ for i, c in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.n
 	g.Parent = glow
 end
 
--- 2026-12-22 (owner: "the framing for the golden hour is too low"): this gui starts under Roblox's top bar, so the glow's
--- top corners began 58 px down with a hard edge. It now covers the whole screen, top bar included.
-local function fitGlow()
-	local o = gui.AbsolutePosition + game:GetService("GuiService"):GetGuiInset()
-	local v = workspace.CurrentCamera.ViewportSize
-	glow.Position = UDim2.fromOffset(-o.X, -o.Y)
-	glow.Size = UDim2.fromOffset(v.X, v.Y)
-end
 
 local goldenWas = nil
 local warnedFor = 0
@@ -306,7 +298,6 @@ local function updateGolden(tutorialDone: boolean)
 	end
 	glow.Visible = on and tutorialDone
 	if on then
-		fitGlow()
 		local t = 0.55 + math.sin(os.clock() * 2.4) * 0.12
 		for _, g in glow:GetChildren() do if g:IsA("Frame") then g.BackgroundTransparency = t end end
 	end
@@ -437,8 +428,8 @@ local function place()
 	local left, right = find({ "HudLeft", "Panneau" }), find({ "HudRight", "Panneau" })
 	local lr, rr = left and rectOf(left), right and rectOf(right)
 	local topY = math.max(safe.Min.Y, 0) + m
-	if lr and Responsive.IsPhone() then -- the one phone chip: always right under the left menu
-		pile.Position = UDim2.fromOffset(math.round(lr.Min.X), math.round(lr.Max.Y + m))
+	if Responsive.IsPhone() then -- the one phone chip: always right under the left menu
+		if lr then pile.Position = UDim2.fromOffset(math.round(lr.Min.X), math.round(lr.Max.Y + m)) end
 		return
 	end
 	if lr then
@@ -478,7 +469,9 @@ task.spawn(function()
 		if not snap then continue end
 		local done = (snap.Tutorial or 0) >= 8
 		gui.Enabled = done
-		pile.Visible = not Notify.Held()
+		-- 2026-12-22: phones: gone while a window hides the left menu (the chip lay on top of every open window)
+		local left = find({ "HudLeft", "Panneau" })
+		pile.Visible = not Notify.Held() and (not Responsive.IsPhone() or (left ~= nil and rectOf(left) ~= nil))
 		updateGolden(done)
 		if not done then continue end
 		updateSet(snap)

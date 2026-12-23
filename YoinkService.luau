@@ -459,7 +459,7 @@ end
 -- owner's client (Remotes.MySpawns); YoinkSpawnsClient builds the models locally in workspace.Yoinkables near the frog.
 -- A yoink names an entry Id and is checked against the catcher's own pool, so nobody else can see, aim at or take yours.
 -- Entries answer GetAttribute / SetAttribute / GetPivot / PivotTo / Destroy / .Parent like the old models did, so the
--- tug, catch, magnet, Belly Flop and auto-yoink code below works on them unchanged.
+-- tug, catch, magnet and auto-yoink code below works on them unchanged.
 -- 2026-12-16: + clusters (a list of { area, critter, pickups = set, storm = set }) and critters (set of critter entries)
 local pools = {} -- [player] = { byId = { [id] = entry }, byArea = { [area] = { [entry] = true } }, nextId, ready, out, clusters, critters }
 local spawnRemote -- Remotes.MySpawns (made in Start)
@@ -1595,42 +1595,6 @@ function YoinkService.Start(services, remoteFolder)
 		local have = (d and d.Items and d.Items.LuckyYoinks) or 0
 		plr:SetAttribute("LuckyArmed", on == true and have > 0)
 	end)
-
-	-- session 35: BELLY FLOP (Bullfrog). The client slams you down; on landing it fires BellyFlop and the server
-	-- shakes up to 4 bugs within 16 studs loose: they fly to you like the Magnet Moth's (catchBug, auto). 5 s cooldown.
-	local flopRemote = remotes:FindFirstChild("BellyFlop") or Instance.new("RemoteEvent")
-	flopRemote.Name = "BellyFlop"
-	flopRemote.Parent = remotes
-	local lastFlop = {}
-	flopRemote.OnServerEvent:Connect(function(plr)
-		local now = os.clock()
-		if now - (lastFlop[plr] or 0) < 5 then return end
-		local d = DataService.Get(plr)
-		local char = plr.Character
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		if not (d and root and Econ.HasAbility(d, "Belly Flop")) then return end
-		if moveRejected(plr, "a belly flop") then return end -- 2026-12-17 move check
-		lastFlop[plr] = now
-		local near = {}
-		local st, sh = Climb.StandLedge(root.Position) -- 2026-12-15: only bugs on your own ledge
-		for _, m in myEntries(plr) do
-			-- 2026-12-17 (playtest Breaker #3): open islands only, like the Magnet Moth and Auto-Yoink
-			if m:GetAttribute("Type") == "Bug" and not m:GetAttribute("Busy") and Econ.ZoneOpen(d, m:GetAttribute("Zone") or 1)
-				and Climb.LedgeOK(st, sh, m:GetAttribute("ClimbTier"), m:GetAttribute("ClimbHill")) then
-				local dist = (m:GetPivot().Position - root.Position).Magnitude
-				-- 2026-12-16: not through a wall (the start island rim)
-				if dist <= 16 and Climb.ClearShot(Climb.EyeOf(root), m:GetPivot().Position + Vector3.new(0, 0.5, 0)) then table.insert(near, { m = m, d = dist }) end
-			end
-		end
-		table.sort(near, function(a, b) return a.d < b.d end)
-		local got = 0
-		for i = 1, math.min(4, #near) do
-			catchBug(plr, near[i].m, true)
-			got += 1
-		end
-		if got > 0 then notice(plr, "💥 BELLY FLOP! Shook " .. got .. " bug" .. (if got > 1 then "s" else "") .. " loose!") end
-	end)
-	Players.PlayerRemoving:Connect(function(plr) lastFlop[plr] = nil end)
 
 	-- session 36: first-minute luck (see FIRST_LUCK_SECONDS) and the friend bonus
 	local rain = remotes:FindFirstChild("LuckyRain") or Instance.new("RemoteEvent")

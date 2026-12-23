@@ -569,6 +569,9 @@ end
 do
 	local c = pg.MenuCodes.Fenetre.Corps
 	bindCodeBox(c.Champ.Saisie, c.Valider, c.Resultat)
+	-- 2026-12-22: the code box at the bottom of the shop did nothing; its hint line shows the answer
+	local s = pg.MenuShop.Fenetre.Corps.Liste:FindFirstChild("Codes")
+	if s then bindCodeBox(s:FindFirstChild("Saisie"), s:FindFirstChild("Redeem"), s:FindFirstChild("Aide")) end
 end
 
 ---------------------------------------------------------------- HUD values from real data
@@ -746,7 +749,7 @@ if Responsive.IsTouch() then
 	local MIN_TEXT = { Texte = true, Ombre = true, Nom = true, TagRarete = true, Duree = true, Quantite = true, Etiquette = true,
 		Valeur = true, Ile = true, Bonus = true, Aide = true, Buff = true } -- 2026-12-22: the last details under 9 px
 	local GUIS = { HudLeft = true, HudRight = true, Hotbar = true, HudStats = true, MenuFrogedex = true, MenuShop = true,
-		MenuStarterPack = true, MenuDaily = true, MenuFreeChest = true, MenuTongueTailor = true }
+		MenuStarterPack = true, MenuDaily = true, MenuFreeChest = true, MenuTongueTailor = true, MenuCritters = true }
 	local function minText(d: Instance)
 		if not (d:IsA("TextLabel") and d.TextScaled and MIN_TEXT[d.Name]) then return end
 		local sg = d:FindFirstAncestorWhichIsA("ScreenGui")

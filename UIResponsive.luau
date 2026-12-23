@@ -17,7 +17,7 @@
 	  FitScale(unitSize, opts?)       the biggest scale at which a box of unitSize fits the safe area.
 	  SafeArea(insets?) -> Rect       usable rect for a ScreenInsets mode (default CoreUISafeInsets = below the top bar,
 	                                  clear of the notch). DeviceSafeInsets = full height, clear of the notch only.
-	  IsTouch() / IsPhone()           touch-only device / touch and the short side <= 500 px (Roblox's own switch for
+	  IsTouch() / IsPhone()           touch device (not a touch laptop) / touch and the short side <= 500 px (Roblox's own switch for
 	                                  the small Jump button).
 	  Reserved() -> { {Name, Rect} }  areas a tappable thing must not cover: the top bar buttons (left and right of the
 	                                  free top bar strip) and, on touch, the Jump button and the thumbstick corner.
@@ -29,9 +29,12 @@
 	                                  the caller passes the same function the button runs). Returns it, or nil.
 	  Tap(button, fn)                 button.Activated -> fn, plus MinTap(button, fn) (2026-12-17 launch audit).
 	                                  Studio only: ReplicatedStorage attribute DevForceTouch = true makes IsTouch() true,
-	                                  to read back tap zones on a PC (the Device Simulator still reports a keyboard).
+	                                  to read back tap zones on a PC (not needed in the Device Simulator since 2026-12-22).
 	  MakeSafe(screenGui)             interactive HUD gui -> ScreenInsets = CoreUISafeInsets (clear of top bar + notch).
 	  Changed(fn) -> connection       fn() on viewport size or top bar inset changes.
+	  BannerArea(bubble?) -> Rect?    phones: where a banner / toast may sit without covering the HUD (nil on other screens).
+	                                  true = asked by Grandpa's bubble itself, so it does not avoid itself.
+	  CoverScreen(frame)              a frame directly in a ScreenGui covers the whole glass, also beside a notch.
 ]]
 local Players = game:GetService("Players")
 local GuiService = game:GetService("GuiService")
@@ -78,9 +81,17 @@ function M.FitScale(unitSize: Vector2, opts): number
 	return math.max(0.05, math.min(w / unitSize.X, h / unitSize.Y))
 end
 
+-- 2026-12-22 (owner: "the left side has overlapping things"): KeyboardEnabled is also true in the Device Simulator and on a
+-- phone with a keyboard, so those got the PC layout on a phone screen. What the player started with (PreferredInput) and a
+-- phone-sized screen decide there. Read once: pressing WASD in the simulator must not switch the layout halfway.
+local startedOnTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 function M.IsTouch(): boolean
 	if RunService:IsStudio() and game:GetService("ReplicatedStorage"):GetAttribute("DevForceTouch") == true then return true end
-	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	if not UserInputService.TouchEnabled then return false end
+	if startedOnTouch or not UserInputService.KeyboardEnabled then return true end
+	local v = M.Viewport()
+	local short = math.min(v.X, v.Y)
+	return short > 200 and short <= 500 -- (over 200: the camera reads 1 x 1 while the game loads)
 end
 
 function M.IsPhone(): boolean
@@ -260,6 +271,51 @@ end
 function M.Tap(button: GuiButton, fn: () -> ())
 	button.Activated:Connect(function() fn() end)
 	M.MinTap(button, fn)
+end
+
+-- phones (2026-12-22, owner: "check all ui on mobile"): the free strip for banners. Between the left menu and YOINK, under
+-- everything in the top rows (counters, boosts, POND, weather, Grandpa's bubble) and above PLACE BEST. nil = not a phone.
+function M.BannerArea(forBubble: boolean?): Rect?
+	local pg = Players.LocalPlayer and Players.LocalPlayer:FindFirstChild("PlayerGui")
+	if not pg or not M.IsPhone() then return nil end
+	local function find(guiName: string, ...): Rect?
+		local o: any = pg:FindFirstChild(guiName)
+		if not o then return nil end -- (not .Enabled: right after the gym or a catch the HUD is still hidden, but it comes back)
+		for _, n in { ... } do
+			o = o and o:FindFirstChild(n)
+			if not o or not o.Visible then return nil end
+		end
+		return if o.AbsoluteSize.X > 0 then rectOf(o) else nil
+	end
+	local safe = M.SafeArea()
+	local x0, x1, y0, y1 = safe.Min.X + 8, safe.Max.X - 8, safe.Min.Y + 6, safe.Min.Y + safe.Height * 0.62
+	local menu, yoink = find("HudLeft", "Panneau"), find("HudMobile", "Boutons", "Yoink")
+	if menu then x0 = math.max(x0, menu.Max.X + 8) end
+	if yoink then x1 = math.min(x1, yoink.Min.X - 8) end
+	for _, r in { find("HudStats", "Hud", "Coins") or false, find("BuffHud", "Liste") or false, find("Popups", "TeleportPond") or false,
+		find("HudEvent", "Evenement") or false, not forBubble and find("TutorialBubble", "Holder", "Bubble") or false } do
+		if r and r.Min.X < x1 and r.Max.X > x0 and r.Min.Y < y1 then y0 = math.max(y0, r.Max.Y + 6) end
+	end
+	-- Grandpa's portrait hangs lower than his bubble: stay right of it
+	local face = not forBubble and find("TutorialBubble", "Holder", "Portrait")
+	if face and y0 < face.Max.Y + 10 then x0 = math.max(x0, math.min(face.Max.X + 4, x1 - 180)) end
+	return Rect.new(x0, y0, math.max(x1, x0 + 60), math.max(y1, y0 + 60))
+end
+
+-- 2026-12-22 (notched phones): a ScreenGui stops at its safe area, so black film bars, fades and corner glows ended short of
+-- the glass beside the notch. frame must sit directly in the ScreenGui; on PC this is the same as a Size of (1, 0, 1, 0).
+function M.CoverScreen(frame: GuiObject)
+	local sg = frame.Parent :: ScreenGui
+	sg.ClipToDeviceSafeArea = false
+	local function fit()
+		local full, own = M.SafeArea(Enum.ScreenInsets.None), M.SafeArea(sg.ScreenInsets)
+		frame.AnchorPoint = Vector2.zero
+		frame.Position = UDim2.fromOffset(full.Min.X - own.Min.X, full.Min.Y - own.Min.Y)
+		frame.Size = UDim2.fromOffset(full.Width, full.Height)
+	end
+	fit()
+	local con = M.Changed(fit)
+	frame.Destroying:Once(function() con.Disconnect() end)
 end
 
 function M.MakeSafe(gui: ScreenGui)

@@ -121,6 +121,10 @@ local function show(p)
 	if old then old:Destroy() end
 	local l1, l2 = lines(p)
 	local rc = rarityColor(p.Rarity)
+	-- 2026-12-22: phones: under the top rows, between the menu and YOINK (UIResponsive.BannerArea), in a narrower shape
+	-- (words over two lines, a smaller critter) so the words stay 9 px+
+	local area = require(ReplicatedStorage:WaitForChild("UIResponsive")).BannerArea()
+	local W = if area then 410 else W
 
 	local root = Instance.new("Frame")
 	root.Name = "Banner"
@@ -129,6 +133,11 @@ local function show(p)
 	root.Position = UDim2.new(0.5, 0, 0, 24) -- the GLOBAL tag pokes 16 above: 8 px under the top bar
 	root.Size = UDim2.fromOffset(W, H)
 	root.Parent = gui
+	local full = 1
+	if area then
+		full = math.min(1, area.Width / ((W + 34) * scale.Scale)) -- (34: the star hangs over the left edge)
+		root.Position = UDim2.fromOffset(area.Min.X / scale.Scale + (34 + W / 2) * full, area.Min.Y / scale.Scale + 16 * full)
+	end
 	local pop = Instance.new("UIScale")
 	pop.Scale = 0.55
 	pop.Parent = root
@@ -172,14 +181,14 @@ local function show(p)
 	shine.Parent = body
 
 	-- critter: spinning sunburst + 3D model on the right
-	local sun = UI.Sunburst(body, 170, { Position = UDim2.new(1, -62, 0.5, 0), Transparency = 0.35, ZIndex = 3, Color = rc })
+	local sun = UI.Sunburst(body, if area then 84 else 170, { Position = if area then UDim2.new(1, -36, 1, -30) else UDim2.new(1, -62, 0.5, 0), Transparency = 0.35, ZIndex = 3, Color = rc })
 	Motion.Spin(sun, 40)
 	local icon = Instance.new("TextLabel")
 	icon.Name = "Critter"
 	icon.BackgroundTransparency = 1
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
-	icon.Position = UDim2.new(1, -62, 0.5, -4)
-	icon.Size = UDim2.fromOffset(92, 92)
+	icon.Position = if area then UDim2.new(1, -36, 1, -30) else UDim2.new(1, -62, 0.5, -4)
+	icon.Size = if area then UDim2.fromOffset(52, 52) else UDim2.fromOffset(92, 92)
 	icon.TextTransparency = 1 -- DuckAnimator puts the 3D model here; the emoji itself never shows
 	icon.TextScaled = true
 	icon.ZIndex = 5
@@ -187,7 +196,7 @@ local function show(p)
 	icon.Parent = body
 
 	-- texts
-	richShadow(body, l1, { Size = UDim2.fromOffset(W - 170, 40), Position = UDim2.fromOffset(52, 50), AnchorPoint = Vector2.new(0, 0.5),
+	richShadow(body, l1, { Size = UDim2.fromOffset(if area then W - 64 else W - 170, 40), Position = UDim2.fromOffset(52, if area then 44 else 50), AnchorPoint = Vector2.new(0, 0.5),
 		AlignX = Enum.TextXAlignment.Left, Max = 32, Stroke = RGB(14, 10, 24), Thickness = 3, ZIndex = 8 })
 	richShadow(body, l2, { Size = UDim2.fromOffset(W - 170, 30), Position = UDim2.fromOffset(52, 88), AnchorPoint = Vector2.new(0, 0.5),
 		AlignX = Enum.TextXAlignment.Left, Max = 26, Stroke = RGB(14, 10, 24), Thickness = 2.6, ZIndex = 8 })
@@ -201,7 +210,7 @@ local function show(p)
 	Motion.Sway(star, 6, 1.4)
 
 	-- in: bounce + sound + shimmer
-	TweenService:Create(pop, TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	TweenService:Create(pop, TweenInfo.new(0.42, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = full }):Play()
 	sfx("Unlock")
 	task.delay(0.15, sfx, "Perfect")
 	chat(p)

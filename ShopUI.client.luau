@@ -287,7 +287,7 @@ local function showReward(key: string?, lines: { string })
 	tap.Activated:Connect(function() closed = true end)
 
 	local sc = f:FindFirstChild("WindowScale") or Instance.new("UIScale", f)
-	local base = Motion.ScreenScale() * (if rows > 1 then 0.78 else 0.85)
+	local base = Motion.ScreenScale() * (if rows > 1 then 0.78 elseif Responsive.IsPhone() then 1 else 0.85) -- (phones: 0.85 made the names 8 px)
 	local home = UDim2.new(0.5, 0, 0, 92)
 	sc.Scale = base * 0.7
 	f.Position = home - UDim2.fromOffset(0, 40)
@@ -441,6 +441,12 @@ local function fillCase(c: Instance, line, withWorth: boolean)
 	local name, tag, worthText, icon, emoji, tint = lineLook(line)
 	setText(c:FindFirstChild("Nom"), name)
 	readableName(c:FindFirstChild("Nom"))
+	if not withWorth and Responsive.IsPhone() and c:FindFirstChild("Nom") then
+		-- 2026-12-22: the shop card's small cases broke words at 9 px ("Rainbo w", "Jawbre aker"): a wider name there
+		local long = 0
+		for w in name:gmatch("%S+") do long = math.max(long, #w) end
+		c.Nom.Size = UDim2.new(1, if long > 8 then 22 else 5, 0, 32)
+	end
 	if c:FindFirstChild("Quantite") then
 		setText(c.Quantite, tag)
 		setText(c:FindFirstChild("Etiquette"), "")

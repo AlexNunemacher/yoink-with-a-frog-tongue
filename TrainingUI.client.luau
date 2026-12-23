@@ -727,7 +727,7 @@ local panelY = 10
 local function placePanel()
 	local hs = hudScale()
 	local vx = camera.ViewportSize.X
-	local x0, x1 = vx / 2 - PW * hs / 2, vx / 2 + PW * hs / 2
+	local x0, x1 = vx / 2 - (PW / 2 + 16) * hs, vx / 2 + PW * hs / 2 -- (16: the tongue sticker hangs over the left end)
 	local y = 10
 	for _, r in Responsive.Reserved() do
 		if (r.Name == "TopbarLeft" or r.Name == "TopbarRight") and x1 > r.Rect.Min.X and x0 < r.Rect.Max.X then

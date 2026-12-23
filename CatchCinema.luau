@@ -80,8 +80,11 @@ local function text(parent, size: number, color: Color3?, props)
 	return t
 end
 
-local top = frame(gui, { BackgroundColor3 = Color3.new(0, 0, 0), Size = UDim2.fromScale(1, BAR), Position = UDim2.fromScale(0, -BAR), ZIndex = 5 })
-local bottom = frame(gui, { BackgroundColor3 = Color3.new(0, 0, 0), Size = UDim2.fromScale(1, BAR), Position = UDim2.fromScale(0, 1), ZIndex = 5 })
+-- 2026-12-22: the bars' own layer covers the whole glass (they stopped short beside a phone's notch)
+local film = frame(gui, { Name = "Film", BackgroundTransparency = 1, ZIndex = 5 })
+require(ReplicatedStorage:WaitForChild("UIResponsive")).CoverScreen(film)
+local top = frame(film, { BackgroundColor3 = Color3.new(0, 0, 0), Size = UDim2.fromScale(1, BAR), Position = UDim2.fromScale(0, -BAR), ZIndex = 5 })
+local bottom = frame(film, { BackgroundColor3 = Color3.new(0, 0, 0), Size = UDim2.fromScale(1, BAR), Position = UDim2.fromScale(0, 1), ZIndex = 5 })
 
 -- tug header (lives in/under the top bar)
 local luckLabel = text(gui, 46, LUCK_GREEN, { Position = UDim2.new(0.5, 0, BAR, 34), ZIndex = 6, Visible = false })

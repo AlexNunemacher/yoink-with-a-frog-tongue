@@ -143,6 +143,9 @@ end
 corps.Size = UDim2.fromOffset(corps.Size.X.Offset, rTop + 34 + cardH + 12)
 local lisere = fen:FindFirstChild("LisereCorps")
 if lisere then lisere.Size = UDim2.fromOffset(lisere.Size.X.Offset, corps.Size.Y.Offset + 19) end
+-- 2026-12-22 (owner: "check all ui on mobile"): the body is ~50 px taller than the window that is fitted to the screen, so
+-- on phones the reward buttons hung under the bottom edge. The window counts its whole height there.
+if Responsive.IsPhone() then fen.Size = UDim2.fromOffset(fen.Size.X.Offset, corps.Position.Y.Offset + corps.Size.Y.Offset + 3) end
 
 ---------------------------------------------------------------- fill
 local function questText(q)

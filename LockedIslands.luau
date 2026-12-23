@@ -852,11 +852,18 @@ gui.DisplayOrder = 45
 gui.Enabled = false
 gui.Parent = pg
 local BAR = 0.11
+-- 2026-12-22: the bars and the blackout cover the whole glass (they stopped short beside a phone's notch)
+local film = Instance.new("Frame")
+film.Name = "Film"
+film.BackgroundTransparency = 1
+film.ZIndex = 5
+film.Parent = gui
+require(ReplicatedStorage:WaitForChild("UIResponsive")).CoverScreen(film)
 local function frame(props)
 	local f = Instance.new("Frame")
 	f.BorderSizePixel = 0
 	for k, v in props do (f :: any)[k] = v end
-	f.Parent = gui
+	f.Parent = film
 	return f
 end
 local barTop = frame({ BackgroundColor3 = Color3.new(0, 0, 0), Size = UDim2.fromScale(1, BAR), Position = UDim2.fromScale(0, -BAR), ZIndex = 5 })
