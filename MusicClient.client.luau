@@ -65,7 +65,7 @@ local AREAS = {
 	}, amb = { 9112764573, 2.2 } }, -- night crickets
 	Reef = { music = {
 		{ 1836935447, 0.82 }, -- Ripple Surround (APM)
-	}, amb = { 78025480791776, 0.22 } }, -- soothing ocean waves
+	}, amb = { 9120572579, 1.1 } }, -- small waves on a shore (Pro Sound Effects; 2026-12-22: the old one was not allowed in this game)
 	Dino = { music = {
 		{ 1840422726, 1.1 }, -- Prehistoric (A) (APM)
 		{ 1842280468, 0.46 }, -- Animal Magic (APM, humorous animal theme)

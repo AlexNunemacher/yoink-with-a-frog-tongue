@@ -261,6 +261,22 @@ local hookButton = button:Clone()
 hookButton.Name = "HookButton"
 hookButton.Position = UDim2.new(0.5, -128, 0.68, 17) -- (bottoms level with GRAPPLE's)
 hookButton:FindFirstChildOfClass("UIScale").Scale = HOOK_SCALE
+-- 2026-12-22: on phones both ended ~10 px inside the hotbar slot; there they sit just above it
+if require(ReplicatedStorage:WaitForChild("UIResponsive")).IsPhone() then
+	button.Position = UDim2.new(0.5, 0, 1, -126)
+	hookButton.Position = UDim2.new(0.5, -128, 1, -109)
+	-- the "Grapple to the ..." sign hangs right behind the counters and POND while you stand at it: off while GRAPPLE shows
+	button:GetPropertyChangedSignal("Visible"):Connect(function()
+		local map = workspace:FindFirstChild("Map")
+		local routes = map and map:FindFirstChild("IsletRoutes")
+		for _, r in routes and routes:GetChildren() or {} do
+			local signs = r:FindFirstChild("ClimbSigns")
+			local foot = signs and signs:FindFirstChild("Foot")
+			local bb = foot and foot:FindFirstChildOfClass("BillboardGui")
+			if bb then bb.Enabled = not button.Visible end
+		end
+	end)
+end
 do -- the frog-tongue picture and GRAPPLE's key row were copied along: out
 	for _, n in { "KeyHint", "Icone" } do
 		local d = hookButton:FindFirstChild(n)

@@ -42,6 +42,7 @@ local function fmt(n: number): string
 	repeat s, k = s:gsub("^(-?%d+)(%d%d%d)", "%1,%2") until k == 0
 	return s
 end
+local EconShort = require(ReplicatedStorage:WaitForChild("EconomyConfig")).Short
 local function setText(label: Instance?, text: string)
 	if label and (label:IsA("TextLabel") or label:IsA("TextButton")) then label.Text = text end
 end
@@ -211,6 +212,20 @@ do
 		left.Size += UDim2.fromOffset(0, GROW)
 	end
 end
+-- 2026-12-22 (owner: "fix this cramped display"): on phones the tile names use the whole tile width ("Frogedex" lost its x)
+-- and the Starter's VALUE! sticker, which lay over Critters and the gear, is off
+if Responsive.IsPhone() then
+	for _, n in { "Shop", "Evolve", "Frogedex", "Quests" } do
+		local b = left:FindFirstChild(n)
+		for _, tn in { "Texte", "Ombre" } do
+			local t = b and b:FindFirstChild(tn)
+			if t and t:IsA("GuiObject") then t.Size = UDim2.new(1, 4, t.Size.Y.Scale, t.Size.Y.Offset) end
+		end
+	end
+	local starter = pg.HudRight.Panneau:FindFirstChild("StarterPack")
+	local sticker = starter and starter:FindFirstChild("Sticker")
+	if sticker then sticker:Destroy() end
+end
 -- the red "!" badges: one polished look (HudButtons.PolishBadge), also on the ones other scripts add later
 Hud.WatchBadges(pg.HudLeft)
 Hud.WatchBadges(pg.HudRight)
@@ -275,6 +290,10 @@ if TOUCH then
 		gear.Position = UDim2.fromOffset(critters.Position.X.Offset - critters.Size.X.Offset / 2 - 12 - gear.Size.X.Offset / 2,
 			critters.Position.Y.Offset)
 	end
+	-- 2026-12-22: on very short phones (Galaxy A06, 338 px) going up put Critters on the weather button; there the column
+	-- gets a little smaller instead, so it fits between the weather row and Jump
+	local colScale = right:FindFirstChild("WindowScale")
+	local fittedFor: Vector2? = nil
 	task.spawn(function()
 		while true do
 			local ev = pg.HudEvent:FindFirstChild("Evenement")
@@ -284,7 +303,7 @@ if TOUCH then
 				right.Position = UDim2.new(1, right.Position.X.Offset, 0, ev.AbsolutePosition.Y + ev.AbsoluteSize.Y + 6 - gp.Y)
 				-- 2026-12-16 (UI audit): if a visible button / pill of the column still reaches Roblox's Jump button (short
 				-- phones), the column goes up by the overlap + 8 px (the panel frame itself is taller than its buttons)
-				local lift = 0
+				local lift, fit = 0, 1
 				for _, z in Responsive.Reserved() do
 					if z.Name == "Jump" or z.Name == "Thumbstick" then
 						for _, c in right:GetChildren() do
@@ -292,10 +311,17 @@ if TOUCH then
 								local r = Responsive.RectOf(c)
 								if r.Min.X < z.Rect.Max.X and z.Rect.Min.X < r.Max.X and r.Min.Y < z.Rect.Max.Y and z.Rect.Min.Y < r.Max.Y then
 									lift = math.max(lift, r.Max.Y - z.Rect.Min.Y + 8)
+									local top = Responsive.RectOf(right).Min.Y
+									fit = math.min(fit, (z.Rect.Min.Y - 6 - top) / math.max(r.Max.Y - top, 1))
 								end
 							end
 						end
 					end
+				end
+				if lift > 6 and colScale and colScale:IsA("UIScale") and fittedFor ~= camera.ViewportSize then
+					fittedFor = camera.ViewportSize
+					colScale.Scale *= math.clamp(fit, 0.78, 1)
+					continue -- measure again at the new size
 				end
 				if lift > 0 then right.Position -= UDim2.fromOffset(0, math.round(lift)) end
 			end
@@ -306,6 +332,7 @@ end
 bindHud(right:FindFirstChild("Critters"), "MenuCritters")
 bindHud(right:FindFirstChild("StarterPack"), "MenuStarterPack")
 bindHud(right:FindFirstChild("Settings"), "MenuSettings")
+if right:FindFirstChild("Settings") then Responsive.MinTap(right.Settings, function() open("MenuSettings") end) end -- 37 px on a tiny phone
 bindHud(pg.HudStats:FindFirstChild("BoutonPlus", true), "MenuShop")
 -- session 35: the small + coins button gets an invisible tap area almost twice its size (phones)
 do
@@ -547,9 +574,15 @@ end
 ---------------------------------------------------------------- HUD values from real data
 local obj = pg.HudObjective.Banniere
 local function refresh(snap)
-	setText(stats.Tongue.Ligne.Valeur, fmt(snap.Tongue))
-	setText(stats.Coins.Ligne.Valeur, fmt(snap.Coins))
-	setText(stats.Coins.Ligne.Taux, "+" .. fmt(snap.CoinsPerSecond or 0) .. "/s")
+	-- 2026-12-22 (owner: "fix this cramped display"): phones write a million and up short (1T), the full number ran under POND
+	-- (PC from a trillion up: the box is 15 characters wide, "1,000,000,000,000" lost its last digit)
+	local phone = Responsive.IsPhone()
+	local function num(n: number): string
+		return if n >= (if phone then 1e6 else 1e12) then EconShort(n) else fmt(n)
+	end
+	setText(stats.Tongue.Ligne.Valeur, num(snap.Tongue))
+	setText(stats.Coins.Ligne.Valeur, num(snap.Coins))
+	setText(stats.Coins.Ligne.Taux, "+" .. num(snap.CoinsPerSecond or 0) .. "/s")
 	local step = OBJECTIVES[(snap.Tutorial or 0) + 1]
 	-- Phase 10: during the tutorial TutorialClient's big headline shows the objective instead
 	pg.HudObjective.Enabled = false
@@ -710,8 +743,10 @@ end
 -- 2026-12-17 (launch audit): on phones some auto-sized captions shrink under 9 px (HUD button captions, hotbar names,
 -- rarity tags, shop timers). Touch only, so the PC look is unchanged: those TextScaled labels get a 9 px minimum.
 if Responsive.IsTouch() then
-	local MIN_TEXT = { Texte = true, Ombre = true, Nom = true, TagRarete = true, Duree = true, Quantite = true, Etiquette = true }
-	local GUIS = { HudLeft = true, HudRight = true, Hotbar = true, HudStats = true, MenuFrogedex = true, MenuShop = true }
+	local MIN_TEXT = { Texte = true, Ombre = true, Nom = true, TagRarete = true, Duree = true, Quantite = true, Etiquette = true,
+		Valeur = true, Ile = true, Bonus = true, Aide = true, Buff = true } -- 2026-12-22: the last details under 9 px
+	local GUIS = { HudLeft = true, HudRight = true, Hotbar = true, HudStats = true, MenuFrogedex = true, MenuShop = true,
+		MenuStarterPack = true, MenuDaily = true, MenuFreeChest = true, MenuTongueTailor = true }
 	local function minText(d: Instance)
 		if not (d:IsA("TextLabel") and d.TextScaled and MIN_TEXT[d.Name]) then return end
 		local sg = d:FindFirstAncestorWhichIsA("ScreenGui")

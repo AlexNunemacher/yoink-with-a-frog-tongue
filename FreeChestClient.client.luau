@@ -122,7 +122,7 @@ local function refresh()
 	end
 	setButton(stepFav.Etat, if favorited then "DONE" else "GO", if favorited then GREEN else BLUE)
 	setButton(claimBtn, "CLAIM", if favorited then GREEN else GREY)
-	help.Text = if favorited then "Tap CLAIM!" else "Favorite the game to open it!"
+	help.Text = if favorited then "Tap CLAIM!" elseif Responsive.IsTouch() then "Favorite it to open!" else "Favorite the game to open it!"
 end
 setButton(stepLike.Etat, "👍", BLUE)
 

@@ -394,7 +394,7 @@ local function lineLook(line)
 		return Econ.Short(coins) .. " Coins", Econ.Short(coins), nil, ICON.Coins
 	elseif line.Kind == "Lollipop" then
 		local l = Econ.Lollipops[line.Index]
-		return l.Name, "LOLLY", '<font color="#7CFF6B">+' .. Econ.Short(l.Power) .. "</font> tongue a lick", nil, "🍭"
+		return l.Name, "LOLLY", '<font color="#7CFF6B">+' .. Econ.Short(l.Power) .. (if Responsive.IsTouch() then "</font> a lick" else "</font> tongue a lick"), nil, "🍭"
 	elseif line.Kind == "Skin" then
 		return line.Skin .. " Tongue", "EXCLUSIVE", '<font color="#FFD23F">exclusive</font>', ICON.Tongue, nil, GOLD
 	end

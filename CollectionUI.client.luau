@@ -756,7 +756,7 @@ do
 		local claimed = Econ.DexSetClaimed(snap, zone)
 		local state = if claimed then "claimed" elseif have >= #list then "ready" else "todo"
 		set.state = state
-		set.island.Text = string.upper(Config.ZONE_NAMES[zone] or ("Island " .. zone)) .. " SET REWARD"
+		set.island.Text = string.upper(Config.ZONE_NAMES[zone] or ("Island " .. zone)) .. (if Responsive.IsTouch() then " SET" else " SET REWARD") -- short on phones, so it is 9 px+
 		local head = if state == "todo" then "COMPLETE THE SET!" elseif state == "ready" then "SET COMPLETE!" else "SET CLAIMED!"
 		set.title.Text, set.titleShadow.Text = head, head
 		local deg = set.panel:FindFirstChild("Degrade")
@@ -766,6 +766,7 @@ do
 		local pct = math.floor(r.Boost * 100 + 0.5)
 		set.bonus.Text = (if state == "todo" then '<font color="#B6FF6B">+%d%% COINS & LUCK</font> FOREVER  ·  TITLE: <font color="#FFF2A8">%s</font>'
 			else '<font color="#B6FF6B">+%d%% COINS & LUCK</font> ACTIVE!  ·  TITLE: <font color="#FFF2A8">%s</font>'):format(pct, string.upper(r.Title))
+		if Responsive.IsTouch() then set.bonus.Text = set.bonus.Text:gsub(" FOREVER", ""):gsub(" ACTIVE!", ""):gsub("TITLE: ", "") end
 		-- the set's critters: caught = 3D (DuckAnimator), missing = black silhouette with a "?"
 		for _, ch in set.row:GetChildren() do if ch:IsA("GuiObject") then ch:Destroy() end end
 		local cell = math.min(30, math.floor((288 - (#list - 1) * 3) / #list))

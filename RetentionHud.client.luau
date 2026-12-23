@@ -69,6 +69,10 @@ list.SortOrder = Enum.SortOrder.LayoutOrder
 list.HorizontalAlignment = Enum.HorizontalAlignment.Left
 list.Parent = pile
 
+-- 2026-12-22 (owner: "fix this cramped display"): a phone shows ONE chip at a time, bigger, not a stack of three small ones.
+-- A chip with something to claim (or the running Golden Hour) stays; otherwise they take turns.
+local phoneChip: string? = nil
+local PHONE_TURN = 8 -- seconds
 local chips = {}
 local function chip(key: string, order: number, theme: string, onTap: () -> ())
 	local b = UI.Button(pile, { Name = key, Theme = theme, Size = CHIP, AnchorPoint = Vector2.zero, Position = UDim2.new(),
@@ -98,7 +102,8 @@ end
 local function setChip(key: string, visible: boolean, text: string?, theme: string?, progress: number?)
 	local c = chips[key]
 	if not c then return end
-	c.btn.Visible = visible
+	c.want = visible
+	c.btn.Visible = visible and (not Responsive.IsPhone() or key == phoneChip)
 	if not visible then return end
 	if text and c.text ~= text then
 		c.text = text
@@ -110,6 +115,32 @@ local function setChip(key: string, visible: boolean, text: string?, theme: stri
 	end
 	c.strip.Visible = progress ~= nil
 	if progress then c.strip.Size = UDim2.new(0, math.floor((CHIP.X - 8) * math.clamp(progress, 0, 1)), 0, 4) end
+end
+
+local phoneAt = 0
+local function pickPhoneChip()
+	if not Responsive.IsPhone() then return end
+	local waiting = {}
+	local pick: string? = nil
+	for _, key in { "Set", "Away", "Golden", "Friends" } do
+		local c = chips[key]
+		if c and c.want then
+			table.insert(waiting, key)
+			local urgent = (key ~= "Friends" and c.theme == "green") or (key == "Golden" and c.theme == "yellow")
+			if urgent and not pick then pick = key end
+		end
+	end
+	if not pick then
+		local at = phoneChip and table.find(waiting, phoneChip)
+		if at and os.clock() - phoneAt < PHONE_TURN then return end
+		pick = waiting[(at or 0) % math.max(#waiting, 1) + 1]
+	end
+	if pick ~= phoneChip then
+		phoneChip, phoneAt = pick, os.clock()
+		for key, c in chips do c.btn.Visible = c.want == true and key == pick end
+	elseif #waiting == 1 then
+		phoneAt = os.clock()
+	end
 end
 
 local function clock(s: number): string
@@ -396,7 +427,7 @@ local function place()
 	for _, c in chips do if c.btn.Visible then n += 1 end end
 	if n == 0 then return end
 	local safe = Responsive.SafeArea(Enum.ScreenInsets.CoreUISafeInsets)
-	local s = Hud.HudScale(0.62)
+	local s = Hud.HudScale(if Responsive.IsPhone() then 0.74 else 0.62)
 	scale.Scale = s
 	local w, h = CHIP.X * s, (n * CHIP.Y + (n - 1) * GAP) * s
 	pile.Size = UDim2.fromOffset(CHIP.X, n * CHIP.Y + (n - 1) * GAP)
@@ -406,6 +437,10 @@ local function place()
 	local left, right = find({ "HudLeft", "Panneau" }), find({ "HudRight", "Panneau" })
 	local lr, rr = left and rectOf(left), right and rectOf(right)
 	local topY = math.max(safe.Min.Y, 0) + m
+	if lr and Responsive.IsPhone() then -- the one phone chip: always right under the left menu
+		pile.Position = UDim2.fromOffset(math.round(lr.Min.X), math.round(lr.Max.Y + m))
+		return
+	end
 	if lr then
 		-- 2026-12-22 (owner: Golden Hour "is too low"): over the menu first (was under it, then it jumped up when a buff showed)
 		table.insert(cands, Vector2.new(lr.Min.X, lr.Min.Y - m - h)) -- over the left menu
@@ -449,6 +484,7 @@ task.spawn(function()
 		updateSet(snap)
 		updateAway()
 		updateFriends()
+		pickPhoneChip()
 		if os.clock() - lastPlace > 2 then
 			lastPlace = os.clock()
 			place()

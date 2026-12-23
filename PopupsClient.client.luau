@@ -347,7 +347,13 @@ local function welcomeBack(earned, away)
 	popIn(f, UDim2.fromScale(0.5, 0.5))
 	sound(POP, 0.6)
 end
+-- 2026-12-22 (Bug 98): never over a scene. It waits for the scene to end, and one that is already open hides while a
+-- scene (island unlock show, egg, tug, gym) has the screen, then comes back
+Notify.HoldChanged:Connect(function(on)
+	if welcomeFrame and welcomeFrame.Parent then welcomeFrame.Visible = not on end
+end)
 local function checkOffline()
+	while Notify.Held() do task.wait(0.25) end
 	local earned = player:GetAttribute("OfflineEarned")
 	if type(earned) == "number" and earned > 0 then
 		player:SetAttribute("OfflineEarned", nil)

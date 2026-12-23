@@ -279,7 +279,8 @@ do
 	-- Still centred, its bottom edge in the same place (it grows upward, clear of the hotbar and USE LUCKY).
 	-- 2026-12-22 (owner: "slightly bigger"): 345 x 99, text 39.
 	local btn = UI.Button(gui, { Name = "PlaceBest", Theme = "green", Size = Vector2.new(345, 99), AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -106), Text = "PLACE BEST", TextSize = 39 })
+		-- 2026-12-22: 48 px left on phones, its right end lay over YOINK there
+		Position = UDim2.new(0.5, if require(ReplicatedStorage:WaitForChild("UIResponsive")).IsPhone() then -48 else 0, 1, -106), Text = "PLACE BEST", TextSize = 39 })
 	btn.Visible = false
 	local scale = Instance.new("UIScale")
 	scale.Parent = btn

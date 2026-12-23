@@ -763,6 +763,7 @@ local function setup(S)
 	S.host.hideCharacter(true)
 	-- every other critter, bug and held critter vanishes on your screen (v161b); new ones are caught as they spawn
 	task.spawn(function()
+		task.wait() -- (one frame later than the setup, so the first frame of the show is lighter)
 		while S.alive do
 			LocalHide.HideTree(workspace:FindFirstChild("Yoinkables"), "CatchHatch")
 			local map = workspace:FindFirstChild("Map")
@@ -1622,6 +1623,8 @@ end
 
 local function run(S)
 	setup(S)
+	task.wait() -- 2026-12-22: setup and clearing the stage on two frames, not one long one
+	check(S)
 	makeRoom(S)
 	arrive(S)
 	-- the animal is built now, in a calm moment, so the reveal itself doesn't hitch

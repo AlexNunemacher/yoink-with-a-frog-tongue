@@ -19,7 +19,7 @@ local function check(d: Instance)
 		if not p then return end
 		if d.Name == "Texte" and p.Name == "AchatArgent" and p:IsA("GuiButton") and not p:FindFirstChild("Icone") then
 			CoinIcon.Attach(d)
-		elseif d.Name == "Valeur" and p.Name == "Pieces" then
+		elseif d.Name == "Valeur" and p.Name == "Pieces" and not (p.Parent and p.Parent.Name == "SetReward") then -- (that chip has its own coin)
 			CoinIcon.Attach(d)
 		end
 	end

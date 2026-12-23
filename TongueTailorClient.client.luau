@@ -158,7 +158,7 @@ local function buffLines(case: GuiObject?, b)
 	t.BackgroundTransparency = 1
 	t.AnchorPoint = Vector2.new(0.5, 1)
 	t.Position = UDim2.new(0.5, 0, 1, -20) -- just above the rarity line
-	t.Size = UDim2.new(1, -24, 0, 13 * #parts)
+	t.Size = UDim2.new(1, if Responsive.IsTouch() then -8 else -24, 0, (if Responsive.IsTouch() then 18 else 13) * #parts)
 	t.FontFace = BUFF_FONT
 	t.Text = table.concat(parts, "\n")
 	t.TextScaled = true

@@ -179,13 +179,14 @@ local function refresh(snap)
 		if not card then continue end
 		local pad = Shop.DailyPad(weekStart + i - 1) -- v163h: week 2+ pads are bigger; days keep counting (DAY 8...)
 		card.Nom.Text = pad.Title
+		if Responsive.IsTouch() and #pad.Title > 9 then card.Nom.Size = UDim2.new(1, -4, 0, 38) end -- two lines on phones (9 px+)
 		if card:FindFirstChild("Jour") then card.Jour.Text = "DAY " .. (weekStart + i) end
 		emojiIcon(card:FindFirstChild("Icone"), pad.Emoji)
 		local btn = card:FindFirstChild("Bouton")
 		if btn then
 			if i <= claimed then paint(btn, "CLAIMED", "gray")
 			elseif ready and i == today then paint(btn, "CLAIM!", "green")
-			elseif i == tomorrowCard then paint(btn, "TOMORROW", "yellow")
+			elseif i == tomorrowCard then paint(btn, if Responsive.IsTouch() then "SOON" else "TOMORROW", "yellow")
 			else paint(btn, "DAY " .. (weekStart + i), "gray") end
 		end
 	end
