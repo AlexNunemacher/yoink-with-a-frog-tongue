@@ -373,30 +373,82 @@ local function openMenu(name)
 	local b = m and m:FindFirstChild("Basculer")
 	if b then b:Fire(true) end
 end
+-- 2026-12-23 (owner: "shrink the unlock message and make it wider for mobile and place it in the top right"): phones get a
+-- slim strip, 250 x 36 px, under POND / weather and left of the gear, clear of GRAPPLE and YOINK
+local function slimCard(icon, name, price, onBuy)
+	local us = uiScale.Scale
+	local function rect(guiName, child)
+		local g = pg:FindFirstChild(guiName)
+		local o = g and g:FindFirstChild(child, true)
+		return if o and o:IsA("GuiObject") and o.Visible and o.AbsoluteSize.X > 0 then Responsive.RectOf(o) else nil
+	end
+	local safe = Responsive.SafeArea()
+	local gear, weather = rect("HudRight", "Settings"), rect("HudEvent", "Evenement")
+	local right = (if gear then gear.Min.X else safe.Max.X) - 8
+	local top = (if weather then weather.Max.Y else safe.Min.Y) + 6
+	local f = Instance.new("Frame")
+	f.Name = "Debloque"
+	f.AnchorPoint = Vector2.new(1, 0)
+	f.Size = UDim2.fromOffset(417, 60)
+	f.BackgroundColor3 = BODY
+	f.BackgroundTransparency = 0.05
+	corner(f, 14)
+	stroke(f, PURPLE, 3)
+	local fit = Instance.new("UIScale")
+	fit.Scale = 36 / 60 / us
+	fit.Parent = f
+	local gp = gui.AbsolutePosition
+	local home = UDim2.fromOffset((right - gp.X) / us, (top - gp.Y) / us)
+	local away = UDim2.fromOffset(home.X.Offset, -260)
+	local function shut()
+		if not f.Parent then return end
+		TweenService:Create(f, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = away }):Play()
+		task.delay(0.26, f.Destroy, f)
+		if dropOpen == f then dropOpen = nil end
+	end
+	local function take() onBuy(); shut() end
+	local L = Enum.TextXAlignment.Left
+	label(f, icon, 34, Color3.new(1, 1, 1), { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(8, 5) })
+	label(f, "UNLOCKED!", 18, GOLD, { Size = UDim2.fromOffset(110, 22), Position = UDim2.fromOffset(62, 4), TextXAlignment = L })
+	local coin = Instance.new("ImageLabel")
+	coin.BackgroundTransparency = 1
+	coin.Image = COIN_IMG
+	coin.Size = UDim2.fromOffset(20, 20)
+	coin.Position = UDim2.fromOffset(176, 5)
+	coin.Parent = f
+	label(f, price, 18, Color3.new(1, 1, 1), { Size = UDim2.fromOffset(58, 22), Position = UDim2.fromOffset(200, 4), TextXAlignment = L })
+	label(f, name, 24, Color3.new(1, 1, 1), { Size = UDim2.fromOffset(196, 25), Position = UDim2.fromOffset(62, 26), TextXAlignment = L, TextScaled = true })
+	local buy = button(f, "BUY", GREEN, { Size = UDim2.fromOffset(94, 40), Position = UDim2.fromOffset(264, 7), TextSize = 25 })
+	buy.Activated:Connect(take)
+	Responsive.MinTap(buy, take, 40)
+	local x = button(f, "X", Color3.fromRGB(235, 70, 70), { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(370, 8), TextSize = 22 })
+	x.Activated:Connect(shut)
+	Responsive.MinTap(x, shut, 32)
+	local bar = Instance.new("Frame")
+	bar.BorderSizePixel = 0
+	bar.BackgroundColor3 = PURPLE
+	bar.Position = UDim2.new(0, 14, 1, -6)
+	bar.Size = UDim2.new(1, -28, 0, 4)
+	corner(bar, 2)
+	bar.Parent = f
+	f.Position = away
+	f.Parent = gui
+	TweenService:Create(f, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = home }):Play()
+	TweenService:Create(bar, TweenInfo.new(7, Enum.EasingStyle.Linear), { Size = UDim2.fromOffset(0, 4) }):Play()
+	sound(POP, 0.7)
+	task.delay(7, shut)
+	return f
+end
 local function dropdown(icon, name, price, onBuy)
 	if dropOpen then dropOpen:Destroy() end
+	if Responsive.IsPhone() then
+		dropOpen = slimCard(icon, name, price, onBuy)
+		return dropOpen
+	end
 	local f, head = window(400, 206, "UNLOCKED!", "🔓")
 	dropOpen = f
 	f.AnchorPoint = Vector2.new(0.5, 0)
-	-- 2026-12-22: phones: in the same free strip as the banners (it lay over the counters and POND)
 	local home, away = UDim2.new(0.5, 0, 0, 12), UDim2.new(0.5, 0, 0, -260)
-	local area, us = Responsive.BannerArea(), uiScale.Scale
-	if area then
-		local fit = Instance.new("UIScale")
-		fit.Scale = math.clamp(math.min(area.Width / (408 * us), area.Height / (206 * us)), 0.85, 1)
-		fit.Parent = f
-		home = UDim2.fromOffset((area.Min.X + area.Max.X) / 2 / us, area.Min.Y / us)
-		away = UDim2.fromOffset(home.X.Offset, -260)
-		-- 2026-12-23: on a small phone the card lay on GRAPPLE and took its taps; it waits while GRAPPLE shows
-		task.defer(function() -- (deferred: the card gets its parent below)
-			local gg = pg:FindFirstChild("GrappleUI")
-			local grapple = gg and gg:FindFirstChild("GrappleButton")
-			while grapple and f.Parent do
-				f.Visible = not grapple.Visible
-				task.wait(0.1)
-			end
-		end)
-	end
 	local function shut()
 		if not f.Parent then return end
 		TweenService:Create(f, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = away }):Play()
@@ -472,7 +524,7 @@ local function candidates(snap)
 	local si = sizeIndex(snap)
 	local nextSize = P.Sizes[si + 1]
 	if nextSize then
-		table.insert(list, { key = "Size" .. si, icon = "🌊", name = nextSize.Name, price = Econ.Short(nextSize.Cost),
+		table.insert(list, { key = "Size" .. si, icon = "🏠", name = nextSize.Name, price = Econ.Short(nextSize.Cost),
 			ok = snap.Coins >= nextSize.Cost, buy = function() remotes.PondBuy:FireServer("Size") end })
 	end
 	local slots = snap.Pond and snap.Pond.Slots or 0
@@ -527,7 +579,7 @@ local home = UI.Button(gui, { Name = "TeleportPond", Theme = "blue", Size = Vect
 -- 2026-12-16 (UI audit): on touch POND is at least 46 px tall and is lifted clear of Roblox's Jump button / the
 -- thumbstick if it would reach them (UIResponsive.KeepClear moves by offset, and this gui's UIScale multiplies offsets)
 local function touchFloor(baseScale: number, s: number): number
-	return if Responsive.IsTouch() then math.max(baseScale, 46 / 64 / s) else baseScale
+	return if Responsive.IsTouch() then math.max(baseScale, 46 / 64 * Responsive.HudShrink() / s) else baseScale
 end
 local function keepHomeClear(s: number)
 	local lift = Responsive.KeepClear(home)
@@ -567,7 +619,7 @@ task.spawn(function()
 	end
 end)
 local lastTp = 0
-Hud.Bind(home, { onActivated = function()
+local function goHome()
 	if os.clock() - lastTp < 2 then return end
 	local i = player:GetAttribute("Pond")
 	local pond = i and workspace.Map:FindFirstChild("PlayerPonds") and workspace.Map.PlayerPonds:FindFirstChild("Pond_" .. i)
@@ -591,7 +643,9 @@ Hud.Bind(home, { onActivated = function()
 	root.AssemblyLinearVelocity = Vector3.zero
 	player.Character:PivotTo(CFrame.lookAt(Vector3.new(spot.X, y, spot.Z), Vector3.new(c.X, y, c.Z)))
 	sound(POP, 0.5)
-end })
+end
+Hud.Bind(home, { onActivated = goHome })
+Responsive.MinTap(home, goHome) -- 2026-12-23: 36 px tall on a phone, still 44 px to tap
 
 ---------------------------------------------------------------- money pill in shop menus
 local SHOPS = {

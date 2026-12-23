@@ -287,7 +287,7 @@ local function updateGolden(tutorialDone: boolean)
 	if on then
 		setChip("Golden", true, "x2 LUCK " .. clock(untilT - now), "yellow")
 	elseif nextAt > now then
-		setChip("Golden", true, "GOLDEN HOUR " .. clock(nextAt - now), "blue")
+		setChip("Golden", true, (if Responsive.IsPhone() then "GOLDEN " else "GOLDEN HOUR ") .. clock(nextAt - now), "blue")
 		-- 1 minute warning (once per event)
 		if tutorialDone and nextAt - now <= 60 and nextAt - now > 50 and warnedFor ~= nextAt then
 			warnedFor = nextAt
@@ -330,7 +330,7 @@ local function updateFriends()
 	if player:GetAttribute("FriendBoost") then
 		setChip("Friends", true, "FRIENDS x1.5 ON", "green")
 	else
-		setChip("Friends", true, "INVITE: x1.5 BOOST", "blue")
+		setChip("Friends", true, if Responsive.IsPhone() then "INVITE x1.5" else "INVITE: x1.5 BOOST", "blue")
 	end
 end
 
@@ -418,7 +418,7 @@ local function place()
 	for _, c in chips do if c.btn.Visible then n += 1 end end
 	if n == 0 then return end
 	local safe = Responsive.SafeArea(Enum.ScreenInsets.CoreUISafeInsets)
-	local s = Hud.HudScale(if Responsive.IsPhone() then 0.74 else 0.62)
+	local s = Hud.HudScale(if Responsive.IsPhone() then 0.74 * Responsive.PHONE_HUD else 0.62)
 	scale.Scale = s
 	local w, h = CHIP.X * s, (n * CHIP.Y + (n - 1) * GAP) * s
 	pile.Size = UDim2.fromOffset(CHIP.X, n * CHIP.Y + (n - 1) * GAP)

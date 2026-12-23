@@ -103,6 +103,12 @@ function M.IsPhone(): boolean
 	return M.IsTouch() and math.min(v.X, v.Y) <= 500
 end
 
+-- 2026-12-23 (owner: "the ui is cluttered still, shrink the buttons besides yoink and grapple"): phones: every HUD button is this much smaller
+M.PHONE_HUD = 0.78
+function M.HudShrink(): number
+	return if M.IsPhone() then M.PHONE_HUD else 1
+end
+
 function M.Changed(fn: () -> ())
 	local c = camera()
 	local a = c:GetPropertyChangedSignal("ViewportSize"):Connect(fn)

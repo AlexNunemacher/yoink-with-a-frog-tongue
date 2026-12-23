@@ -71,6 +71,10 @@ if TOUCH then
 	local ws = pg.HudEvent:FindFirstChild("WindowScale", true)
 	if ws then ws:SetAttribute("HudSize", 0.72) end
 end
+-- 2026-12-23 (owner: "the ui is cluttered still, shrink the buttons besides yoink and grapple"): phones only; HudMobile (YOINK) is
+-- not in the list. The counters and hotbar shrink a little less so their words stay readable
+local SHRINK = { HudLeft = Responsive.HudShrink(), HudRight = Responsive.HudShrink(), HudEvent = Responsive.HudShrink(),
+	HudStats = if Responsive.IsPhone() then 0.85 else 1, Hotbar = if Responsive.IsPhone() then 0.85 else 1 }
 for _, gui in pg:GetChildren() do
 	if gui:IsA("ScreenGui") and not gui.Name:match("^Menu") then
 		for _, d in gui:GetDescendants() do
@@ -82,6 +86,7 @@ for _, gui in pg:GetChildren() do
 					d.Scale = size * screen * (if TOUCH and screen < 0.8 then TOUCH_BOOST else 1)
 					local floor = TOUCH and d.Parent and d.Parent.Parent and TOUCH_MIN[d.Parent.Parent.Name .. "." .. d.Parent.Name]
 					if floor then d.Scale = math.max(d.Scale, floor) end
+					d.Scale *= SHRINK[gui.Name] or 1
 				end
 				apply()
 				camera:GetPropertyChangedSignal("ViewportSize"):Connect(apply)
@@ -220,6 +225,14 @@ if Responsive.IsPhone() then
 		for _, tn in { "Texte", "Ombre" } do
 			local t = b and b:FindFirstChild(tn)
 			if t and t:IsA("GuiObject") then t.Size = UDim2.new(1, 4, t.Size.Y.Scale, t.Size.Y.Offset) end
+		end
+	end
+	-- 2026-12-23: the tiles are smaller: short words that still fit in readable letters
+	for n, word in { Frogedex = "Dex", DailyStreak = "Daily" } do
+		local b = left:FindFirstChild(n)
+		for _, tn in { "Texte", "Ombre" } do
+			local t = b and b:FindFirstChild(tn)
+			if t and t:IsA("TextLabel") then t.Text = word end
 		end
 	end
 	local starter = pg.HudRight.Panneau:FindFirstChild("StarterPack")
@@ -774,7 +787,7 @@ if Responsive.IsTouch() then
 		end
 		local c = Instance.new("UITextSizeConstraint")
 		c.Name = "MinText"
-		c.MinTextSize = 9
+		c.MinTextSize = if sg.Name == "Hotbar" then 7 else 9 -- 2026-12-23: "Tongue" was cut on the smaller phone slot
 		c.MaxTextSize = 100
 		c.Parent = d
 	end

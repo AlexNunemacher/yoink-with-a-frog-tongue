@@ -374,6 +374,7 @@ local function setLabel(l: Instance?, text: string)
 	if l and l:IsA("TextLabel") and l.Text ~= text then l.Text = text end
 end
 local lastLook
+local PHONE = require(ReplicatedStorage:WaitForChild("UIResponsive")).IsPhone()
 local function paintHud()
 	local k = current()
 	local nextKind = workspace:GetAttribute("WeatherNext")
@@ -392,6 +393,12 @@ local function paintHud()
 		board1, board2, board3 = "NEXT: " .. ne.Name, "Weather coming soon!", "in " .. W.Clock(at)
 	else
 		return
+	end
+	if PHONE then -- 2026-12-23: the button is smaller: no effect text while a weather runs (tap it for the card)
+		if k then s = "" end
+		local y = if k then BTN_H / 2 - 2 else 24
+		titre.Position = UDim2.fromOffset(TX + TW / 2, y)
+		if ombre then ombre.Position = UDim2.fromOffset(TX + TW / 2, y + 2) end
 	end
 	setLabel(titre, t)
 	setLabel(ombre, (t:gsub("<[^>]+>", "")))
@@ -449,10 +456,12 @@ local function paintCard()
 	end
 end
 
-Hud.Bind(meteo, { sounds = infoGui:FindFirstChild("Sons"), onActivated = function()
+local function openCard()
 	paintCard()
 	menu.Toggle()
-end })
+end
+Hud.Bind(meteo, { sounds = infoGui:FindFirstChild("Sons"), onActivated = openCard })
+require(ReplicatedStorage:WaitForChild("UIResponsive")).MinTap(meteo, openCard) -- 2026-12-23: smaller on phones, still 44 px to tap
 
 ---------------------------------------------------------------- start / end
 local shown = nil -- the kind we last announced

@@ -245,7 +245,8 @@ local function keyRow(parent: GuiObject, k: number)
 	row.Parent = parent
 	return row, cap
 end
-local HOOK_SCALE = 0.62
+local HOOK_PHONE = require(ReplicatedStorage:WaitForChild("UIResponsive")).IsPhone()
+local HOOK_SCALE = if HOOK_PHONE then 0.46 else 0.62 -- 2026-12-23 (owner): smaller on phones, GRAPPLE stays
 local keyHint, keyCap = keyRow(button, 1 / 0.85)
 local function buttonText(t: string)
 	for _, n in { "Texte", "Ombre" } do
@@ -264,7 +265,7 @@ hookButton:FindFirstChildOfClass("UIScale").Scale = HOOK_SCALE
 -- 2026-12-22: on phones both ended ~10 px inside the hotbar slot; there they sit just above it
 if require(ReplicatedStorage:WaitForChild("UIResponsive")).IsPhone() then
 	button.Position = UDim2.new(0.5, 0, 1, -126)
-	hookButton.Position = UDim2.new(0.5, -128, 1, -109)
+	hookButton.Position = UDim2.new(0.5, -111, 1, -97)
 	-- 2026-12-23 (Bugs 125): USE LUCKY moves up beside Jump on some phones; GRAPPLE and HOOK then sit just above it
 	task.spawn(function()
 		local lift = 0
@@ -285,7 +286,7 @@ if require(ReplicatedStorage:WaitForChild("UIResponsive")).IsPhone() then
 			if math.abs(want - lift) > 0.5 then
 				lift = want
 				button.Position = UDim2.new(0.5, 0, 1, -126 - lift)
-				hookButton.Position = UDim2.new(0.5, -128, 1, -109 - lift)
+				hookButton.Position = UDim2.new(0.5, -111, 1, -97 - lift)
 			end
 		end
 	end)

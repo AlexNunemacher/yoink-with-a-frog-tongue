@@ -170,6 +170,7 @@ task.spawn(function()
 	while true do
 		local bs = Hud.HudScale(LUCKY_SIZE)
 		if Responsive.IsTouch() then bs = math.max(bs, 46 / 80) end
+		if Responsive.IsPhone() then bs *= 0.85 end -- 2026-12-23: as tall as the smaller hotbar slot
 		btn:SetAttribute("BaseScale", bs)
 		local hot = pg:FindFirstChild("Hotbar")
 		local bar = hot and hot:FindFirstChild("Barre")
