@@ -136,7 +136,9 @@ task.spawn(function()
 	local map = workspace:FindFirstChild("Map")
 	if map then
 		map.DescendantAdded:Connect(function(d)
-			if d:IsA("BasePart") and d.Parent and d.Parent:IsA("Model") then
+			if d:IsA("MeshPart") and d.Name == "Blade" then -- 2026-12-22: grass that streams in later (its parent is a folder)
+				task.delay(0.5, function() if d.Parent then register(d) end end)
+			elseif d:IsA("BasePart") and d.Parent and d.Parent:IsA("Model") then
 				local m = d.Parent
 				task.delay(0.5, function()
 					if not m.Parent then return end
@@ -145,6 +147,16 @@ task.spawn(function()
 				end)
 			end
 		end)
+	end
+	-- grass that streamed out: forget it, it registers again when it comes back
+	while task.wait(20) do
+		for i = #entries, 1, -1 do
+			local p = entries[i].parts[1]
+			if #entries[i].parts == 1 and p.Name == "Blade" and not p.Parent then
+				seen[p] = nil
+				table.remove(entries, i)
+			end
+		end
 	end
 end)
 
