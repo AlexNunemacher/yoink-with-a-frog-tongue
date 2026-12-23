@@ -25,6 +25,7 @@ return {
 	DexClaimed = {}, -- 2026-12-15: ["<zone>"] = true once that island's set reward was claimed (EconomyConfig.DexSetRewards)
 	-- (2026-12-16: Pond.Decor removed; DataService migrateDecor refunds old saves in coins)
 	Pity = { Rare = 0, Epic = 0, Legendary = 0 }, -- catches since the last critter of that rarity or better
+	BoostsLeft = { luck = 0, swarm = 0 }, -- 2026-12-22: seconds left of x2 Luck / your Fly Swarm; they wait while you are away (YoinkService)
 	Items = { LuckyYoinks = 0, StickyHoney = 0 }, -- StickyHoney: next tugs are instant wins (Phase 6 item)
 
 	-- progress

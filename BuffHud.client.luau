@@ -4,22 +4,19 @@
 	  Timed (with a countdown): 🍀 x2 Luck (Lucky Clover / x2 Luck product), ⚡ Speed, 🧲 Auto-Tug (Magnet Moth),
 	                            🦟 Fly Swarm (whole server). From player attributes LuckUntil / SpeedUntil /
 	                            MagnetUntil and workspace SwarmUntil (server time).
-	  Lasting: tongue luck, Sticky Honey and Lucky Yoinks (2026-12-16: the pond-buff pills are gone).
-	  2026-12-16: the worn skins' buffs (SkinBuffs): SKINS +x% LUCK (frog + tongue), SKIN +x% COINS/S (frog),
-	  SKIN +x% GYM, +y% RING (tongue). They change as soon as you equip another skin.
+	  Also: FRIEND x1.5 (while the friend is here), Sticky Honey (until your next catch) and the weather.
+	  2026-12-22 (owner): only temporary boosts show; tongue luck, worn skins and the Lucky Yoink count are gone from here.
 	A pill pops (grows, then settles) when a buff starts or gets bigger.
 	  2026-12-22 (owner: "the left side has overlapping things"): phones show ONE row right under Coins: the first two
-	  boosts and a "+N" pill; a tap on it unfolds them all (LESS folds them again). The weather and Lucky Yoink pills are
-	  left out there: the weather button and USE LUCKY already show them.
+	  boosts and a "+N" pill; a tap on it unfolds them all (LESS folds them again). The weather pill is
+	  left out there: the weather button already shows it.
 ]]
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local ClientData = require(ReplicatedStorage:WaitForChild("ClientData"))
-local Econ = require(ReplicatedStorage:WaitForChild("EconomyConfig"))
 local Weather = require(ReplicatedStorage:WaitForChild("WeatherConfig")) -- v167: weather buff pill
-local SkinBuffs = require(ReplicatedStorage:WaitForChild("SkinBuffs")) -- 2026-12-16: skin buff pills
 
 local Responsive = require(ReplicatedStorage:WaitForChild("UIResponsive"))
 
@@ -62,17 +59,11 @@ local KINDS = {
 	speed = { 3, "⚡", Color3.fromRGB(255, 230, 60) },
 	magnet = { 4, "🧲", Color3.fromRGB(220, 110, 255) },
 	honey = { 5, "🍯", Color3.fromRGB(255, 170, 30) },
-	lucky = { 6, "🌟", Color3.fromRGB(255, 210, 60) },
 	friend = { 7, "🤝", Color3.fromRGB(120, 200, 255) }, -- session 36: a Roblox friend in the server
-	tongue = { 8, "👅", Color3.fromRGB(255, 200, 90) }, -- 2026-12-15: tongue = luck (was the Strength luck pill)
 	Coins = { 10, "COIN", Color3.fromRGB(255, 210, 60) }, -- session 32: the coin picture, not 💰
 	Luck = { 11, "🍀", Color3.fromRGB(110, 235, 80) },
 	Size = { 12, "🍄", Color3.fromRGB(255, 140, 110) },
 	Offline = { 13, "🌙", Color3.fromRGB(140, 190, 255) },
-	-- 2026-12-16: worn skins (pictures: star, coin, tongue)
-	skinLuck = { 14, "IMG", Color3.fromRGB(110, 235, 80), "rbxassetid://105103627769338" },
-	skinCoins = { 15, "COIN", Color3.fromRGB(255, 210, 60) },
-	skinGym = { 16, "IMG", Color3.fromRGB(255, 120, 170), "rbxassetid://85629782587939" },
 }
 -- v167: the active weather (WeatherConfig), its icon as a picture ("IMG", 4th field); the text is WeatherConfig.EffectText
 for _, k in Weather.ORDER do
@@ -207,9 +198,6 @@ local function clock(sec: number): string
 	sec = math.max(0, math.floor(sec))
 	return string.format("%d:%02d", sec // 60, sec % 60)
 end
-local function pct(v: number): string
-	return "+" .. math.floor(v * 100 + 0.5) .. "%"
-end
 
 local snap
 ClientData.Changed:Connect(function(s) snap = s end)
@@ -267,16 +255,9 @@ while true do
 	set("friend", if player:GetAttribute("FriendBoost") then "FRIEND x1.5" else nil, nil)
 	if snap then
 		local items = snap.Items or {}
-		local sl = Econ.TongueAmountLuck(snap.Tongue)
-		set("tongue", if sl > 1.005 then ("x%.2f LUCK"):format(sl) else nil, math.floor(sl * 100))
 		set("honey", if (items.StickyHoney or 0) > 0 then "STICKY x" .. items.StickyHoney else nil, items.StickyHoney)
-		set("lucky", if (items.LuckyYoinks or 0) > 0 and not PHONE then "LUCKY YOINK x" .. items.LuckyYoinks else nil, items.LuckyYoinks)
-		-- 2026-12-16: the worn skins
-		local skL, skC, skG, skR = SkinBuffs.Luck(snap) - 1, SkinBuffs.Coins(snap) - 1, SkinBuffs.Gym(snap) - 1, SkinBuffs.Ring(snap)
-		set("skinLuck", if skL > 0.001 then "SKINS " .. pct(skL) .. " LUCK" else nil, skL)
-		set("skinCoins", if skC > 0.001 then "SKIN " .. pct(skC) .. " COINS/S" else nil, skC)
-		set("skinGym", if skG > 0.001 or skR > 0.001 then "SKIN " .. (if skG > 0.001 then pct(skG) .. " GYM" else "")
-			.. (if skG > 0.001 and skR > 0.001 then ", " else "") .. (if skR > 0.001 then pct(skR) .. " RING" else "") else nil, skG + skR)
+		-- 2026-12-22 (owner: "only temporary buffs show in the bottom left"): the tongue's luck, worn skins and the Lucky Yoink
+		-- count (USE LUCKY shows it) are gone from here
 	end
 	fold()
 	task.wait(0.25)

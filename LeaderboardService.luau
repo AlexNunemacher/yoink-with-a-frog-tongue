@@ -199,7 +199,7 @@ local function update()
 		local entries
 		local store = stores[stat]
 		if store then
-			for userId, d in online do
+			for userId, d in if DataService.IsTest() then {} else online do -- 2026-12-22: Studio tests never write the real boards
 				local v = valueOf(stat, d)
 				if v > 0 then pcall(store.SetAsync, store, tostring(userId), v) end
 			end

@@ -36,6 +36,17 @@ local STORE_NAME = "PlayerData_v1"
 local AUTOSAVE_EVERY = 60 -- seconds; also refreshes the lock
 local LOCK_EXPIRE = 300 -- a lock older than this is treated as abandoned
 local LOAD_RETRIES = 8 -- ~40 s of waiting for another server to let go
+-- 2026-12-22: Studio only. ServerStorage attribute DevStore = "some name" loads and saves in that test store instead of the
+-- real one, to test leaving and rejoining. The leaderboards are not written then (LeaderboardService). Leave it off.
+local testStore = false
+if RunService:IsStudio() then
+	local dev = game:GetService("ServerStorage"):GetAttribute("DevStore")
+	if type(dev) == "string" and dev ~= "" then
+		STORE_NAME = "DevTest_" .. dev
+		testStore = true
+		warn("[DataService] DevStore is on: loading and saving in the test store " .. STORE_NAME)
+	end
+end
 local JOB = if game.JobId ~= "" then game.JobId else "Studio"
 
 local DataService = {}
@@ -218,6 +229,9 @@ end
 
 function DataService.WaitFor(player)
 	if profiles[player] then return profiles[player].Data end
+	-- 2026-12-22: another script's PlayerAdded can run just before ours; it got nil then (no pass check, no welcome luck)
+	while not loaded[player] and player.Parent do task.wait() end
+	if profiles[player] then return profiles[player].Data end
 	local ev = loaded[player]
 	if not ev then return nil end
 	ev.Event:Wait()
@@ -319,6 +333,11 @@ function DataService.IsMemoryMode()
 	return memoryMode
 end
 
+-- true when nothing here is a real player's progress (memory mode or a Studio test store)
+function DataService.IsTest(): boolean
+	return memoryMode or testStore
+end
+
 -- v163i: true while this player is playing a /newplayer test profile (never saved)
 function DataService.IsFresh(player): boolean
 	local p = profiles[player]
@@ -369,13 +388,17 @@ local function onJoin(player)
 	end
 end
 
+local leaving = 0 -- saves of players who left that are still being written (BindToClose waits for them)
 local function onLeave(player)
 	local p = profiles[player]
 	profiles[player] = nil
 	if loaded[player] then loaded[player]:Destroy(); loaded[player] = nil end
 	if p and not p.Released then
 		p.Released = true
-		saveKey(p.Key, p.Data, true)
+		-- 2026-12-22: the last player's leave closes the server; it did not wait for this save, so it could be cut off
+		leaving += 1
+		pcall(saveKey, p.Key, p.Data, true)
+		leaving -= 1
 	end
 end
 
@@ -404,7 +427,7 @@ function DataService.Start()
 			end
 		end
 		local t0 = os.clock()
-		while pending > 0 and os.clock() - t0 < 25 do task.wait(0.2) end
+		while pending + leaving > 0 and os.clock() - t0 < 25 do task.wait(0.2) end
 	end)
 
 	if memoryMode then warn("[DataService] memory mode") end

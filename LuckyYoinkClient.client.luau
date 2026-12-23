@@ -2,8 +2,7 @@
 	LuckyYoinkClient (StarterPlayer.StarterPlayerScripts, LocalScript), v161b.
 	Owner: "when using lucky yoink make it a item that you can use whenever you choose and not just the next tongue, and
 	have it have an animation where clovers appear in the corner of the screen and it looks lucky".
-	  - While you own Lucky Yoinks, a green 🍀 USE LUCKY button sits beside the hotbar (and the LUCKY YOINK pill in the
-	    buffs list can be clicked too). Click = Remotes.UseLucky -> the server arms one (player attribute LuckyArmed).
+	  - While you own Lucky Yoinks, a green 🍀 USE LUCKY button sits beside the hotbar. Click = Remotes.UseLucky -> the server arms one (player attribute LuckyArmed).
 	  - Armed: clovers burst out of all four screen corners, a soft green glow hugs the corners, a few clovers keep
 	    drifting there, and the button says LUCKY ON. Your next CRITTER catch uses it (at least Rare, x3 mutation luck).
 	  - Click again while armed = put it back (not used).
@@ -162,28 +161,6 @@ local function use()
 	useRemote:FireServer(not armed)
 end
 Hud.Bind(btn, { onActivated = use })
--- the LUCKY YOINK pill in the buffs list (BuffHud) works as a button too
-task.spawn(function()
-	while true do
-		local buffs = pg:FindFirstChild("BuffHud")
-		if buffs then
-			for _, d in buffs:GetDescendants() do
-				if d:IsA("TextLabel") and string.find(d.Text, "LUCKY YOINK") and not d:GetAttribute("LuckyClick") then
-					d:SetAttribute("LuckyClick", true)
-					local hit = Instance.new("TextButton")
-					hit.Name = "LuckyHit"
-					hit.BackgroundTransparency = 1
-					hit.Text = ""
-					hit.Size = UDim2.fromScale(1, 1)
-					hit.ZIndex = d.ZIndex + 5
-					hit.Parent = d -- inside the label (the pill itself sizes to its children)
-					hit.Activated:Connect(use)
-				end
-			end
-		end
-		task.wait(1)
-	end
-end)
 
 -- 2026-12-16: same size rule as the HUD (HudButtons.HudScale), and placed just right of the hotbar's last visible slot,
 -- centred on it (was: right of the whole 5-slot bar frame, far from the one Tongue slot)

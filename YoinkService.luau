@@ -980,7 +980,7 @@ local function moveRejected(player, what: string): boolean
 	return true
 end
 
--- item buffs (not saved: they last seconds). [player] = { luck = clock, speed = clock, magnet = clock }
+-- item buffs (luck is saved in data.BoostsLeft since 2026-12-22, the rest lasts seconds). [player] = { luck = clock, speed = clock, magnet = clock }
 local buffs = {}
 local lastAuto = {} -- [player] = os.clock() the last auto tug ended
 local autoTugs = {} -- [player] = { target, done = os.clock() it's won } (Auto-Yoink)
@@ -1358,11 +1358,64 @@ function catchBug(player, target, auto)
 	return gain, kind
 end
 
-local function extend(player, key, seconds)
+-- 2026-12-22 (owner: "make it so that bought things like 2x stay when leaving"): x2 Luck and your own Fly Swarm keep their
+-- seconds left in data.BoostsLeft (written every second and at every change). They wait while you are away and go on when
+-- you are back. A Fly Swarm belongs to its buyer: the server's time is the sum of what the players in it have left.
+local boostsBack = {} -- [player] = true once the saved time runs again
+local function luckLeft(player): number
+	local b = buffs[player]
+	return math.max(0, (b and b.luck or 0) - os.clock())
+end
+local function syncSwarm()
+	local total = 0
+	for _, p in Players:GetPlayers() do
+		local d = DataService.Get(p)
+		if d and d.BoostsLeft then total += d.BoostsLeft.swarm or 0 end
+	end
+	local now = workspace:GetServerTimeNow()
+	local cur = math.max(0, (workspace:GetAttribute("SwarmUntil") or 0) - now)
+	if math.abs(cur - total) > 1.5 or (total == 0 and cur > 0) then
+		workspace:SetAttribute("SwarmUntil", if total > 0 then now + total else 0)
+	end
+end
+local extend
+local function restoreBoosts(player)
+	local d = DataService.Get(player)
+	if boostsBack[player] or not d or not player.Parent then return end
+	boostsBack[player] = true
+	d.BoostsLeft = d.BoostsLeft or { luck = 0, swarm = 0 }
+	local left = tonumber(d.BoostsLeft.luck) or 0
+	if left > 0 then extend(player, "luck", left) end
+	syncSwarm()
+end
+local function boostTick(dt: number)
+	local ticked = false
+	for _, p in Players:GetPlayers() do
+		local d = DataService.Get(p)
+		if not d then continue end
+		restoreBoosts(p)
+		d.BoostsLeft.luck = math.floor(luckLeft(p))
+		if not ticked and (d.BoostsLeft.swarm or 0) > 0 then -- one swarm runs at a time, the next waits
+			ticked = true
+			d.BoostsLeft.swarm = math.max(0, d.BoostsLeft.swarm - dt)
+		end
+	end
+	syncSwarm()
+end
+function YoinkService.AddSwarm(player, seconds: number)
+	restoreBoosts(player)
+	DataService.Update(player, function(d) d.BoostsLeft.swarm = (d.BoostsLeft.swarm or 0) + seconds end)
+	syncSwarm()
+end
+
+function extend(player, key, seconds)
+	if key == "luck" then restoreBoosts(player) end -- (the saved time first, then the new)
 	local b = buffOf(player)
 	b[key] = math.max(b[key] or 0, os.clock()) + seconds
 	-- for the HUD: server time when it runs out (LuckUntil, SpeedUntil, MagnetUntil)
 	player:SetAttribute(string.upper(key:sub(1, 1)) .. key:sub(2) .. "Until", workspace:GetServerTimeNow() + (b[key] - os.clock()))
+	local d = key == "luck" and DataService.Get(player)
+	if d and d.BoostsLeft then d.BoostsLeft.luck = math.floor(luckLeft(player)) end
 end
 
 function useItem(player, kind)
@@ -1603,7 +1656,10 @@ function YoinkService.Start(services, remoteFolder)
 	local function welcomeLuck(plr)
 		local d = DataService.WaitFor(plr)
 		if d and d.Tutorial == 0 and plr.Parent then
-			extend(plr, "luck", FIRST_LUCK_SECONDS)
+			restoreBoosts(plr)
+			local more = FIRST_LUCK_SECONDS - luckLeft(plr) -- (rejoining does not pile it up)
+			if more <= 0 then return end
+			extend(plr, "luck", more)
 			task.delay(4, function() notice(plr, "🍀 Welcome! x2 LUCK for your first 90 seconds") end)
 		end
 	end
@@ -1646,6 +1702,7 @@ function YoinkService.Start(services, remoteFolder)
 		moveLast[plr], moveBlockUntil[plr], moveLogAt[plr], moveRejects[plr] = nil, nil, nil, nil -- 2026-12-17 move check
 		bugsSinceGolden[plr] = nil
 		buffs[plr] = nil
+		boostsBack[plr] = nil
 		lastAuto[plr] = nil
 		local at = autoTugs[plr]
 		autoTugs[plr] = nil
@@ -1773,6 +1830,16 @@ function YoinkService.Start(services, remoteFolder)
 				end
 				if buffs[plr] and not (active(plr, "speed") or active(plr, "magnet") or active(plr, "luck")) then buffs[plr] = nil end
 			end
+		end
+	end)
+
+	task.spawn(function() -- saved boosts (BoostsLeft)
+		local last = os.clock()
+		while true do
+			task.wait(1)
+			local now = os.clock()
+			boostTick(now - last)
+			last = now
 		end
 	end)
 

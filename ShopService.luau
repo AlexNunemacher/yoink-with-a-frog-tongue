@@ -214,8 +214,7 @@ local function giveLine(player, line, lines, why)
 		YoinkService.Extend(player, "luck", line.Seconds)
 		table.insert(lines, "🍀 x2 Luck for " .. math.floor(line.Seconds / 60) .. " minutes")
 	elseif line.Kind == "Swarm" then
-		local now = workspace:GetServerTimeNow()
-		workspace:SetAttribute("SwarmUntil", math.max(workspace:GetAttribute("SwarmUntil") or 0, now) + line.Seconds)
+		YoinkService.AddSwarm(player, line.Seconds) -- 2026-12-22: saved, it comes with its buyer after a rejoin
 		for _, plr in Players:GetPlayers() do
 			notice(plr, "🦟 " .. player.DisplayName .. " started a FLY SWARM! x2 tongue from bugs for everyone!")
 		end
@@ -295,6 +294,7 @@ ShopService.GiftTargetOf = giftTargetOf
 
 local function givePass(player, key: string)
 	DataService.Update(player, function(d) d.Gamepasses[key] = true end)
+	if not DataService.IsMemoryMode() then task.spawn(DataService.SaveNow, player) end -- 2026-12-22: saved at once, like products
 	funnel(player, 4, key, true)
 	setSkin(player, DataService.Get(player))
 	remotes.ShopFx:FireClient(player, key, { "✅ " .. Shop.Passes[key].Name .. " (forever!)" })
@@ -819,6 +819,15 @@ function ShopService.Start(services, remoteFolder)
 	remotes:WaitForChild("ShopFx")
 
 	MarketplaceService.ProcessReceipt = processReceipt
+	-- Studio tests only (DevStore / DevFreshProfile): ServerStorage.DevGrant:Fire(player, key) gives a pass or product, no Robux
+	if RunService:IsStudio() and DataService.IsTest() then
+		local dev = Instance.new("BindableEvent")
+		dev.Name = "DevGrant"
+		dev.Parent = game:GetService("ServerStorage")
+		dev.Event:Connect(function(player, key)
+			if Shop.Passes[key] then givePass(player, key) else grant(player, key, nil); DataService.SaveNow(player) end
+		end)
+	end
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
 		local key = byPassId[passId]
 		if purchased and key then givePass(player, key) end
